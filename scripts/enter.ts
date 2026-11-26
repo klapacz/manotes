@@ -1,4 +1,6 @@
 import { X509Certificate } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { Base64 } from "effect/encoding";
 import { Digest } from "effect/crypto";
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
@@ -10,14 +12,21 @@ import { DevEntry } from "./dev-entry.ts";
 export const run = Effect.fn("Enter.run")(
   function* (entry: DevEntry.Entry) {
     const playwright = yield* Playwright.Playwright;
-
     const certificate = yield* certificateArgs(entry.caCertificate);
 
     const browser = yield* playwright.launchScoped(chromium, {
       headless: false,
-      // HTTP/1 limits concurrent Vite module requests through Portless.
-      args: ["--disable-http2", ...certificate],
+      args: [
+        // HTTP/1 limits concurrent Vite module requests through Portless.
+        "--disable-http2",
+        // Required to discover the allocated debugging port via Browser.getBrowserCommandLine.
+        "--enable-automation",
+        "--remote-debugging-port=0",
+        ...certificate,
+      ],
     });
+
+    yield* Console.log(`Browser inspection: ${yield* inspectionUrl(browser)}`);
 
     const context = yield* browser.newContext();
     context.setDefaultTimeout(120_000);
@@ -74,6 +83,30 @@ export const run = Effect.fn("Enter.run")(
     () => new Error("Could not enter the demo graph. Check that its dev server is running."),
   ),
 );
+
+const inspectionUrl = Effect.fn("Enter.inspectionUrl")(function* (browser: Playwright.Browser) {
+  return yield* browser.use(async (nativeBrowser) => {
+    const session = await nativeBrowser.newBrowserCDPSession();
+
+    try {
+      const command = await session.send("Browser.getBrowserCommandLine");
+      const directory = command.arguments.find((arg) => arg.startsWith("--user-data-dir="));
+
+      if (!directory) throw new Error("Missing Chromium data directory");
+
+      const [port] = (
+        await readFile(
+          join(directory.slice("--user-data-dir=".length), "DevToolsActivePort"),
+          "utf8",
+        )
+      ).split("\n");
+
+      return `http://127.0.0.1:${port}`;
+    } finally {
+      await session.detach();
+    }
+  });
+});
 
 const certificateArgs = Effect.fn("Enter.certificateArgs")(function* (pem: string | undefined) {
   if (!pem) return [];
