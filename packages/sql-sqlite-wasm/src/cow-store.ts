@@ -59,6 +59,7 @@ export class CowStore {
         heads: await open("heads"),
       };
       this.refresh(onDelete);
+      this.poisoned = false;
 
       if (!this.lastHeadsOffset) this.create("main");
     } catch (error) {

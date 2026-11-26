@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./cow-opfs-vfs": "./dist/cow-opfs-vfs.mjs",
+    "./cow-store": "./dist/cow-store.mjs",
     "./internal/opfs-worker": "./dist/internal/opfs-worker.mjs",
     "./opfs-worker": "./dist/opfs-worker.mjs",
     "./sqlite-client": "./dist/sqlite-client.mjs",
