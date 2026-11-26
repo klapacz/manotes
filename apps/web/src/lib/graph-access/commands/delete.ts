@@ -33,9 +33,9 @@ export class Service extends Context.Service<Service>()("GraphAccess.Commands.De
 
           yield* AudioMemoFiles.removeGraph(localGraphId);
 
-          yield* OPFS.removeEntryFromOpfsRoot(GraphRuntimeDBResolution.getPath(localGraphId)).pipe(
-            Effect.catchTag("NotFoundError", () => Effect.void),
-          );
+          yield* OPFS.removeEntryFromOpfsRoot(GraphRuntimeDBResolution.getPath(localGraphId), {
+            recursive: true,
+          }).pipe(Effect.catchTag("NotFoundError", () => Effect.void));
 
           yield* LocalRegistry.Repo.deleteLocalGraph({ localGraphId });
         }),

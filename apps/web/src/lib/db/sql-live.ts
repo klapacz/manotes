@@ -2,6 +2,8 @@ import { Effect, Layer } from "effect";
 import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
 import { DB } from "@manotes/shared/db.service";
 
+export const MAIN_BRANCH = "main";
+
 export const SqlLive = Layer.unwrap(
   Effect.gen(function* () {
     const config = yield* DB.Config;
@@ -20,7 +22,7 @@ export const SqlLive = Layer.unwrap(
 
         return worker;
       }),
-      initMessage: { dbName: config.databasePath },
+      initMessage: { dbName: config.databasePath, branch: MAIN_BRANCH },
       installReactivityHooks: true,
     });
   }),

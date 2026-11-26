@@ -12,9 +12,9 @@
 import * as WaSqlite from "wa-sqlite";
 import SQLiteESMFactory from "wa-sqlite/dist/wa-sqlite.mjs";
 import wasmUrl from "wa-sqlite/dist/wa-sqlite.wasm?url";
-import { OPFSCoopSyncVFS } from "wa-sqlite/src/examples/OPFSCoopSyncVFS";
 import { Effect, Match } from "effect";
 import { classifySqliteError, SqlError } from "effect/sql/SqlError";
+import { CowOpfsVFS } from "./cow-opfs-vfs.js";
 import type { OpfsWorkerMessage } from "./internal/opfs-worker.js";
 
 const classifyError = (cause: unknown, message: string, operation: string) => {
@@ -28,6 +28,7 @@ const classifyError = (cause: unknown, message: string, operation: string) => {
 export interface OpfsWorkerConfig {
   readonly port: EventTarget & Pick<MessagePort, "postMessage" | "close">;
   readonly dbName: string;
+  readonly branch: string;
 }
 
 /**
@@ -36,14 +37,32 @@ export interface OpfsWorkerConfig {
  */
 export const run = (options: OpfsWorkerConfig): Effect.Effect<void, SqlError> => {
   return Effect.gen(function* () {
+    const { branch } = options;
     const factory = yield* Effect.promise(() => SQLiteESMFactory({ locateFile: () => wasmUrl }));
     const sqlite3 = WaSqlite.Factory(factory);
-    const vfs = yield* Effect.promise(() => OPFSCoopSyncVFS.create("opfs", factory));
-    sqlite3.vfs_register(vfs, false);
+
+    const vfs = yield* Effect.acquireRelease(
+      Effect.tryPromise({
+        try: async () => {
+          const root = await navigator.storage.getDirectory();
+          const directory = await root.getDirectoryHandle(options.dbName, { create: true });
+          const vfs = await CowOpfsVFS.create(factory, directory);
+          sqlite3.vfs_register(vfs, false);
+
+          return vfs;
+        },
+        catch: (cause) => {
+          return new SqlError({
+            reason: classifyError(cause, "Failed to initialize COW OPFS VFS", "openDatabase"),
+          });
+        },
+      }),
+      (vfs) => Effect.sync(() => vfs.close()),
+    );
 
     const db = yield* Effect.acquireRelease(
       Effect.tryPromise({
-        try: () => sqlite3.open_v2(options.dbName, undefined, "opfs"),
+        try: () => sqlite3.open_v2(branch, undefined, vfs.name),
         catch: (cause) => {
           return new SqlError({
             reason: classifyError(cause, "Failed to open database", "openDatabase"),
@@ -59,8 +78,9 @@ export const run = (options: OpfsWorkerConfig): Effect.Effect<void, SqlError> =>
 
     return yield* Effect.callback<void>((resume) => {
       let updateBroadcast: BroadcastChannel | undefined;
+      let queue = Promise.resolve();
 
-      const onMessage = async (event: any) => {
+      const handleMessage = async (event: any) => {
         let messageId: number = -1; // custom: initialized here for catch block
         const message = event.data as OpfsWorkerMessage;
 
@@ -83,11 +103,26 @@ export const run = (options: OpfsWorkerConfig): Effect.Effect<void, SqlError> =>
               const data = (sqlite3 as any).serialize(db, "main");
               options.port.postMessage([id, undefined, data], [data.buffer]);
             }),
+            Match.discriminator("0")("branch_fork", async ([, id, source, name]) => {
+              messageId = id;
+              await vfs.fork(source, name);
+              options.port.postMessage([id, undefined, undefined]);
+            }),
+            Match.discriminator("0")("branch_list", async ([, id]) => {
+              messageId = id;
+              const branches = await vfs.listBranches();
+              options.port.postMessage([id, undefined, branches]);
+            }),
+            Match.discriminator("0")("branch_remove", async ([, id, name]) => {
+              messageId = id;
+              await vfs.deleteBranch(name);
+              options.port.postMessage([id, undefined, undefined]);
+            }),
             // Custom: sqlite3_update_hook is per-connection. Broadcast changes
             // so clients in other tabs can refresh their queries too.
             Match.discriminator("0")("update_hook", () => {
               messageId = -1;
-              updateBroadcast = new BroadcastChannel(`update_hook:${options.dbName}`);
+              updateBroadcast = new BroadcastChannel(`update_hook:${options.dbName}:${branch}`);
               // Forward updates from other workers to our client
               updateBroadcast.onmessage = (e) => {
                 options.port.postMessage(["update_hook", e.data[0], e.data[1]]);
@@ -122,9 +157,13 @@ export const run = (options: OpfsWorkerConfig): Effect.Effect<void, SqlError> =>
             }),
           );
         } catch (e: any) {
-          const message = "message" in e ? e.message : String(e);
+          const message = e instanceof Error ? e.message : String(e);
           options.port.postMessage([messageId!, message, undefined]);
         }
+      };
+
+      const onMessage = (event: any) => {
+        queue = queue.then(() => handleMessage(event));
       };
 
       options.port.addEventListener("message", onMessage);

@@ -29,4 +29,12 @@ export const recordings = Table.make("recordings", {
 
 export type Recording = Table.SelectOf<typeof recordings>;
 
+export const branches = Table.make("branches", {
+  name: Column.text().pipe(Column.primaryKey),
+  parent: Column.text(),
+  baseLocalSeq: Column.int(),
+});
+
+export type Branch = Table.SelectOf<typeof branches>;
+
 export * as Tables from "./db.tables";

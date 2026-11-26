@@ -5,11 +5,11 @@ import { run } from "@manotes/sql-sqlite-wasm/opfs-worker";
 // The sqlite-client posts this as an initMessage right after worker creation.
 self.addEventListener(
   "message",
-  (event: MessageEvent<{ dbName: string }>) => {
-    const { dbName } = event.data;
+  (event: MessageEvent<{ dbName: string; branch: string }>) => {
+    const { dbName, branch } = event.data;
 
     // SAFETY: This entrypoint runs in a worker; the app's DOM types describe self as Window.
-    void run({ port: self as any, dbName }).pipe(Effect.runPromise);
+    void run({ port: self as any, dbName, branch }).pipe(Effect.runPromise);
   },
   { once: true },
 );

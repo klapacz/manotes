@@ -138,6 +138,18 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
         .pipe(Effect.map(Option.match({ onNone: () => 0, onSome: (row) => row.localSeq ?? 0 })));
     });
 
+    const findAfterLocalSeq = Effect.fn("EventRepo.findAfterLocalSeq")(function* (
+      afterLocalSeq: number,
+    ) {
+      return yield* db.query(
+        eventSelect.pipe(
+          Query.from(Tables.events),
+          Query.where(Query.gt(Tables.events.localSeq, afterLocalSeq)),
+          Query.orderBy(Tables.events.localSeq, "asc"),
+        ),
+      );
+    });
+
     const findUpdatesForRecord = Effect.fn("EventRepo.findUpdatesForRecord")(function* (
       recordId: RecordSchema.Id,
     ) {
@@ -259,6 +271,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       create,
       deleteByLocalSeq,
       findByEventId,
+      findAfterLocalSeq,
       getLastCommitSeq,
       getMaxLocalSeq,
       importBackupEvents,

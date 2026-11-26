@@ -10,5 +10,8 @@ export type OpfsWorkerMessage =
   | [id: number, sql: string, params: ReadonlyArray<unknown>]
   | ["import", id: number, data: Uint8Array]
   | ["export", id: number]
+  | ["branch_fork", id: number, source: string, name: string]
+  | ["branch_list", id: number]
+  | ["branch_remove", id: number, name: string]
   | ["update_hook"]
   | ["close"];

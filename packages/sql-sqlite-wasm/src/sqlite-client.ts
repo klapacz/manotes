@@ -55,6 +55,11 @@ export interface SqliteClient extends SqlClient.SqlClient {
   readonly config: SqliteClientConfig;
   readonly export: Effect.Effect<Uint8Array, SqlError>;
   readonly import: (data: Uint8Array) => Effect.Effect<void, SqlError>;
+  readonly branch: {
+    readonly fork: (source: string, name: string) => Effect.Effect<void, SqlError>;
+    readonly list: Effect.Effect<ReadonlyArray<string>, SqlError>;
+    readonly remove: (name: string) => Effect.Effect<void, SqlError>;
+  };
 
   /** Not supported in sqlite */
   readonly updateValues: never;
@@ -85,6 +90,11 @@ export interface SqliteClientConfig {
 interface SqliteConnection extends Connection {
   readonly export: Effect.Effect<Uint8Array, SqlError>;
   readonly import: (data: Uint8Array) => Effect.Effect<void, SqlError>;
+  readonly branch: {
+    readonly fork: (source: string, name: string) => Effect.Effect<void, SqlError>;
+    readonly list: Effect.Effect<ReadonlyArray<string>, SqlError>;
+    readonly remove: (name: string) => Effect.Effect<void, SqlError>;
+  };
 }
 
 /**
@@ -248,6 +258,27 @@ export const make = (
             return send(id, ["import", id, data], [data.buffer]);
           });
         },
+        branch: {
+          fork(source, name) {
+            return Effect.suspend(() => {
+              const id = currentId++;
+
+              return send(id, ["branch_fork", id, source, name]);
+            });
+          },
+          list: Effect.suspend(() => {
+            const id = currentId++;
+
+            return send(id, ["branch_list", id]);
+          }),
+          remove(name) {
+            return Effect.suspend(() => {
+              const id = currentId++;
+
+              return send(id, ["branch_remove", id, name]);
+            });
+          },
+        },
       });
     });
 
@@ -286,6 +317,15 @@ export const make = (
         export: Effect.flatMap(acquirer, (connection) => connection.export),
         import(data: Uint8Array) {
           return Effect.flatMap(acquirer, (connection) => connection.import(data));
+        },
+        branch: {
+          fork(source: string, name: string) {
+            return Effect.flatMap(acquirer, (connection) => connection.branch.fork(source, name));
+          },
+          list: Effect.flatMap(acquirer, (connection) => connection.branch.list),
+          remove(name: string) {
+            return Effect.flatMap(acquirer, (connection) => connection.branch.remove(name));
+          },
         },
       },
     );

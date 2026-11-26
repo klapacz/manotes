@@ -1,4 +1,5 @@
 import { AudioMemoWorker } from "./audio-memo/worker";
+import { BranchService } from "./branch.service";
 import { ScriptRelay } from "./script/relay";
 import { BrowserCrypto, BrowserRuntime, BrowserWorkerRunner } from "@effect/platform-browser";
 import { Socket } from "effect/socket";
@@ -196,6 +197,7 @@ function buildServiceLayer(opts: {
     MaterializationCheckpointRepo.Service.layer,
     MaterializedEventService.Service.layer,
     Materializer.Service.layer,
+    BranchService.Service.layer,
     Socket.layerWebSocketConstructorGlobal,
     Layer.succeed(References.MinimumLogLevel, "Debug"),
   ).pipe(

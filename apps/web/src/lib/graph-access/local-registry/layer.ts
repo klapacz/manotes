@@ -1,6 +1,7 @@
 import { Effect, Context, Layer as EffectLayer } from "effect";
 import { SqlClient } from "effect/sql";
 import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
+import { MAIN_BRANCH } from "../../db/sql-live";
 import { LocalRegistryRepo } from "./repo";
 
 const REGISTRY_DATABASE_PATH = "local-registry.sqlite3";
@@ -19,7 +20,7 @@ const BaseLayer = SqliteWasmClient.layer({
 
     return worker;
   }),
-  initMessage: { dbName: REGISTRY_DATABASE_PATH },
+  initMessage: { dbName: REGISTRY_DATABASE_PATH, branch: MAIN_BRANCH },
   installReactivityHooks: true,
 });
 
