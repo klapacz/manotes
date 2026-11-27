@@ -25,6 +25,7 @@ export type FocusId = Data.TaggedEnum<{
   Pane: { readonly paneId: PaneSchema.Id };
   Record: { readonly paneId: PaneSchema.Id; readonly recordId: RecordSchema.Id };
   Editor: { readonly paneId: PaneSchema.Id; readonly recordId: RecordSchema.Id };
+  Revision: { readonly paneId: PaneSchema.Id; readonly revisionId: string };
 }>;
 
 export const FocusId = Data.taggedEnum<FocusId>();
@@ -298,6 +299,7 @@ export const id = (paneId: PaneSchema.Id) => ({
   pane: () => FocusId.Pane({ paneId }),
   record: (recordId: RecordSchema.Id) => FocusId.Record({ paneId, recordId }),
   editor: (recordId: RecordSchema.Id) => FocusId.Editor({ paneId, recordId }),
+  revision: (revisionId: string) => FocusId.Revision({ paneId, revisionId }),
 });
 
 export function recordIn(
@@ -309,6 +311,12 @@ export function recordIn(
   if (FocusId.$is("Record")(target) || FocusId.$is("Editor")(target)) return target.recordId;
 
   return undefined;
+}
+
+export function revisionIn(paneId: PaneSchema.Id, target: FocusId | null): string | undefined {
+  if (!target || target.paneId !== paneId) return undefined;
+
+  return FocusId.$is("Revision")(target) ? target.revisionId : undefined;
 }
 
 export function createListNavigation<Id>(opts: {
@@ -369,6 +377,7 @@ export function useId() {
     pane: () => ids().pane(),
     record: (recordId: RecordSchema.Id) => ids().record(recordId),
     editor: (recordId: RecordSchema.Id) => ids().editor(recordId),
+    revision: (revisionId: string) => ids().revision(revisionId),
   };
 }
 
@@ -396,6 +405,30 @@ function useContextState(): ContextState {
   if (!context) throw new Error("Focus requires its Provider");
 
   return context;
+}
+
+export function revealInContainer(
+  element: HTMLElement,
+  container: HTMLElement | undefined,
+  mode: NonNullable<RequestOptions["reveal"]>,
+) {
+  if (!container) return;
+
+  const itemRect = element.getBoundingClientRect();
+  const viewRect = container.getBoundingClientRect();
+
+  if (mode === "if-hidden") {
+    const intersects = itemRect.bottom > viewRect.top && itemRect.top < viewRect.bottom;
+
+    if (intersects) return;
+  }
+
+  const tallerThanView = itemRect.height > viewRect.height;
+
+  element.scrollIntoView({
+    block: tallerThanView ? "start" : "nearest",
+    inline: "nearest",
+  });
 }
 
 export * as Focus from "./focus";

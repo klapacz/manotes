@@ -5,6 +5,7 @@ import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { useAtom } from "../../lib/atom-solid";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
+import { RecordFormat } from "@manotes/shared/record/format";
 import { Data, Effect, Match, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Show } from "solid-js";
@@ -26,14 +27,6 @@ import { PropScope } from "./prop-scope";
 import { PropState } from "./prop-state";
 import { EnumOptions } from "./enum-options";
 
-const typeLabels = {
-  text: "Text",
-  number: "Number",
-  bool: "Boolean",
-  enum: "Enum",
-  link: "Reference",
-} satisfies Record<AttrsSchema.PropValTag, string>;
-
 type Change = Data.TaggedEnum<{
   Type: { type: PropQuery.EditableType };
   Default: { value: Option.Option<AttrsSchema.PropVal> };
@@ -41,7 +34,10 @@ type Change = Data.TaggedEnum<{
 
 const Change = Data.taggedEnum<Change>();
 
-const typeChoices = PropQuery.editableTypes.map((value) => ({ value, label: typeLabels[value] }));
+const typeChoices = PropQuery.editableTypes.map((value) => ({
+  value,
+  label: RecordFormat.propTypeLabel(value),
+}));
 
 export function Root(props: {
   recordId: AttrsSchema.RecordId;
@@ -111,7 +107,7 @@ export function Root(props: {
             <DescriptionList.Details class="flex flex-col items-start">
               <Picker.Root label="Value kind">
                 <Picker.Trigger variant="ghost" size="xs" disabled={mutation().waiting}>
-                  {typeLabels[props.attrs.prop_type]}
+                  {RecordFormat.propTypeLabel(props.attrs.prop_type)}
                 </Picker.Trigger>
                 <Picker.Content>
                   {(close) => (

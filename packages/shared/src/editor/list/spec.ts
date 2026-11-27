@@ -24,7 +24,7 @@ export const ResolvedAppListAttrs = Schema.Struct({
 
 export const decodeResolvedAppListAttrs = Schema.decodeUnknownSync(ResolvedAppListAttrs);
 
-export function defineAppListSpec(): Extension<{
+export function defineAppListSpec(options?: { readonly readonly?: boolean }): Extension<{
   Nodes: {
     list: AppListAttrs;
   };
@@ -44,17 +44,29 @@ export function defineAppListSpec(): Extension<{
       },
     },
     parseDOM: createAppListParseDomRules(),
-    toDOM: (node) => listToDOM({ node, getMarkers }),
+    toDOM: (node) => listToDOM({ node, getMarkers: (item) => getMarkers(item, options?.readonly) }),
     name: "list",
   });
 }
 
-function getMarkers(node: ProseMirrorNode): DOMOutputSpec[] {
+function getMarkers(node: ProseMirrorNode, readonly?: boolean): DOMOutputSpec[] {
   const attrs = decodeResolvedAppListAttrs(node.attrs);
 
   return Match.value(attrs.kind).pipe(
     Match.when("task", (): DOMOutputSpec[] => {
-      return [["label", ["input", { type: "checkbox", checked: attrs.checked ? "" : undefined }]]];
+      return [
+        [
+          "label",
+          [
+            "input",
+            {
+              type: "checkbox",
+              checked: attrs.checked ? "" : undefined,
+              disabled: readonly ? "" : undefined,
+            },
+          ],
+        ],
+      ];
     }),
     Match.orElse(() => []),
   );

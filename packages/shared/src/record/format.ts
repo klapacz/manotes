@@ -55,6 +55,33 @@ export function kindLabel(tag: AttrsSchema.RecordTag): string | undefined {
   );
 }
 
+export function propTypeLabel(type: AttrsSchema.PropValTag): string {
+  return Match.value(type).pipe(
+    Match.when("text", () => "Text"),
+    Match.when("number", () => "Number"),
+    Match.when("bool", () => "Boolean"),
+    Match.when("enum", () => "Enum"),
+    Match.when("link", () => "Reference"),
+    Match.exhaustive,
+  );
+}
+
+export function ruleStorageLabel(storage: AttrsSchema.RuleStorage): string {
+  return Match.value(storage).pipe(
+    Match.tag("top", () => "Top level"),
+    Match.tag("group", () => "Group"),
+    Match.exhaustive,
+  );
+}
+
+export function ruleExpectationLabel(expectation: AttrsSchema.RuleExpectation): string {
+  return Match.value(expectation).pipe(
+    Match.tag("required", () => "Required"),
+    Match.tag("optional", () => "Optional"),
+    Match.exhaustive,
+  );
+}
+
 export function ruleLabel(status: RuleProps.GroupStatus): string {
   return Match.value(status).pipe(
     Match.tag("Unavailable", () => "Rule unavailable"),

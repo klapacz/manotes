@@ -18,6 +18,7 @@ import {
   CalendarCogIcon,
   CalendarIcon,
   EllipsisIcon,
+  HistoryIcon,
   LinkIcon,
   MicIcon,
   PlusIcon,
@@ -354,6 +355,14 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
                 label: "Outgoing links",
                 icon: <ArrowUpRightIcon />,
                 shortcut: "B O",
+              },
+              {
+                ...RecordMenuAction.Navigate({
+                  run: () => openNext(PaneSchema.make.revisions({ id: props.record.id })),
+                }),
+                value: "revisions",
+                label: "Revision history",
+                icon: <HistoryIcon />,
               },
               {
                 ...RecordMenuAction.Navigate({

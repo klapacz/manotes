@@ -1,5 +1,16 @@
 import { Query, Cast, Type } from "effect-qb";
-import { Array, Effect, Layer, Option, pipe, Schema, Context, Stream, type Types } from "effect";
+import {
+  Array,
+  Effect,
+  Equivalence,
+  Layer,
+  Option,
+  pipe,
+  Schema,
+  Context,
+  Stream,
+  type Types,
+} from "effect";
 import { DB } from "./db.service";
 import { RecordSchema } from "./record.schema";
 import { Tables } from "./db.tables";
@@ -150,6 +161,21 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       );
     });
 
+    const streamForRecord = Effect.fn("EventRepo.streamForRecord")(function* (
+      recordId: RecordSchema.Id,
+    ) {
+      const stream = yield* db.reactiveQuery(
+        eventSelect.pipe(
+          Query.from(Tables.events),
+          Query.where(Query.eq(Tables.events.recordId, recordId)),
+          Query.orderBy(Tables.events.localSeq, "asc"),
+        ),
+      );
+
+      // SQLite reactivity invalidates on any `events` write; skip duplicate sequences.
+      return Stream.changesWith(stream, sameEventSequence);
+    });
+
     const findUpdatesForRecord = Effect.fn("EventRepo.findUpdatesForRecord")(function* (
       recordId: RecordSchema.Id,
     ) {
@@ -277,6 +303,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       importBackupEvents,
       findPending,
       countPending,
+      streamForRecord,
       findUpdatesForRecord,
       findForRecordBetweenIds,
       listAllForBackup,
@@ -313,5 +340,9 @@ const lastCommitSelect = Query.select({ commitSeq: Query.max(Tables.events.commi
 const maxLocalSeqSelect = Query.select({ localSeq: Query.max(Tables.events.localSeq) });
 
 const localSeqSelect = Query.select({ localSeq: Tables.events.localSeq });
+
+const sameEventSequence = Array.makeEquivalence(
+  Equivalence.mapInput(Equivalence.Number, (event: Record) => event.localSeq),
+);
 
 export * as EventRepo from "./event.repo";

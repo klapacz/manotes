@@ -45,6 +45,10 @@ export const Pane = Schema.TaggedUnion({
     paneId: PaneId,
     id: RecordSchema.Id,
   },
+  revisions: {
+    paneId: PaneId,
+    id: RecordSchema.Id,
+  },
   stream: {
     paneId: PaneId,
     ...StreamSettings.fields,
@@ -59,6 +63,8 @@ export type PaneInput = typeof Pane.Encoded;
 export type PaneStream = typeof Pane.cases.stream.Type;
 
 export type PaneRecord = typeof Pane.cases.record.Type;
+
+export type PaneRevisions = typeof Pane.cases.revisions.Type;
 
 export type PaneRecordings = typeof Pane.cases.recordings.Type;
 

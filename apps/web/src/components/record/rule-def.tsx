@@ -3,6 +3,7 @@ import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { PropDef } from "@manotes/shared/prop-def.service";
+import { RecordFormat } from "@manotes/shared/record/format";
 import { Data, Effect, Match, Option, Record, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { For, Show } from "solid-js";
@@ -38,30 +39,22 @@ type Change = Data.TaggedEnum<{
 const Change = Data.taggedEnum<Change>();
 
 const storageChoices = [
-  {
-    value: "top",
-    label: "Top level",
-    storage: AttrsSchema.RuleStorage.cases.top.make({}),
-  },
-  {
-    value: "group",
-    label: "Group",
-    storage: AttrsSchema.RuleStorage.cases.group.make({}),
-  },
-];
+  AttrsSchema.RuleStorage.cases.top.make({}),
+  AttrsSchema.RuleStorage.cases.group.make({}),
+].map((storage) => ({
+  value: storage._tag,
+  label: RecordFormat.ruleStorageLabel(storage),
+  storage,
+}));
 
 const expectationChoices = [
-  {
-    value: "required",
-    label: "Required",
-    expectation: AttrsSchema.RuleExpectation.cases.required.make({}),
-  },
-  {
-    value: "optional",
-    label: "Optional",
-    expectation: AttrsSchema.RuleExpectation.cases.optional.make({}),
-  },
-];
+  AttrsSchema.RuleExpectation.cases.required.make({}),
+  AttrsSchema.RuleExpectation.cases.optional.make({}),
+].map((expectation) => ({
+  value: expectation._tag,
+  label: RecordFormat.ruleExpectationLabel(expectation),
+  expectation,
+}));
 
 export function Root(props: { recordId: AttrsSchema.RecordId; doc: Y.Doc; attrs: Snapshot }) {
   const focus = Focus.useNode();

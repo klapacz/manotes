@@ -13,6 +13,7 @@ export {
   Database as DatabaseIcon,
   Download as DownloadIcon,
   Ellipsis as EllipsisIcon,
+  History as HistoryIcon,
   House as HouseIcon,
   ArrowUpRight as ArrowUpRightIcon,
   Expand as ArrowsOutIcon,

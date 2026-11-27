@@ -51,7 +51,9 @@ export class Service extends Context.Service<Service>()("MaterializerAttrs.Servi
   );
 }
 
-const project = Effect.fn("MaterializerAttrs.project")(function* (opts: { readonly yDoc: Y.Doc }) {
+export const project = Effect.fn("MaterializerAttrs.project")(function* (opts: {
+  readonly yDoc: Y.Doc;
+}) {
   const { attrs } = RecordDoc.fromDoc({ doc: opts.yDoc });
   const loose = yield* YSchema.exportLoose(attrs);
   const strict = yield* YSchema.exportStrict(attrs).pipe(Effect.result);

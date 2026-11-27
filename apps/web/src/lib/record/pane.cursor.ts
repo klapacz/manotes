@@ -71,6 +71,7 @@ function normalizeToInput(value: PaneSchema.PaneInput | PaneSchema.Pane) {
   return Match.value(value).pipe(
     Match.tag("recordings", () => PaneSchema.make.recordings({})),
     Match.tag("record", ({ id }) => PaneSchema.make.record({ id })),
+    Match.tag("revisions", ({ id }) => PaneSchema.make.revisions({ id })),
     Match.tag("stream", (pane) => ({
       ...PaneSchema.make.stream({}),
       filter: pane.filter ?? [],

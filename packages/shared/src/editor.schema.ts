@@ -29,14 +29,14 @@ function defineDoc() {
  * Pure ProseMirror schema (node and mark specs only).
  * Safe to import in workers and non-browser contexts (e.g. the materializer).
  */
-export function defineAppSchema() {
+export function defineAppSchema(options?: { readonly readonly?: boolean }) {
   return union(
     // Nodes
     defineDoc(),
     defineText(),
     defineParagraph(),
     defineHeading(),
-    defineAppListSpec(),
+    defineAppListSpec(options),
     defineBlockquote(),
     defineHorizontalRule(),
     defineHardBreak(),

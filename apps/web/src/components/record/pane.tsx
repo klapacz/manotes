@@ -10,6 +10,7 @@ import { PaneScroll } from "../../lib/record/pane.scroll";
 import { RecordLinkScope, type RecordLinkRenderer } from "../../lib/record/link-component";
 import { PaneRecord } from "./pane-record";
 import { PaneRecordings } from "./pane-recordings";
+import { PaneRevisions } from "./pane-revisions";
 import { PaneStream } from "./pane-stream";
 
 export function PaneGrid(props: ComponentProps<"main">) {
@@ -58,6 +59,7 @@ export function Pane(props: { ref: (element: HTMLElement) => void }) {
           recordings: () => <PaneRecordings.Root ref={props.ref} />,
           stream: () => <PaneStream ref={props.ref} />,
           record: () => <PaneRecord ref={props.ref} />,
+          revisions: () => <PaneRevisions.Root ref={props.ref} />,
         }}
       />
     </RecordLinkScope>

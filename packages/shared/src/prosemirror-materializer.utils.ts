@@ -1,16 +1,20 @@
 import { Option, pipe, Schema } from "effect";
 import { jsonFromNode } from "prosekit/core";
+import type { ProseMirrorNode } from "prosekit/pm/model";
 import * as Y from "yjs";
 import { yXmlFragmentToProseMirrorRootNode } from "y-prosemirror";
 import type { UnknownNodeJSON } from "./node-json";
 import { RECORD_SCHEMA } from "./prosemirror/app-schema";
 import { getProsemirrorXmlFragment } from "./prosemirror/yjs";
 
-export function yDocToNodeJSON(opts: { yDoc: Y.Doc }): UnknownNodeJSON {
+export function yDocToProseMirrorNode(opts: { yDoc: Y.Doc }): ProseMirrorNode {
   const xmlFragment = getProsemirrorXmlFragment(opts.yDoc);
-  const rootNode = yXmlFragmentToProseMirrorRootNode(xmlFragment, RECORD_SCHEMA);
 
-  return jsonFromNode(rootNode);
+  return yXmlFragmentToProseMirrorRootNode(xmlFragment, RECORD_SCHEMA);
+}
+
+export function yDocToNodeJSON(opts: { yDoc: Y.Doc }): UnknownNodeJSON {
+  return jsonFromNode(yDocToProseMirrorNode(opts));
 }
 
 export function findFirstH1Text(node: UnknownNodeJSON): string {

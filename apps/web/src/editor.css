@@ -226,7 +226,16 @@ img.ProseMirror-separator {
   background-color: var(--color-control-active);
 }
 
-.prosemirror-flat-list[data-list-kind="task"] > .list-marker label input:checked:hover {
+.prosemirror-flat-list[data-list-kind="task"] > .list-marker label input:disabled,
+.prosemirror-flat-list[data-list-kind="task"] > .list-marker label:has(input:disabled),
+.prosemirror-flat-list[data-list-kind="task"] > .list-marker:has(input:disabled) {
+  cursor: default;
+}
+
+.prosemirror-flat-list[data-list-kind="task"]
+  > .list-marker
+  label
+  input:checked:not(:disabled):hover {
   background-color: var(--color-control-hover);
 }
 
@@ -251,11 +260,15 @@ img.ProseMirror-separator {
   color: var(--color-fg-subtle);
 }
 
-.prosemirror-flat-list[data-list-kind="toggle"][data-list-collapsable] > .list-marker {
+.ProseMirror:not([contenteditable="false"])
+  .prosemirror-flat-list[data-list-kind="toggle"][data-list-collapsable]
+  > .list-marker {
   cursor: pointer;
 }
 
-.prosemirror-flat-list[data-list-kind="toggle"][data-list-collapsable] > .list-marker:hover {
+.ProseMirror:not([contenteditable="false"])
+  .prosemirror-flat-list[data-list-kind="toggle"][data-list-collapsable]
+  > .list-marker:hover {
   background-color: var(--color-primary-fg);
 }
 
@@ -635,4 +648,54 @@ prosekit-table-handle-drop-indicator {
 
 .ProseMirror.prosekit-dragging {
   --prosekit-node-selection-color: transparent;
+}
+
+/* ─── 4. Record diff decorations ─────────────────────────────────────────── */
+
+.ProseMirror .record-diff-ins {
+  background-color: var(--color-success-control);
+  color: var(--color-success-fg);
+  border-radius: 2px;
+  padding: 0 0.08em;
+}
+
+.ProseMirror .record-diff-ins-node {
+  background-color: var(--color-success-control);
+  border-radius: var(--radius-sm);
+  padding: 0 0.2em;
+  box-shadow: inset 0 0 0 1px var(--color-success-border-subtle);
+}
+
+.ProseMirror .record-diff-del {
+  background-color: var(--color-error-control);
+  color: var(--color-error-fg-subtle);
+  text-decoration: line-through;
+  border-radius: 2px;
+  padding: 0 0.08em;
+  margin-inline-end: 0.1em;
+}
+
+.ProseMirror .record-diff-del a {
+  text-decoration-line: line-through;
+}
+
+.ProseMirror .record-diff-del:has(> .record-diff-del-backlink:only-child) {
+  background-color: transparent;
+  padding: 0;
+  margin-inline-end: 0;
+}
+
+.ProseMirror .record-diff-del-backlink {
+  background-color: var(--color-error-control);
+  color: var(--color-error-fg-subtle);
+  text-decoration: line-through;
+  border-radius: var(--radius-sm);
+  padding: 0 0.25em;
+  margin-inline-end: 0.15em;
+  box-shadow: inset 0 0 0 1px var(--color-error-border-subtle);
+}
+
+.record-diff-block-del .ProseMirror {
+  color: var(--color-error-fg-subtle);
+  text-decoration: line-through;
 }

@@ -50,6 +50,20 @@ export function useRecord(): Accessor<PaneSchema.PaneRecord> {
   });
 }
 
+export function useRevisions(): Accessor<PaneSchema.PaneRevisions> {
+  const pane = usePane();
+
+  return createMemo(() => {
+    const current = pane();
+
+    if (!PaneSchema.Pane.guards.revisions(current)) {
+      throw new Error("Current pane is not a revisions pane");
+    }
+
+    return current;
+  });
+}
+
 export function useStream(): Accessor<PaneSchema.PaneStream> {
   const pane = usePane();
 

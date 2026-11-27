@@ -236,7 +236,11 @@ export function StreamRefMenu() {
   useArrowKeyAliases(editor, isOpen);
 
   const panes = createMemo(() => {
-    return isOpen() ? ctx.stack().filter((pane) => !PaneSchema.Pane.guards.recordings(pane)) : [];
+    if (!isOpen()) return [];
+
+    return ctx
+      .stack()
+      .filter((pane) => PaneSchema.Pane.guards.record(pane) || PaneSchema.Pane.guards.stream(pane));
   });
 
   const onSelect = (pane: PaneSchema.PaneRecord | PaneSchema.PaneStream) => {
