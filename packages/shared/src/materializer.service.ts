@@ -14,6 +14,13 @@ import { toLocalDateString } from "./temporal/utils";
 
 const MAX_FETCHED_UNDONE_EVENTS = 100;
 
+// Catch-up drains a fixed backlog (backup imports, CLI, script reads) where many
+// events often interleave across the same records. A larger batch groups those
+// updates so each record materializes once per batch instead of once per 100
+// events, avoiding hundreds of intermediate commits and COW page amplification.
+// Live `start()` stays at 100 for incremental responsiveness.
+const CATCH_UP_BATCH_SIZE = 10_000;
+
 export class Service extends Context.Service<Service>()("Materializer.Service", {
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
@@ -112,11 +119,9 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
     // advancement stay in the same transaction.
     const processNextBatch = Effect.fn("MaterializerService.processNextBatch")(function* (
       lastAppliedLocalSeq: number,
+      batchSize: number,
     ) {
-      const stream = yield* eventRepo.streamAfterGlobalId(
-        lastAppliedLocalSeq,
-        MAX_FETCHED_UNDONE_EVENTS,
-      );
+      const stream = yield* eventRepo.streamAfterGlobalId(lastAppliedLocalSeq, batchSize);
 
       const nextBatch = yield* stream.pipe(
         Stream.filter(Array.isReadonlyArrayNonEmpty),
@@ -170,7 +175,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
       );
 
       while (lastAppliedLocalSeq < targetLocalSeq) {
-        lastAppliedLocalSeq = yield* processNextBatch(lastAppliedLocalSeq);
+        lastAppliedLocalSeq = yield* processNextBatch(lastAppliedLocalSeq, CATCH_UP_BATCH_SIZE);
       }
     });
 
@@ -180,7 +185,10 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
       yield* Effect.logInfo(`Starting materializer at global cursor ${lastAppliedLocalSeq}`);
 
       while (true) {
-        lastAppliedLocalSeq = yield* processNextBatch(lastAppliedLocalSeq);
+        lastAppliedLocalSeq = yield* processNextBatch(
+          lastAppliedLocalSeq,
+          MAX_FETCHED_UNDONE_EVENTS,
+        );
       }
     });
 

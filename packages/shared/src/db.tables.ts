@@ -75,7 +75,11 @@ export const events = Table.make("events", {
   createdAt: Column.text().pipe(Column.schema(Schema.DateTimeUtcFromString)),
   id: Column.text().pipe(Column.schema(Schema.NonEmptyString), Column.unique),
   commitSeq: Column.int().pipe(Column.nullable, Column.unique),
-});
+}).pipe(
+  Index.make((table) => [table.recordId, table.localSeq]).pipe(
+    Index.named("events_record_id_local_seq_idx"),
+  ),
+);
 
 export type Event = Table.SelectOf<typeof events>;
 
