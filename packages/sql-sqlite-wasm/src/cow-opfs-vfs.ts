@@ -66,7 +66,10 @@ export class CowOpfsVFS extends MemoryVFS {
     return this.withLease(() => {
       if (this.byName.has(name)) throw new Error(`Branch is open: ${name}`);
       this.store.head(name);
-      this.store.publish(name, null);
+      this.store.deleteBranch(
+        name,
+        Array.from(this.byName.values(), ({ file }) => file),
+      );
     });
   }
 
@@ -243,7 +246,10 @@ export class CowOpfsVFS extends MemoryVFS {
 
     return this.io(() => {
       if (this.store.heads.has(name)) {
-        this.store.publish(name, null);
+        this.store.deleteBranch(
+          name,
+          Array.from(this.byName.values(), ({ file }) => file),
+        );
 
         return SQLite.SQLITE_OK;
       }

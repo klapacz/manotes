@@ -155,6 +155,163 @@ it(`matches SQLite MemoryVFS after ${seeds * steps} seeded SQL and fork operatio
   }
 }, 15_000);
 
+it.each([false, true])(
+  "reclaims only unreachable tails when main writes later: %s",
+  async (later) => {
+    const disk = new FakeOpfs();
+    installOpfs();
+    const { api, vfs } = await createVfs(disk);
+    const main = await api.open_v2("main", undefined, vfs.name);
+    await api.exec(main, initialize);
+    const baseline = await vfs.stats();
+    const mapsBefore = disk.size("maps");
+    await vfs.fork("main", "b1");
+    const branch = await api.open_v2("b1", undefined, vfs.name);
+    await api.exec(
+      branch,
+      "INSERT INTO item VALUES(3, 'ephemeral', zeroblob(24576)); UPDATE item SET tag='scratch' WHERE id=2",
+    );
+    await api.close(branch);
+
+    if (later) {
+      await api.exec(main, "UPDATE item SET tag='newer', body=randomblob(16384) WHERE id=1");
+    }
+    const expected = await rows(api, main, "SELECT id, tag, hex(body) FROM item ORDER BY id");
+    const before = await vfs.stats();
+    const headsBefore = disk.size("heads");
+    const mapTail = disk.size("maps");
+    expect(before.dataBytes).toBeGreaterThan(baseline.dataBytes);
+
+    if (later) expect(vfs.jDelete("b1", 1)).toBe(SQLite.SQLITE_OK);
+    else await vfs.deleteBranch("b1");
+    const after = await vfs.stats();
+    expect(disk.size("heads")).toBe(headsBefore + 4096);
+
+    if (later) {
+      expect(after.dataBytes).toBe(before.dataBytes);
+      expect(disk.size("maps")).toBe(mapTail);
+      expect(after.unreachablePages).toBeGreaterThan(baseline.unreachablePages);
+    } else {
+      const retainedMaps = Math.ceil(mapsBefore / 4096) * 4096;
+      expect(after.dataBytes).toBe(baseline.dataBytes);
+      expect(after.unreachablePages).toBe(baseline.unreachablePages);
+      expect(disk.size("maps")).toBe(retainedMaps);
+      expect(after.metadataBytes).toBe(disk.size("heads") + retainedMaps);
+      expect(after.metadataBytes).toBeLessThan(before.metadataBytes);
+    }
+
+    expect(await rows(api, main, "SELECT id, tag, hex(body) FROM item ORDER BY id")).toEqual(
+      expected,
+    );
+    expect(await rows(api, main, "PRAGMA integrity_check")).toEqual([["ok"]]);
+    await api.close(main);
+    vfs.close();
+    disk.powerCut();
+    const fresh = await createVfs(disk);
+    expect(await fresh.vfs.listBranches()).toEqual(["main"]);
+    const reopened = await fresh.api.open_v2("main", undefined, fresh.vfs.name);
+    expect(
+      await rows(fresh.api, reopened, "SELECT id, tag, hex(body) FROM item ORDER BY id"),
+    ).toEqual(expected);
+    expect(await rows(fresh.api, reopened, "PRAGMA integrity_check")).toEqual([["ok"]]);
+    await fresh.api.close(reopened);
+    fresh.vfs.close();
+  },
+);
+
+it.each(["deleteBranch", "jDelete"] as const)(
+  "protects a spilled transaction during %s",
+  async (method) => {
+    const disk = new FakeOpfs();
+    installOpfs();
+    const { api, vfs } = await createVfs(disk);
+    const main = await api.open_v2("main", undefined, vfs.name);
+    await api.exec(main, initialize);
+    await vfs.fork("main", "b1");
+    const branch = await api.open_v2("b1", undefined, vfs.name);
+    await api.exec(
+      branch,
+      "INSERT INTO item VALUES(3, 'ephemeral', zeroblob(24576)); UPDATE item SET tag='scratch' WHERE id=2",
+    );
+    await api.close(branch);
+    const committedSize = disk.size("pages");
+    await api.exec(
+      main,
+      "PRAGMA cache_size=2; BEGIN; INSERT INTO item VALUES(4, 'pending', zeroblob(131072))",
+    );
+    expect(disk.size("pages")).toBeGreaterThan(committedSize);
+    const expected = await rows(api, main, "SELECT id, tag, hex(body) FROM item ORDER BY id");
+    const spilledSize = disk.size("pages");
+
+    if (method === "deleteBranch") await vfs.deleteBranch("b1");
+    else expect(vfs.jDelete("b1", 1)).toBe(SQLite.SQLITE_OK);
+    expect(disk.size("pages")).toBe(spilledSize);
+    await api.exec(main, "COMMIT");
+    expect(await rows(api, main, "PRAGMA integrity_check")).toEqual([["ok"]]);
+    await api.close(main);
+    vfs.close();
+    disk.powerCut();
+    const fresh = await createVfs(disk);
+    const reopened = await fresh.api.open_v2("main", undefined, fresh.vfs.name);
+    expect(
+      await rows(fresh.api, reopened, "SELECT id, tag, hex(body) FROM item ORDER BY id"),
+    ).toEqual(expected);
+    expect(await rows(fresh.api, reopened, "PRAGMA integrity_check")).toEqual([["ok"]]);
+    expect(await fresh.vfs.listBranches()).toEqual(["main"]);
+    await fresh.api.close(reopened);
+    fresh.vfs.close();
+  },
+);
+
+it.each(["deleteBranch", "jDelete"] as const)(
+  "recovers SQLite after reclamation failures in %s",
+  async (method) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      for (const [index, operation] of [
+        "pages.truncate",
+        "pages.flush",
+        "maps.truncate",
+        "maps.flush",
+      ].entries()) {
+        for (const kind of ["crash", "quota"] as const) {
+          const disk = new FakeOpfs();
+          installOpfs();
+          const { api, vfs } = await createVfs(disk);
+          const main = await api.open_v2("main", undefined, vfs.name);
+          await api.exec(main, initialize);
+          const expected = await rows(api, main, "SELECT id, tag, hex(body) FROM item ORDER BY id");
+          await vfs.fork("main", "b1");
+          const branch = await api.open_v2("b1", undefined, vfs.name);
+          await api.exec(branch, "INSERT INTO item VALUES(3, 'ephemeral', zeroblob(24576))");
+          await api.close(branch);
+          disk.operations.length = 0;
+          disk.fault = { at: 2 + index, kind, bytes: Infinity };
+
+          if (method === "deleteBranch") await expect(vfs.deleteBranch("b1")).rejects.toThrow();
+          else expect(vfs.jDelete("b1", 1)).toBe(SQLite.SQLITE_IOERR);
+          expect(disk.operations.at(-1)).toBe(operation);
+          await api.close(main);
+          vfs.close();
+          disk.powerCut();
+          const fresh = await createVfs(disk);
+          expect(await fresh.vfs.listBranches()).toEqual(["main"]);
+          const reopened = await fresh.api.open_v2("main", undefined, fresh.vfs.name);
+          expect(
+            await rows(fresh.api, reopened, "SELECT id, tag, hex(body) FROM item ORDER BY id"),
+          ).toEqual(expected);
+          expect(await rows(fresh.api, reopened, "PRAGMA integrity_check")).toEqual([["ok"]]);
+          await fresh.api.close(reopened);
+          fresh.vfs.close();
+        }
+      }
+    } finally {
+      logged.mockRestore();
+    }
+  },
+);
+
 it("retries a dropped lease request after both local SQLite locks drain and rejects a deleted pager", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const channels = new Set<Channel>();

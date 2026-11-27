@@ -102,7 +102,7 @@ it("backs off on busy handles and refreshes past a peer's deletion and torn fina
     expect(disk.attempts("pages")).toBe(4);
     expect(disk.attempts("maps")).toBe(3);
 
-    second.publish("scratch", null);
+    second.deleteBranch("scratch");
     second.fork("main", "scratch");
     const changed = second.openFile("scratch");
     changed.write(Uint8Array.of(19), PAGE + 2);
@@ -122,6 +122,127 @@ it("backs off on busy handles and refreshes past a peer's deletion and torn fina
     first.release();
   } finally {
     vi.useRealTimers();
+  }
+});
+
+it("truncates empty tails without growing files or flushing unchanged tails", async () => {
+  const { disk, store } = await fixture();
+  const before = store.stats();
+  store.deleteBranch("sibling");
+  expect(store.stats().dataBytes).toBe(before.dataBytes);
+  expect(disk.operations).toEqual(["heads.write", "heads.flush"]);
+  store.deleteBranch("main");
+  expect(disk.size("pages")).toBe(0);
+  expect(disk.size("maps")).toBe(0);
+  expect(disk.size("heads")).toBe(5 * PAGE);
+  const at = disk.operations.length;
+  store.create("empty");
+  store.deleteBranch("empty");
+  expect(disk.operations.slice(at)).toEqual([
+    "heads.write",
+    "heads.flush",
+    "heads.write",
+    "heads.flush",
+  ]);
+  store.release();
+});
+
+it("retains every live sparse map across page boundaries", async () => {
+  const disk = new FakeOpfs();
+  const store = new CowStore(disk.directory);
+  await store.acquire(() => {});
+  const main = store.openFile("main");
+  main.write(Uint8Array.of(42), 1024 * PAGE);
+  main.commit();
+  store.fork("main", "b1");
+  const branch = store.openFile("b1");
+  branch.write(Uint8Array.of(71), 0);
+  branch.commit();
+  store.fork("b1", "b2");
+  const retained = store.openFile("b2");
+  retained.write(Uint8Array.of(93), PAGE);
+  retained.commit();
+  const size = disk.size("pages");
+  store.deleteBranch("b1");
+  expect(disk.size("pages")).toBe(size);
+  const byte = new Uint8Array(1);
+  expect(retained.read(byte, PAGE)).toBe(1);
+  expect(byte[0]).toBe(93);
+  store.deleteBranch("b2");
+  expect(disk.size("pages")).toBe(PAGE);
+  expect(disk.size("maps")).toBe(2 * PAGE);
+  expect(main.read(byte, 1024 * PAGE)).toBe(1);
+  expect(byte[0]).toBe(42);
+  store.release();
+});
+
+it("preserves a dirty working map while reclaiming a deleted branch's map tail", async () => {
+  const { disk, store, before } = await fixture();
+  const branch = store.openFile("sibling");
+  branch.write(new Uint8Array(PAGE).fill(71), PAGE);
+  branch.commit();
+  const main = store.openFile("main");
+  const bytes = new Uint8Array(2 * PAGE).fill(93);
+  main.write(bytes, 0);
+  const size = disk.size("pages");
+  store.deleteBranch("sibling", [main]);
+  expect(disk.size("pages")).toBe(size);
+  expect(disk.size("maps")).toBe(PAGE);
+  main.commit();
+  before.delete("sibling");
+  before.set("main", { bytes, pages: [3, 4] });
+  verify(store, disk, before);
+  store.release();
+  disk.powerCut();
+  const fresh = new CowStore(disk.directory);
+  await fresh.acquire(() => {});
+  verify(fresh, disk, before);
+  fresh.release();
+});
+
+it("recovers deletion at every tombstone and tail truncation boundary", async () => {
+  const operations = [
+    "heads.write",
+    "heads.flush",
+    "pages.truncate",
+    "pages.flush",
+    "maps.truncate",
+    "maps.flush",
+  ];
+
+  for (const [at, operation] of operations.entries()) {
+    for (const bytes of [0, Infinity]) {
+      for (const kind of ["crash", "quota"] as const) {
+        const { disk, store, before } = await fixture();
+        const branch = store.openFile("sibling");
+        const bytesBefore = new Uint8Array(2 * PAGE).fill(71);
+        branch.write(bytesBefore, 0);
+        branch.commit();
+        before.set("sibling", { bytes: bytesBefore, pages: [2, 3] });
+        disk.operations.length = 0;
+        disk.fault = { at, kind, bytes };
+        expect(() => store.deleteBranch("sibling")).toThrow();
+        expect(disk.operations.at(-1)).toBe(operation);
+
+        if (kind === "quota") {
+          if (at >= 2) {
+            // Reclamation failed after publication. The store must retain the tombstone.
+            expect(store.heads.has("sibling")).toBe(false);
+            store.fork("main", "retry");
+            before.set("retry", before.get("main")!);
+          }
+
+          store.release();
+          disk.powerCut();
+        }
+
+        if (at >= 2 || (kind === "crash" && bytes === Infinity)) before.delete("sibling");
+        const fresh = new CowStore(disk.directory);
+        await fresh.acquire(() => {});
+        verify(fresh, disk, before);
+        fresh.release();
+      }
+    }
   }
 });
 
@@ -280,7 +401,10 @@ async function replay(trace: readonly Command[]) {
         case "delete":
           if (name === "main") break;
           next.delete(name);
-          store.publish(name, null);
+          store.deleteBranch(
+            name,
+            Array.from(working.values(), ({ file }) => file),
+          );
           working.delete(name);
           break;
         case "abandon":

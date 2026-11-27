@@ -99,6 +99,35 @@ export class CowStore {
     return new CowFile(this, name, head, head.size, Array.from(this.readMap(head)));
   }
 
+  deleteBranch(name: string, files: Iterable<CowFile> = []) {
+    this.publish(name, null);
+    let pagesTail = 0;
+    let mapsTail = 0;
+
+    for (const head of this.heads.values()) {
+      const map = this.readMap(head);
+
+      for (const id of map) pagesTail = Math.max(pagesTail, id * PAGE);
+
+      if (map.length) {
+        mapsTail = Math.max(mapsTail, head.mapOffset + Math.ceil((map.length * 4) / PAGE) * PAGE);
+      }
+    }
+
+    // A dirty pager may have spilled uncommitted pages beyond every published head.
+    if (Array.from(files).some((file) => file.dirty)) pagesTail = this.pages.getSize();
+
+    for (const [handle, tail] of [
+      [this.pages, pagesTail],
+      [this.maps, mapsTail],
+    ] as const) {
+      if (handle.getSize() > tail) {
+        handle.truncate(tail);
+        handle.flush();
+      }
+    }
+  }
+
   private readMap(head: Head) {
     const map = new Uint32Array(Math.ceil(head.size / PAGE));
 
