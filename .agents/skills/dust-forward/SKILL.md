@@ -1,9 +1,9 @@
 ---
-name: dune-forward
-description: Run full validation, advance dune to this thread's completed change, and ask before pushing to all remotes.
+name: dust-forward
+description: Run full validation, advance dust to this thread's completed change, and ask before pushing to all remotes.
 ---
 
-# Dune forward
+# Dust forward
 
 Identify the completed change or stack tip in the thread's workspace. Inspect its status and diff; ask if the target is unclear. Preserve unrelated work.
 
@@ -19,13 +19,13 @@ scripts/nix-develop -c pnpm -r --if-present test
 
 ## Submission
 
-Move `dune` with `jj bookmark move dune --to <change-id>`. Stop if it would move backwards or sideways. Do not rebase or move other bookmarks or workspaces.
+Move `dust` with `jj bookmark move dust --to <change-id>`. Stop if it would move backwards or sideways. Do not rebase or move other bookmarks or workspaces.
 
-List remotes with `jj git remote list`. Dry-run each with `jj git push --remote <remote> --bookmark dune --dry-run`. Stop on failure or if no remotes exist.
+List remotes with `jj git remote list`. Dry-run each with `jj git push --remote <remote> --bookmark dust --dry-run`. Stop on failure or if no remotes exist.
 
-Report validation results and ask: "Submit dune at <commit> to all configured remotes, <names>?" Wait for approval. If declined, leave dune moved locally.
+Report validation results and ask: "Submit dust at <commit> to all configured remotes, <names>?" Wait for approval. If declined, leave dust moved locally.
 
-Before pushing, verify the validated commit and remotes are unchanged. Otherwise revalidate and renew approval. Push only dune to each remote with `jj git push --remote <remote> --bookmark dune`. Stop on failure and report successes and remaining remotes. Do not settle the thread.
+Before pushing, verify the validated commit and remotes are unchanged. Otherwise revalidate and renew approval. Push only dust to each remote with `jj git push --remote <remote> --bookmark dust`. Stop on failure and report successes and remaining remotes. Do not settle the thread.
 
 ## Deploy
 

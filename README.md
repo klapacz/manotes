@@ -31,18 +31,18 @@ for the previous CLI.
 
 ## CLI with Nix
 
-Run the CLI with `nix run github:klapacz/manotes/dune -- --help`, or install it with
-`nix profile add github:klapacz/manotes/dune#manotes`. The package includes its runtime
+Run the CLI with `nix run github:klapacz/manotes/dust -- --help`, or install it with
+`nix profile add github:klapacz/manotes/dust#manotes`. The package includes its runtime
 and works without a checkout or development shell on `aarch64-darwin`, `aarch64-linux`,
 and `x86_64-linux`.
 
-For Home Manager, add `github:klapacz/manotes/dune` as the `manotes` flake input and
+For Home Manager, add `github:klapacz/manotes/dust` as the `manotes` flake input and
 include `inputs.manotes.packages.${pkgs.stdenv.hostPlatform.system}.manotes` in
 `home.packages`. Update with `nix flake update manotes`, then rebuild your configuration.
 
-To connect the CLI, sign in at [dune.manotes.dev](https://dune.manotes.dev), open and
+To connect the CLI, sign in at [dust.manotes.dev](https://dust.manotes.dev), open and
 unlock your cloud graph, then choose **Set up CLI** from the graph menu. Run the
-generated init command in a new empty directory. Dune has separate accounts and
+generated init command in a new empty directory. Dust has separate accounts and
 graphs from sand; keep their CLI directories separate too.
 
 ## Contributing

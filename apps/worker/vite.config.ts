@@ -8,7 +8,7 @@ export default defineConfig({
         cache: false,
       },
       deploy: {
-        command: 'alchemy deploy --env-file "$PWD/.env.prod" --stage dune',
+        command: 'alchemy deploy --env-file "$PWD/.env.prod" --stage dust',
         dependsOn: ["@manotes/shared#build", "@manotes/sql-sqlite-wasm#build"],
         cache: false,
       },

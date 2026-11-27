@@ -28,7 +28,7 @@ export default Alchemy.Stack(
         strictPort: true,
       },
       workersDev: false,
-      domain: stage === "dune" ? "dune.manotes.dev" : undefined,
+      domain: stage === "dust" ? "dust.manotes.dev" : undefined,
     });
 
     const dev = yield* Alchemy.ALCHEMY_DEV;

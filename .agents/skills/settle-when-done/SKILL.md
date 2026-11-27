@@ -7,7 +7,7 @@ description: Settle the current T3 Code thread only when the user explicitly req
 
 Settle your own T3 Code thread only when the user explicitly requests it, all assigned work is complete, required checks passed, and nothing needs the user's attention.
 
-For completed implementation work without a passing full-suite run on the final contents, ask: "Run all test suites before settling this thread?" Wait for the answer. On approval, run [full validation](../dune-forward/SKILL.md#validation). If declined, report the skipped tests when settling. Failing tests block settlement until fixed and rerun successfully.
+For completed implementation work without a passing full-suite run on the final contents, ask: "Run all test suites before settling this thread?" Wait for the answer. On approval, run [full validation](../dust-forward/SKILL.md#validation). If declined, report the skipped tests when settling. Failing tests block settlement until fixed and rerun successfully.
 
 Before settling, review the conversation for unfinished requests and check `t3_queue_list` for newly queued messages. Check pending questions, approvals and background work when relevant. An empty execution queue does not mean the conversation has no outstanding work.
 
