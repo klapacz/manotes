@@ -162,30 +162,12 @@ export function PaneStream(props: ComponentProps<"section">) {
     return [lastFocused(), pendingRecord(), recording.draftId()].filter((id) => id !== undefined);
   };
 
-  const jump = (index: number) => {
-    const recordId = listOrder().at(index);
-
-    if (!recordId) return false;
-
-    focus.request(fid.record(recordId), { reveal: "if-hidden" });
-
-    return true;
-  };
-
-  const move = (delta: number) => {
-    const ids = listOrder();
-
-    if (ids.length === 0) return false;
-
-    const recordId = Focus.recordIn(pane().paneId, focus.targetId());
-    const at = recordId ? ids.indexOf(recordId) : -1;
-
-    const nextIndex = Math.max(0, Math.min(ids.length - 1, at < 0 ? 0 : at + delta));
-
-    focus.request(fid.record(ids[nextIndex]!), { reveal: "always" });
-
-    return true;
-  };
+  const nav = Focus.createListNavigation({
+    items: listOrder,
+    currentId: (target) => Focus.recordIn(pane().paneId, target),
+    toFocusId: fid.record,
+    remembered: lastFocused,
+  });
 
   const fnode = Focus.createNode(() => ({
     id: fid.pane(),
@@ -194,34 +176,13 @@ export function PaneStream(props: ComponentProps<"section">) {
     enabled: Boolean(stream()) && !isPending(() => stream()),
     focus: (element) => {
       Focus.focusBrowseTarget(element);
-      const ids = listOrder();
-      const previous = lastFocused();
-      const target = previous && ids.includes(previous) ? previous : ids[0];
-
       // A remembered record still in view keeps its reading position.
-      if (target) focus.request(fid.record(target), { reveal: "if-hidden" });
+      nav.focusInitial();
     },
   }));
 
   fnode.registerShortcuts([
-    {
-      key: [["G"]],
-      handler: () => jump(0),
-    },
-    {
-      key: [["Shift+G"]],
-      handler: () => jump(-1),
-    },
-    {
-      key: [["J"], ["ArrowDown"]],
-      allowRepeat: true,
-      handler: () => move(1),
-    },
-    {
-      key: [["K"], ["ArrowUp"]],
-      allowRepeat: true,
-      handler: () => move(-1),
-    },
+    ...nav.shortcuts,
     {
       key: RecordCreate.shortcut,
       handler: () => {

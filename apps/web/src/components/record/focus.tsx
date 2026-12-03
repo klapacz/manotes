@@ -304,9 +304,61 @@ export function recordIn(
   paneId: PaneSchema.Id,
   target: FocusId | null,
 ): RecordSchema.Id | undefined {
-  return target && target.paneId === paneId && !FocusId.$is("Pane")(target)
-    ? target.recordId
-    : undefined;
+  if (!target || target.paneId !== paneId) return undefined;
+
+  if (FocusId.$is("Record")(target) || FocusId.$is("Editor")(target)) return target.recordId;
+
+  return undefined;
+}
+
+export function createListNavigation<Id>(opts: {
+  readonly items: Accessor<readonly Id[]>;
+  readonly currentId: (target: FocusId | null) => Id | undefined;
+  readonly toFocusId: (id: Id) => FocusId;
+  readonly remembered?: Accessor<Id | undefined>;
+}) {
+  const focus = use();
+
+  const jump = (index: number) => {
+    const id = opts.items().at(index);
+
+    if (id === undefined) return false;
+
+    focus.request(opts.toFocusId(id), { reveal: "if-hidden" });
+
+    return true;
+  };
+
+  const move = (delta: number) => {
+    const ids = opts.items();
+
+    if (ids.length === 0) return false;
+
+    const current = opts.currentId(focus.targetId());
+    const at = current !== undefined ? ids.indexOf(current) : -1;
+    const nextIndex = Math.max(0, Math.min(ids.length - 1, at < 0 ? 0 : at + delta));
+
+    focus.request(opts.toFocusId(ids[nextIndex]!), { reveal: "always" });
+
+    return true;
+  };
+
+  const focusInitial = () => {
+    const ids = opts.items();
+    const previous = opts.remembered?.();
+    const target = previous !== undefined && ids.includes(previous) ? previous : ids[0];
+
+    if (target !== undefined) focus.request(opts.toFocusId(target), { reveal: "if-hidden" });
+  };
+
+  const shortcuts: readonly Shortcuts.Binding[] = [
+    { key: [["G"]], handler: () => jump(0) },
+    { key: [["Shift+G"]], handler: () => jump(-1) },
+    { key: [["J"], ["ArrowDown"]], allowRepeat: true, handler: () => move(1) },
+    { key: [["K"], ["ArrowUp"]], allowRepeat: true, handler: () => move(-1) },
+  ];
+
+  return { jump, move, focusInitial, shortcuts };
 }
 
 export function useId() {
