@@ -36,7 +36,6 @@ stdenv.mkDerivation (finalAttrs: {
       ../apps/cli/src
       ../apps/cli/vite.config.ts
       ../apps/cli/tsconfig.json
-      ../apps/cli/migrations
       ../packages/effect-db-sqlite/package.json
       ../packages/effect-db-sqlite/tsconfig.json
       ../packages/effect-db-sqlite/vite.config.ts
@@ -57,7 +56,7 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs) pname version src pnpmWorkspaces;
     inherit pnpm;
     fetcherVersion = 3;
-    hash = "sha256-fjgpPf7qaxMGOpQY/1a6nMIyrkJcljCrS8Et/7oWwSk=";
+    hash = "sha256-KvY79HI5SI3u3jzu3NQmB0ImNLOA2xPUsE2yMciWTSA=";
   };
 
   nativeBuildInputs = [
@@ -68,7 +67,7 @@ stdenv.mkDerivation (finalAttrs: {
     makeWrapper
   ] ++ lib.optionals stdenv.hostPlatform.isDarwin [ cctools ];
 
-  # Compile better-sqlite3 against the packaged Node, without downloading headers or prebuilds.
+  # Compile native devDependencies (e.g. better-sqlite3 in @manotes/shared) without downloading headers or prebuilds.
   npm_config_nodedir = nodejs;
   npm_config_build_from_source = "true";
 
@@ -83,14 +82,9 @@ stdenv.mkDerivation (finalAttrs: {
   installPhase = ''
     runHook preInstall
 
-    # Keep migration assets and the sandbox's worker and WASM dependencies beside the built CLI.
     # Enable lockfile-based deployment for this command without changing workspace linking in development.
     pnpm --filter @manotes/cli --offline --config.inject-workspace-packages=true \
       deploy --prod --ignore-scripts "$out/lib/manotes"
-    # Rebuild the deployed addon directly; pnpm rebuild can skip scripts in a deployed tree.
-    for sqlite in "$out"/lib/manotes/node_modules/.pnpm/better-sqlite3@*/node_modules/better-sqlite3; do
-      npm --offline --prefix "$sqlite" run install
-    done
     makeWrapper ${lib.getExe nodejs} "$out/bin/manotes" \
       --add-flags "$out/lib/manotes/bin/manotes.mjs"
     install -Dm644 LICENSE "$out/share/licenses/manotes/LICENSE"
@@ -109,7 +103,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   meta = {
-    description = "Local-first notes CLI with end-to-end encrypted sync";
+    description = "Thin encrypted-relay CLI for Manotes";
     homepage = "https://github.com/klapacz/manotes";
     license = lib.licenses.mit;
     mainProgram = "manotes";

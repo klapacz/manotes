@@ -25,18 +25,10 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
-import {
-  ChevronLeftIcon,
-  ChevronsUpDownIcon,
-  DownloadIcon,
-  LockIcon,
-  PaletteIcon,
-  TerminalIcon,
-} from "./icons";
+import { ChevronLeftIcon, ChevronsUpDownIcon, DownloadIcon, LockIcon, PaletteIcon } from "./icons";
 import { GraphAccessRuntime } from "../lib/graph-access/runtime";
 import { useAtom } from "../lib/atom-solid";
 import { Button } from "./ui/button";
-import { CliSetupDialog } from "./cli-setup-dialog";
 import { OpenAIKeyModal } from "./openai-key-modal";
 
 // Adapted from shadcn-solid using @kobalte/core 0.13.11 / solid-js 1.9.10.
@@ -175,24 +167,13 @@ export const GraphMenu = () => {
             </DropdownMenuSub>
             <Show when={cloudGraph()}>
               {(cloudGraph) => (
-                <>
-                  {/* Keep the menu mounted while its dialog is open. */}
-                  <CliSetupDialog<typeof DropdownMenuItem>
-                    graph={cloudGraph()}
-                    as={DropdownMenuItem}
-                    closeOnSelect={false}
-                  >
-                    <TerminalIcon class="size-4" />
-                    Set up CLI
-                  </CliSetupDialog>
-                  <DropdownMenuItem
-                    onSelect={() => void handleLockGraph(cloudGraph().graphKeyEnvelope)}
-                    disabled={lockGraphResult().waiting}
-                  >
-                    <LockIcon class="size-4" />
-                    Lock graph
-                  </DropdownMenuItem>
-                </>
+                <DropdownMenuItem
+                  onSelect={() => void handleLockGraph(cloudGraph().graphKeyEnvelope)}
+                  disabled={lockGraphResult().waiting}
+                >
+                  <LockIcon class="size-4" />
+                  Lock graph
+                </DropdownMenuItem>
               )}
             </Show>
             <DropdownMenuItemLink to="/">

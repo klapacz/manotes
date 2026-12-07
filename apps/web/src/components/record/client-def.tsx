@@ -28,18 +28,28 @@ export function Root(props: { attrs: Snapshot }) {
     return key ? Base64.encode(key) : undefined;
   });
 
-  const mcpUrl = createMemo(() => {
+  const relayToken = createMemo(() => {
     const record = graph().record;
 
     if (record.mode !== "cloud") return undefined;
 
-    const token = McpToken.encodeSync({
+    return McpToken.encodeSync({
       version: 0,
       accountId: record.accountId,
       graphId: record.graphId,
     });
+  });
 
-    return `${window.location.origin}/mcp/${token}`;
+  const mcpUrl = createMemo(() => {
+    const token = relayToken();
+
+    return token ? `${window.location.origin}/mcp/${token}` : undefined;
+  });
+
+  const relayUrl = createMemo(() => {
+    const token = relayToken();
+
+    return token ? `${window.location.origin}/relay/${token}` : undefined;
   });
 
   return (
@@ -113,6 +123,34 @@ export function Root(props: { attrs: Snapshot }) {
                         </Button>
                       )}
                     </Show>
+                    <Show when={relayUrl()}>
+                      {(url) => (
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          onClick={() => {
+                            const alias =
+                              graph()
+                                .record.displayName.trim()
+                                .toLowerCase()
+                                .replace(/[^a-z0-9]+/g, "-")
+                                .replace(/^-|-$/g, "") || "graph";
+
+                            copyText(
+                              [
+                                " manotes add",
+                                shellQuote(alias),
+                                `--url ${shellQuote(url())}`,
+                                `--key ${shellQuote(key())}`,
+                              ].join(" "),
+                              "CLI command copied",
+                            );
+                          }}
+                        >
+                          Copy CLI setup
+                        </Button>
+                      )}
+                    </Show>
                   </div>
                 </DescriptionList.Details>
               </DescriptionList.Row>
@@ -151,6 +189,10 @@ function maskKey(key: string): string {
   if (key.length <= 12) return key;
 
   return `${key.slice(0, 6)}…${key.slice(-4)}`;
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function copyText(value: string, success: string): void {

@@ -1,0 +1,68 @@
+import { McpEncryption } from "@manotes/shared/mcp/encryption";
+import { McpRelay } from "@manotes/shared/mcp/relay";
+import { Data, Effect, Redacted, Schema } from "effect";
+import { SecureRandom } from "effect/crypto";
+import { HttpBody, HttpClient, HttpClientResponse } from "effect/http";
+import { CliConfig } from "./cli.config";
+
+const encodeRequest = Schema.encodeSync(McpRelay.RequestPayloadFromJson);
+
+const decodeAnswer = Schema.decodeEffect(McpRelay.AnswerPayloadFromJson);
+
+const encodeEnvelope = Schema.encodeSync(McpEncryption.EnvelopeFromJson);
+
+const decodeEnvelope = Schema.decodeEffect(McpEncryption.EnvelopeFromJson);
+
+const decodeHttpResponse = HttpClientResponse.schemaBodyJson(McpRelay.HttpResponse);
+
+const decodeHttpError = HttpClientResponse.schemaBodyJson(McpRelay.HttpError);
+
+export class RelayError extends Data.TaggedError("CliRelay.RelayError")<{
+  readonly reason: string;
+}> {
+  override get message() {
+    return this.reason;
+  }
+}
+
+export const execute = Effect.fn("CliRelay.execute")(function* (
+  graph: CliConfig.GraphEntry,
+  script: string,
+) {
+  const random = yield* SecureRandom.SecureRandom;
+  const http = yield* HttpClient.HttpClient;
+  const key = Redacted.value(graph.key);
+  const requestId = yield* random.uuidV4();
+
+  const envelope = yield* McpEncryption.encrypt({
+    key,
+    plaintext: encodeRequest({ script }),
+    aad: McpRelay.requestAad(requestId),
+  }).pipe(Effect.map(encodeEnvelope));
+
+  const response = yield* http.post(CliConfig.encodeRelayUrl(graph.url), {
+    body: HttpBody.jsonUnsafe({ requestId, envelope } satisfies McpRelay.HttpRequest),
+  });
+
+  if (response.status < 200 || response.status >= 300) {
+    const reason = yield* decodeHttpError(response).pipe(
+      Effect.map(({ error }) => error),
+      Effect.orElseSucceed(() => `Relay request failed with HTTP ${response.status}.`),
+    );
+
+    return yield* new RelayError({ reason });
+  }
+
+  const { envelope: rawEnvelope } = yield* decodeHttpResponse(response);
+  const answerEnvelope = yield* decodeEnvelope(rawEnvelope);
+
+  const plaintext = yield* McpEncryption.decrypt({
+    key,
+    envelope: answerEnvelope,
+    aad: McpRelay.answerAad(requestId),
+  });
+
+  return yield* decodeAnswer(plaintext);
+});
+
+export * as CliRelay from "./cli.relay";

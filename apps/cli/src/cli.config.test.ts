@@ -1,96 +1,104 @@
-import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { Effect, Layer, Redacted, Schema } from "effect";
+import { McpToken } from "@manotes/shared/mcp/token";
+import { ConfigProvider, Effect, Redacted, Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { CliConfig } from "./cli.config";
-import { CliPaths } from "./cli.paths";
 
-const config: CliConfig.Config = {
-  origin: "https://example.com",
-  token: "test-token",
-  graphId: "test-graph",
-  graphKey: Redacted.make(new Uint8Array(32)),
-};
+describe("CliConfig.RelayUrl", () => {
+  it("extracts origin and token from a valid relay URL and round-trips", async () => {
+    const token = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "graph-42" });
+    const raw = `https://manotes.example/relay/${token}`;
 
-describe("CliConfig.write", () => {
-  it.each([undefined, "", '[record]\nlanguage = "pl"\n'])(
-    "writes Manotes config without creating or replacing zk config %j",
-    async (existing) => {
-      const dir = await mkdtemp(path.join(tmpdir(), "manotes-config-"));
+    const parsed = await Effect.runPromise(CliConfig.decodeRelayUrl(raw));
 
-      try {
-        const manotesDir = path.join(dir, ".manotes");
-        const configPath = path.join(manotesDir, "config");
-        const zkDir = path.join(dir, ".zk");
-        const zkConfigPath = path.join(zkDir, "config.toml");
-        await mkdir(manotesDir);
+    expect(parsed.origin).toBe("https://manotes.example");
+    expect(parsed.pathname[1].graphId).toBe("graph-42");
+    expect(CliConfig.encodeRelayUrl(parsed)).toBe(raw);
+  });
 
-        if (existing !== undefined) {
-          await mkdir(zkDir);
-          await writeFile(zkConfigPath, existing);
-        }
+  it("rejects non-relay paths, extra segments, and malformed tokens", async () => {
+    const token = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "graph-42" });
 
-        await Effect.runPromise(
-          CliConfig.write().pipe(
-            Effect.provide(Layer.succeed(CliConfig.Service, config)),
-            Effect.provide(
-              Layer.succeed(CliPaths.Service, {
-                dir,
-                manotesDir,
-                configPath,
-                databasePath: path.join(manotesDir, "db.sqlite"),
-              }),
-            ),
-            Effect.provide(NodeServices.layer),
-          ),
-        );
-
-        if (existing === undefined) {
-          expect(await readdir(dir)).toEqual([".manotes"]);
-        } else {
-          expect(await readFile(zkConfigPath, "utf8")).toBe(existing);
-        }
-
-        expect(JSON.parse(await readFile(configPath, "utf8"))).toEqual({
-          ...config,
-          graphKey: Buffer.from(Redacted.value(config.graphKey)).toString("base64"),
-        });
-      } finally {
-        await rm(dir, { recursive: true, force: true });
-      }
-    },
-  );
+    for (const raw of [
+      `https://manotes.example/mcp/${token}`,
+      `https://manotes.example/relay/${token}/extra`,
+      "https://manotes.example/relay/not-a-token",
+      "ftp://manotes.example/relay/abc",
+      "not-a-url",
+    ]) {
+      const result = await Effect.runPromise(CliConfig.decodeRelayUrl(raw).pipe(Effect.result));
+      expect(Result.isFailure(result)).toBe(true);
+    }
+  });
 });
 
-it("decodes existing configuration into a redacted key and preserves its stored encoding", async () => {
-  const encoded = {
-    origin: "https://example.com",
-    token: "test-token",
-    graphId: "test-graph",
-    graphKey: Buffer.alloc(32, 7).toString("base64"),
-  };
+describe("CliConfig storage", () => {
+  it("saves multiple named graphs with 0600 permissions and loads them by name", async () => {
+    await withTempConfigHome(async (configHome, provider) => {
+      const tokenA = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "g-a" });
+      const tokenB = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "g-b" });
+      const urlA = `https://manotes.example/relay/${tokenA}`;
+      const urlB = `https://manotes.example/relay/${tokenB}`;
+      const keyA = new Uint8Array(32).fill(1);
+      const keyB = new Uint8Array(32).fill(2);
 
-  const decoded = await Effect.runPromise(Schema.decodeEffect(CliConfig.Config)(encoded));
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          yield* CliConfig.saveGraph("manotes", {
+            url: yield* CliConfig.decodeRelayUrl(urlA),
+            key: Redacted.make(keyA),
+          });
+          yield* CliConfig.saveGraph("personal", {
+            url: yield* CliConfig.decodeRelayUrl(urlB),
+            key: Redacted.make(keyB),
+          });
 
-  expect(Redacted.isRedacted(decoded.graphKey)).toBe(true);
-  expect(Redacted.value(decoded.graphKey)).toEqual(new Uint8Array(32).fill(7));
-  expect(JSON.stringify(decoded.graphKey)).not.toContain(encoded.graphKey);
-  expect(await Effect.runPromise(Schema.encodeEffect(CliConfig.Config)(decoded))).toEqual(encoded);
+          const loadedA = yield* CliConfig.getGraph("manotes");
+          const loadedB = yield* CliConfig.getGraph("personal");
+
+          expect(CliConfig.encodeRelayUrl(loadedA.url)).toBe(urlA);
+          expect(Redacted.value(loadedA.key)).toEqual(keyA);
+          expect(CliConfig.encodeRelayUrl(loadedB.url)).toBe(urlB);
+          expect(Redacted.value(loadedB.key)).toEqual(keyB);
+        }).pipe(Effect.provide(ConfigProvider.layer(provider)), Effect.provide(NodeServices.layer)),
+      );
+
+      const fileStat = await stat(path.join(configHome, "manotes", "config.json"));
+      expect(fileStat.mode & 0o777).toBe(0o600);
+    });
+  });
+
+  it("fails with GraphNotFoundError for an unknown graph name", async () => {
+    await withTempConfigHome(async (_configHome, provider) => {
+      const result = await Effect.runPromise(
+        CliConfig.getGraph("missing").pipe(
+          Effect.provide(ConfigProvider.layer(provider)),
+          Effect.provide(NodeServices.layer),
+          Effect.result,
+        ),
+      );
+
+      expect(Result.isFailure(result)).toBe(true);
+
+      if (!Result.isFailure(result)) return;
+      expect(result.failure).toBeInstanceOf(CliConfig.GraphNotFoundError);
+      expect(result.failure.message).toContain('Graph "missing" is not configured');
+    });
+  });
 });
 
-it.each([true, false])("round trips autoSync=%s", async (autoSync) => {
-  const value = { ...config, autoSync };
-  const encoded = await Effect.runPromise(Schema.encodeEffect(CliConfig.Config)(value));
-  expect(encoded.autoSync).toBe(autoSync);
-  const decoded = await Effect.runPromise(Schema.decodeEffect(CliConfig.Config)(encoded));
-  expect(decoded.autoSync).toBe(autoSync);
-});
+async function withTempConfigHome(
+  run: (configHome: string, provider: ConfigProvider.ConfigProvider) => Promise<void>,
+) {
+  const dir = await mkdtemp(path.join(tmpdir(), "manotes-cli-config-"));
+  const provider = ConfigProvider.fromUnknown({ XDG_CONFIG_HOME: dir });
 
-it.each(["true", 1, null])("rejects invalid autoSync=%j", async (autoSync) => {
-  const encoded = await Effect.runPromise(Schema.encodeEffect(CliConfig.Config)(config));
-  await expect(
-    Effect.runPromise(Schema.decodeUnknownEffect(CliConfig.Config)({ ...encoded, autoSync })),
-  ).rejects.toThrow();
-});
+  try {
+    await run(dir, provider);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}

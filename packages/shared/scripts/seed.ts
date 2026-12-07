@@ -1,9 +1,30 @@
-import { SecureRandom } from "effect/crypto";
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
+import * as NodeWS from "@effect/platform-node/NodeWS";
+import { DB } from "@manotes/shared/db.service";
 import { DevEnv } from "@manotes/shared/dev-env";
+import { EventRepo } from "@manotes/shared/event.repo";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
 import { GraphRegistryRpc } from "@manotes/shared/graph-registry/contract";
-import { Config, Console, Effect, Layer, Option, Redacted, Schedule, Schema } from "effect";
+import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
+import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/service";
+import { GraphSyncEventLog } from "@manotes/shared/graph-sync/event-log.service";
+import { GraphSync } from "@manotes/shared/graph-sync/service";
+import { GraphSyncStatus } from "@manotes/shared/graph-sync/status";
+import { SyncStatusCloud } from "@manotes/shared/graph-sync/status.schema";
+import {
+  Config,
+  Console,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Redacted,
+  Schedule,
+  Schema,
+  Stream,
+  SubscriptionRef,
+} from "effect";
+import { SecureRandom } from "effect/crypto";
 import {
   FetchHttpClient,
   HttpBody,
@@ -11,14 +32,11 @@ import {
   HttpClientRequest,
   HttpClientResponse,
 } from "effect/http";
-import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Reactivity } from "effect/reactivity";
+import { RpcClient, RpcSerialization } from "effect/rpc";
+import { Socket } from "effect/socket";
 import { DevEntry } from "../../../scripts/dev-entry.ts";
-import { CliConfig } from "../src/cli.config";
-import { CliDB } from "../src/cli.db";
-import { CliSync } from "../src/cli.sync";
-import { DB } from "@manotes/shared/db.service";
-import { EventRepo } from "@manotes/shared/event.repo";
+import { NodeTestRuntime } from "../test/node-runtime";
 import { bundle } from "./generate-demo-graph";
 
 const seed = Effect.gen(function* () {
@@ -65,18 +83,16 @@ const seed = Effect.gen(function* () {
   yield* Effect.gen(function* () {
     const events = yield* EventRepo.Service;
     yield* events.importBackupEvents(bundle.events);
-    yield* CliSync.run();
-  }).pipe(
-    Effect.provide(CliSync.layer),
-    Effect.provide(EventRepo.Service.layer),
-    Effect.provide(CliDB.layer),
-    Effect.provideService(DB.Config, { localGraphId: graph.graphId, databasePath: ":memory:" }),
-    Effect.provideService(CliConfig.Service, {
+    yield* syncGraph({
       origin,
       token: Redacted.value(session.sessionToken),
       graphId: graph.graphId,
-      graphKey: Redacted.make(key.graphKey),
-    }),
+      graphKey: key.graphKey,
+    });
+  }).pipe(
+    Effect.provide(EventRepo.Service.layer),
+    Effect.provide(NodeTestRuntime.dbLayer),
+    Effect.provideService(DB.Config, { localGraphId: graph.graphId, databasePath: ":memory:" }),
   );
 
   yield* DevEntry.write(id, {
@@ -95,6 +111,72 @@ const Session = Schema.Struct({
 });
 
 const decodeSession = HttpClientResponse.schemaBodyJson(Session);
+
+const syncGraph = Effect.fn("SharedScriptsSeed.syncGraph")(function* (input: {
+  readonly origin: string;
+  readonly token: string;
+  readonly graphId: string;
+  readonly graphKey: Uint8Array;
+}) {
+  const statusRef = yield* SubscriptionRef.make(
+    new SyncStatusCloud({ mode: "cloud", syncState: "Disconnected", hasPending: false }),
+  );
+
+  const syncLayer = Layer.mergeAll(
+    GraphSyncEncryption.Service.layer,
+    GraphSyncEventLog.Service.layer,
+    GraphSync.Service.layer,
+  ).pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Layer.succeed(GraphSyncContext.Context, {
+          graphId: input.graphId,
+          graphKey: input.graphKey,
+          origin: input.origin,
+        }),
+        Layer.succeed(Socket.WebSocketConstructor, (url, options) => {
+          const client: Socket.WebSocketClientOptions = Predicate.isObject(options)
+            ? options
+            : { protocols: options };
+
+          return new NodeWS.WebSocket(url, client.protocols, {
+            headers: { ...client.headers, authorization: `Bearer ${input.token}` },
+          });
+        }),
+        Layer.succeed(GraphSyncStatus.Ref, statusRef),
+      ),
+    ),
+  );
+
+  yield* Effect.gen(function* () {
+    const graphSync = yield* GraphSync.Service;
+
+    const session = graphSync
+      .run()
+      .pipe(
+        Effect.andThen(Effect.fail(new Error("Graph sync session ended before synchronization."))),
+        Effect.scoped,
+      );
+
+    const ready = SubscriptionRef.changes(statusRef).pipe(
+      Stream.filter((status) => status.syncState === "Ready"),
+      Stream.runHead,
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.fail(new Error("Graph sync status ended before synchronization.")),
+          onSome: () => Effect.void,
+        }),
+      ),
+    );
+
+    yield* Effect.raceFirst(session, ready).pipe(
+      Effect.timeoutOrElse({
+        duration: "1 minute",
+        orElse: () => Effect.fail(new Error("Graph sync timed out before synchronization.")),
+      }),
+    );
+  }).pipe(Effect.provide(syncLayer));
+});
 
 NodeRuntime.runMain(
   seed.pipe(

@@ -1,1 +1,0 @@
-ALTER TABLE `records` ADD `preset_filter` TEXT;

@@ -1,20 +1,20 @@
 ---
 name: manotes-cli
-description: Query, display, create, and edit Manotes records through sandboxed JavaScript, then sync changes.
+description: Query, display, create, and edit Manotes records through sandboxed JavaScript over the encrypted relay.
 ---
 
 # Manotes CLI
 
-Use the current directory unless told otherwise. Consult `manotes init --help` for setup.
-Run plain JavaScript with top-level `await` using `manotes execute script.js` or stdin:
+Saved graphs live in `~/.config/manotes/config.json` (respecting `XDG_CONFIG_HOME`). Save a graph from a client record in Manotes with `manotes add <name> --url <relay-url> --key <key>`.
+Always pass `--graph <name>` (`-g <name>`). Run plain JavaScript with top-level `await` using `manotes execute --graph <name> script.js` or stdin:
 
 ```sh
-manotes execute <<'JS'
+manotes execute --graph manotes <<'JS'
 await api.showList("short", await api.list({ limit: 10 }));
 JS
 ```
 
-Scripts cannot import modules or access the filesystem, network, or Node globals.
+A connected Manotes device runs the script in a sandbox and returns the encrypted output. Scripts cannot import modules or access the filesystem, network, or Node globals.
 The following TypeScript describes the API; scripts themselves must be JavaScript.
 
 ## API
@@ -385,7 +385,6 @@ use a zero-based index for one occurrence, or `"all"` for all. Use `with: ""` to
 Edits run in order. Each awaited create/edit call saves independently; earlier calls survive a later failure.
 Creation accepts an unused explicit `id` or omits `id` to generate one. IDs starting with `builtin:` are reserved.
 Kind-specific edit ops (`preset_*`, `prop_*`, `rule_*`) require a matching record `_tag` (and `prop_type: "link"` for `prop_targets.*`).
-Read `<record-id>.md` files when needed, but never edit them or `.manotes/` directly.
 
 ## Set and clear props
 
@@ -420,8 +419,6 @@ even if its final values are unchanged, and can change `updatedAt`.
 `prop.set` and `prop.clear` edit assignments; use `prop_type.set`, `prop_default.*`,
 `prop_targets.*`, `rule_*`, and `preset_*` ops to edit definitions, rules, and presets.
 
-## Sync
+## URLs
 
-`manotes sync` publishes local edits and downloads remote changes.
-`manotes execute` can auto-sync pending changes when auto-sync is enabled,
-including when the script only reads records.
+`manotes url --graph <name> [record-id] [--open]` prints (or opens) the web URL for a graph or record.

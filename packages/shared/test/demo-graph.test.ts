@@ -12,7 +12,7 @@ import { Reactivity } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { ENTRIES, PAGES } from "../scripts/demo-content";
 import { bundle } from "../scripts/generate-demo-graph";
-import { CliRuntime } from "./cli.runtime";
+import { NodeTestRuntime } from "./node-runtime";
 
 it("imports untitled Notes and titled Pages presets with Notes as default", async () => {
   await Effect.runPromise(
@@ -46,7 +46,9 @@ it("imports untitled Notes and titled Pages presets with Notes as default", asyn
         expect.arrayContaining(Object.values(PAGES).map(({ title }) => title)),
       );
     }).pipe(
-      Effect.provide(PresetRecordRepo.Service.layer.pipe(Layer.provideMerge(CliRuntime.layer))),
+      Effect.provide(
+        PresetRecordRepo.Service.layer.pipe(Layer.provideMerge(NodeTestRuntime.runtimeLayer)),
+      ),
       Effect.provideService(DB.Config, { localGraphId: "demo-test", databasePath: ":memory:" }),
       Effect.provide(NodeServices.layer),
       Effect.provide(NodeCrypto.layer),

@@ -4,10 +4,9 @@ import { Effect, Match } from "effect";
 import { CliError } from "effect/cli";
 import { ChildProcess } from "effect/process";
 import type { RecordSearch } from "@manotes/shared/record/search";
-import type { CliConfig } from "./cli.config";
 
 export function make(
-  config: Pick<CliConfig.Config, "origin" | "graphId">,
+  config: { readonly origin: string; readonly graphId: string },
   id?: RecordSchema.Id,
 ): string {
   const url = new URL(`/open/${encodeURIComponent(config.graphId)}`, config.origin);

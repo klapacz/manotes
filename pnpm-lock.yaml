@@ -95,52 +95,22 @@ importers:
 
   apps/cli:
     dependencies:
-      '@earendil-works/pi-codemode':
-        specifier: ^1.2.0
-        version: 1.2.0
       '@effect/platform-node':
         specifier: 4.1.5
         version: 4.1.5(effect@4.1.5)(redis@6.2.1)
-      '@effect/sql-sqlite-node':
-        specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
-      '@manotes/effect-db-sqlite':
-        specifier: workspace:*
-        version: link:../../packages/effect-db-sqlite
       '@manotes/shared':
-        specifier: workspace:*
+        specifier: 'workspace:'
         version: link:../../packages/shared
       effect:
         specifier: 'catalog:'
         version: 4.1.5
-      ws:
-        specifier: ^8.18.3
-        version: 8.21.3
     devDependencies:
       '@types/node':
         specifier: ^25.9.1
         version: 25.9.6
-      '@types/ws':
-        specifier: ^8.18.1
-        version: 8.18.1
       '@typescript/native-preview':
         specifier: 7.0.0-dev.20260707.2
         version: 7.0.0-dev.20260707.2
-      dedent:
-        specifier: ^1.7.2
-        version: 1.7.2
-      effect-qb:
-        specifier: 0.24.1
-        version: 0.24.1(patch_hash=9967709ce5fe94628891875754fb9b32fd567c799d7a2393eb0223c43986db92)(effect@4.1.5)
-      esbuild:
-        specifier: ^0.28.2
-        version: 0.28.2
-      nanoid:
-        specifier: ^5.1.6
-        version: 5.1.6
-      tsx:
-        specifier: ^4.21.0
-        version: 4.21.0
       vite:
         specifier: npm:@voidzero-dev/vite-plus-core@0.3.1
         version: '@voidzero-dev/vite-plus-core@0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1)'
@@ -150,12 +120,6 @@ importers:
       vitest:
         specifier: 4.1.11
         version: 4.1.11(@types/node@25.9.6)(@vitest/browser-preview@4.1.11(@voidzero-dev/vite-plus-core@0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1))(vitest@4.1.11))(@voidzero-dev/vite-plus-core@0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1))(jsdom@27.4.0)
-      y-prosemirror:
-        specifier: ^1.3.7
-        version: 1.3.7(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-view@1.42.6)(y-protocols@1.0.6(yjs@13.6.27))(yjs@13.6.27)
-      yjs:
-        specifier: ^13.6.27
-        version: 13.6.27
 
   apps/extension:
     dependencies:
@@ -563,9 +527,21 @@ importers:
         specifier: ^13.6.27
         version: 13.6.27
     devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.5
+        version: 4.1.5(effect@4.1.5)(redis@6.2.1)
+      '@effect/sql-sqlite-node':
+        specifier: 'catalog:'
+        version: 4.1.5(effect@4.1.5)
       '@types/markdown-it':
         specifier: ^14.2.0
         version: 14.2.0
+      '@types/node':
+        specifier: ^25.9.1
+        version: 25.9.6
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.2
       '@typescript/native-preview':
         specifier: 7.0.0-dev.20260707.2
         version: 7.0.0-dev.20260707.2
@@ -575,12 +551,18 @@ importers:
       solid-js:
         specifier: 1.9.15
         version: 1.9.15
+      tsx:
+        specifier: ^4.21.0
+        version: 4.21.0
       vite:
         specifier: npm:@voidzero-dev/vite-plus-core@0.3.1
         version: '@voidzero-dev/vite-plus-core@0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1)'
       vite-plus:
         specifier: 'catalog:'
         version: 0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@27.4.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1)
+      ws:
+        specifier: ^8.18.3
+        version: 8.23.0
 
   packages/sql-sqlite-wasm:
     dependencies:
@@ -3761,9 +3743,6 @@ packages:
 
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
-
-  '@types/ws@8.18.1':
-    resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
 
   '@types/ws@8.18.2':
     resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
@@ -7126,18 +7105,6 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.21.3:
-    resolution: {integrity: sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
   ws@8.22.0:
     resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
     engines: {node: '>=10.0.0'}
@@ -9970,7 +9937,7 @@ snapshots:
 
   '@tanstack/devtools-event-bus@0.4.3':
     dependencies:
-      ws: 8.21.3
+      ws: 8.23.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -10212,10 +10179,6 @@ snapshots:
 
   '@types/unist@3.0.3': {}
 
-  '@types/ws@8.18.1':
-    dependencies:
-      '@types/node': 25.9.6
-
   '@types/ws@8.18.2':
     dependencies:
       '@types/node': 25.9.6
@@ -10343,7 +10306,7 @@ snapshots:
       sirv: 3.0.2
       tinyrainbow: 3.1.1
       vitest: 4.1.11(@types/node@25.9.6)(@vitest/browser-preview@4.1.11(@voidzero-dev/vite-plus-core@0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1))(vitest@4.1.11))(@voidzero-dev/vite-plus-core@0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1))(jsdom@27.4.0)
-      ws: 8.22.0
+      ws: 8.23.0
     transitivePeerDependencies:
       - bufferutil
       - msw
@@ -13790,8 +13753,6 @@ snapshots:
 
   wrappy@1.0.2:
     optional: true
-
-  ws@8.21.3: {}
 
   ws@8.22.0: {}
 

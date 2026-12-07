@@ -4,7 +4,7 @@ import { Console, Effect } from "effect";
 import { expect, it, vi } from "vite-plus/test";
 import type { Api } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
-import { CliExecute } from "./cli.execute";
+import { NodeTestRuntime } from "./node-runtime";
 import { CliList } from "@manotes/shared/list";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
@@ -34,7 +34,7 @@ it("lists active tasks by state and priority using the task script", async () =>
 
   await Effect.runPromise(
     ExecuteScript.run(source, "tasks.js", api).pipe(
-      Effect.provideService(ExecuteScript.Sandbox, CliExecute.nodeSandbox),
+      Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
       Effect.provideService(Console.Console, {
         ...console,
         log: (...args) => {

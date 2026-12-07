@@ -28,7 +28,7 @@ import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as Y from "yjs";
-import { CliRuntime } from "./cli.runtime";
+import { NodeTestRuntime } from "./node-runtime";
 
 const priority = AttrsSchema.RecordId.make("prop_id:priority");
 
@@ -762,7 +762,7 @@ function runIntegration(program: Effect.Effect<void, unknown, Services>) {
     Attrs.Service.layer,
     PropDef.Service.layer,
     RuleRecord.Service.layer,
-  ).pipe(Layer.provideMerge(CliRuntime.layer));
+  ).pipe(Layer.provideMerge(NodeTestRuntime.runtimeLayer));
 
   return Effect.runPromise(
     program.pipe(

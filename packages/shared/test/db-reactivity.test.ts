@@ -10,11 +10,11 @@ import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { Query } from "effect-qb";
 import { describe, expect, it } from "vite-plus/test";
-import { CliDB } from "./cli.db";
+import { NodeTestRuntime } from "./node-runtime";
 
 type CheckpointUpdate = Pick<Tables.MaterializationCheckpoint, "lastAppliedLocalSeq" | "updatedAt">;
 
-const database = CliDB.layer.pipe(
+const database = NodeTestRuntime.dbLayer.pipe(
   Layer.provide(Layer.succeed(DB.Config, { localGraphId: "graph", databasePath: ":memory:" })),
   Layer.provide(NodeServices.layer),
   Layer.provide(NodeCrypto.layer),

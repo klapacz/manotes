@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(git rev-parse --show-toplevel)/.tasks"
-
-if [[ "${1:-}" == -- ]]; then
-  shift
-  exec "$@"
-fi
-
 if (( $# )); then
   {
     printf 'const id = %s;\n' "$(node -e 'process.stdout.write(JSON.stringify(process.argv[1]))' -- "$1")"
@@ -24,11 +17,11 @@ if (records.length === 0) throw new Error(`Record not found: ${id}`);
 if (records.length > 1) throw new Error(`Duplicate task ID: ${id}`);
 await api.showList("full", records);
 RECORD_JS
-  } | manotes execute
+  } | manotes execute --graph manotes
   exit
 fi
 
-exec manotes execute <<'JS'
+exec manotes execute --graph manotes <<'JS'
 const states = [
   ["in-progress", "🚧 In progress"],
   ["todo", "📋 Todo"],

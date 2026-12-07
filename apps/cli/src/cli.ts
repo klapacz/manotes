@@ -1,177 +1,113 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
-import path from "node:path";
-import { Console, Effect, Option, Redacted, Result, Schema, flow } from "effect";
-import { Reactivity } from "effect/reactivity";
-import { Argument, CliError, Command, Flag } from "effect/cli";
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
+import { RecordSchema } from "@manotes/shared/record.schema";
+import {
+  Console,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Redacted,
+  Schema,
+  Stdio,
+  Stream,
+  flow,
+} from "effect";
+import { Argument, CliError, Command, Flag } from "effect/cli";
+import { FetchHttpClient } from "effect/http";
 import { CliConfig } from "./cli.config";
-import { CliPaths } from "./cli.paths";
+import { CliRelay } from "./cli.relay";
 import { CliUrl } from "./url";
-import { CliSync } from "./cli.sync";
-import { MaterializedFiles } from "./materialized-files";
-import { Materializer } from "@manotes/shared/materializer.service";
-import { CliRuntime } from "./cli.runtime";
-import { CliExecute } from "./cli.execute";
-import { EventRepo } from "@manotes/shared/event.repo";
 
-const init = Command.make(
-  "init",
+const graphFlag = Flag.String("graph").pipe(
+  Flag.withAlias("g"),
+  Flag.withDescription("Saved graph name from ~/.config/manotes/config.json."),
+);
+
+const add = Command.make(
+  "add",
   {
-    origin: Flag.String("origin"),
-    token: Flag.String("token"),
-    graphId: Flag.String("graph-id"),
-    autoSync: Flag.Boolean("auto-sync").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription(
-        "Enable auto sync after successful edits. Can be changed later in .manotes/config.",
-      ),
+    name: Argument.String("name").pipe(
+      Argument.withSchema(Schema.NonEmptyString),
+      Argument.withDescription("Local alias for this graph."),
     ),
-    graphKey: Flag.Redacted("graph-key").pipe(
+    url: Flag.String("url").pipe(
+      Flag.withSchema(CliConfig.RelayUrl),
+      Flag.withDescription("Relay URL from a client record in Manotes."),
+    ),
+    key: Flag.Redacted("key").pipe(
       Flag.mapEffect(
         flow(
           Redacted.value,
-          Schema.decodeEffect(CliConfig.GraphKey),
+          Schema.decodeEffect(CliConfig.ClientKey),
           Effect.mapError(() => {
             return new CliError.InvalidValue({
               kind: "flag",
-              option: "graph-key",
+              option: "key",
               value: "<redacted>",
-              expected: "a base64-encoded 32-byte graph key",
+              expected: "a base64-encoded 32-byte client key",
             });
           }),
         ),
       ),
-      Flag.withDescription("Base64-encoded, unwrapped 32-byte graph key from the app."),
+      Flag.withDescription("Base64-encoded 32-byte client key from Manotes."),
     ),
   },
-  Effect.fn("Cli.init")(function* (input) {
-    yield* CliPaths.ensureEmpty();
-    const origin = CliConfig.normalizeOrigin(input.origin);
-
-    const layerConfig = CliConfig.makeLayer({
-      origin,
-      token: input.token,
-      graphId: input.graphId,
-      graphKey: input.graphKey,
-      autoSync: input.autoSync,
-    });
-
-    // Create db dir before initializing database via Runtime.layer
-    yield* CliPaths.mkdir().pipe(Effect.provide(layerConfig));
-
-    yield* Effect.gen(function* () {
-      yield* CliConfig.write();
-      yield* syncAndWrite();
-    }).pipe(
-      Effect.provide(CliSync.layer),
-      Effect.provide(CliRuntime.layer),
-      Effect.provide(layerConfig),
-    );
-  }, Effect.provide(CliPaths.layer)),
-).pipe(Command.withDescription("Initialize an empty directory and materialize the graph."));
-
-const sync = Command.make(
-  "sync",
-  {},
-  Effect.fn("Cli.sync")(
-    function* () {
-      yield* syncAndWrite();
-    },
-    flow(
-      Effect.provide(CliSync.layer),
-      Effect.provide(CliRuntime.layer),
-      Effect.provide(CliConfig.layerFromFile),
-      Effect.provide(CliPaths.layer),
-    ),
-  ),
-).pipe(Command.withDescription("Publish local changes and download remote changes."));
+  Effect.fn("Cli.add")(function* ({ name, url, key }) {
+    yield* CliConfig.saveGraph(name, { url, key });
+    yield* Console.log(`Saved graph "${name}".`);
+  }),
+).pipe(Command.withDescription("Save a graph's relay URL and client key."));
 
 const execute = Command.make(
   "execute",
   {
+    graph: graphFlag,
     script: Argument.File("script", { mustExist: true }).pipe(
       Argument.optional,
-      Argument.withDescription("JavaScript script to run in a sandbox. Reads stdin when omitted."),
+      Argument.withDescription(
+        "JavaScript script to run on the connected device. Reads stdin when omitted.",
+      ),
     ),
   },
-  Effect.fn("Cli.execute")(
-    function* ({ script }) {
-      const scriptPath = yield* Option.match(script, {
-        onNone: () => CliExecute.acquireStdinScript(),
-        onSome: (file) => Effect.succeed(path.resolve(process.cwd(), file)),
+  Effect.fn("Cli.execute")(function* ({ graph, script }) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const stdio = yield* Stdio.Stdio;
+    const entry = yield* CliConfig.getGraph(graph);
+
+    const source = yield* Option.match(script, {
+      onNone: () => stdio.stdin.pipe(Stream.decodeText(), Stream.mkString),
+      onSome: (file) => fs.readFileString(path.resolve(file)),
+    });
+
+    const answer = yield* CliRelay.execute(entry, source);
+
+    for (const line of answer.output) yield* Console.log(line);
+
+    if (answer.error !== null) {
+      return yield* new CliError.UserError({
+        cause: new Error(answer.error),
+        userMessage: answer.error,
       });
-
-      yield* Effect.gen(function* () {
-        yield* CliExecute.runScript(scriptPath);
-        // TODO: Skip Markdown export and auto-sync for read-only scripts.
-        const materializer = yield* Materializer.Service;
-        yield* materializer.catchUp();
-        yield* MaterializedFiles.writeAll();
-      }).pipe(
-        Effect.tapCause(() => {
-          return Effect.gen(function* () {
-            yield* Console.error(
-              "Execution failed. Earlier editRecord calls may already be saved locally.",
-            );
-            yield* printPending();
-          });
-        }),
-      );
-
-      yield* Console.log("Local changes saved.");
-      const pending = yield* printPending();
-
-      if (pending === 0) return;
-
-      const config = yield* CliConfig.Service;
-
-      if (!config.autoSync) {
-        yield* Console.log("Run `manotes sync` to publish.");
-
-        return;
-      }
-
-      const result = yield* CliSync.run().pipe(Effect.provide(CliSync.layer), Effect.result);
-
-      if (Result.isFailure(result)) {
-        yield* Console.error("Automatic sync failed. Local changes remain saved.");
-        yield* printPending();
-        yield* Console.error("Retry with `manotes sync`.");
-
-        return;
-      }
-
-      yield* writeSyncedChanges();
-    },
-    flow(
-      Effect.provide(CliRuntime.layer),
-      Effect.provide(CliConfig.layerFromFile),
-      Effect.provide(CliPaths.layer),
-    ),
-  ),
+    }
+  }),
 ).pipe(
-  Command.withDescription("Run sandboxed JavaScript to query records and save changes."),
+  Command.withDescription(
+    "Run sandboxed JavaScript on a connected device via the encrypted relay.",
+  ),
   Command.withExamples([
     {
-      command: "cat edit.js | manotes execute",
+      command: "cat edit.js | manotes execute --graph manotes",
       description:
         "Read JavaScript from stdin; api provides list, listProps, showList, createRecord and editRecord.",
     },
   ]),
 );
 
-const status = Command.make("status", {}, () => {
-  return printPending().pipe(
-    Effect.andThen(Effect.void),
-    Effect.provide(CliRuntime.layer),
-    Effect.provide(CliConfig.layerFromFile),
-    Effect.provide(CliPaths.layer),
-  );
-}).pipe(Command.withDescription("Show the number of local changes awaiting publication."));
-
 const url = Command.make(
   "url",
   {
+    graph: graphFlag,
     id: Argument.String("id").pipe(
       Argument.withSchema(RecordSchema.Id),
       Argument.optional,
@@ -182,65 +118,32 @@ const url = Command.make(
       Flag.withDescription("Open the URL in the default browser."),
     ),
   },
-  Effect.fn("Cli.url")(
-    function* ({ id, open }) {
-      const config = yield* CliConfig.Service;
-      const url = CliUrl.make(config, Option.getOrUndefined(id));
-      yield* Console.log(url);
+  Effect.fn("Cli.url")(function* ({ graph, id, open }) {
+    const entry = yield* CliConfig.getGraph(graph);
 
-      if (!open) return;
+    const href = CliUrl.make(
+      { origin: entry.url.origin, graphId: entry.url.pathname[1].graphId },
+      Option.getOrUndefined(id),
+    );
 
-      yield* CliUrl.open(url);
-    },
-    flow(Effect.provide(CliConfig.layerFromFile), Effect.provide(CliPaths.layer)),
-  ),
+    yield* Console.log(href);
+
+    if (!open) return;
+
+    yield* CliUrl.open(href);
+  }),
 ).pipe(Command.withDescription("Print a web URL for a record or the graph root."));
 
-const syncAndWrite = Effect.fn("Cli.syncAndWrite")(function* () {
-  yield* Effect.gen(function* () {
-    yield* CliSync.run();
-    yield* writeSyncedChanges();
-  }).pipe(
-    Effect.tapCause(() => {
-      return Effect.gen(function* () {
-        // The original error still reaches runMain, which exits with failure.
-        yield* Console.error("Sync failed.");
-        yield* printPending();
-        yield* Console.error("Retry with `manotes sync`.");
-      });
-    }),
-  );
-});
-
-const writeSyncedChanges = Effect.fn("Cli.writeSyncedChanges")(function* () {
-  const materializer = yield* Materializer.Service;
-  yield* materializer.catchUp();
-  yield* MaterializedFiles.writeAll();
-  yield* Console.log("Sync complete.");
-  yield* printPending();
-});
-
-function printPending() {
-  return Effect.gen(function* () {
-    const eventRepo = yield* EventRepo.Service;
-    const count = yield* eventRepo.countPending();
-    yield* Console.log(`Pending publication: ${count} changes`);
-
-    return count;
-  });
-}
-
 const cli = Command.make("manotes").pipe(
-  Command.withDescription("Materialize a cloud graph onto the local filesystem."),
-  Command.withSubcommands([sync, init, execute, status, url]),
-  Command.withGlobalFlags([CliPaths.DirFlag]),
+  Command.withDescription("Run encrypted scripts against a connected Manotes graph."),
+  Command.withSubcommands([add, execute, url]),
 );
 
 const runnable = Command.run(cli, { version: "0.0.0" }).pipe(
   Effect.scoped,
   Effect.provide(NodeServices.layer),
   Effect.provide(NodeCrypto.layer),
-  Effect.provide(Reactivity.layer),
+  Effect.provide(FetchHttpClient.layer),
 );
 
 NodeRuntime.runMain(runnable);

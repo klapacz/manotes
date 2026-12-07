@@ -1,1 +1,0 @@
-CREATE INDEX `events_record_id_local_seq_idx` ON `events` (`recordId`,`localSeq`);

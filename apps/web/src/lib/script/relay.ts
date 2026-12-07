@@ -2,22 +2,14 @@ import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import type { GraphSyncMessages } from "@manotes/shared/graph-sync/contract/messages";
 import { GraphSyncRelay } from "@manotes/shared/graph-sync/relay";
 import { McpEncryption } from "@manotes/shared/mcp/encryption";
+import { McpRelay } from "@manotes/shared/mcp/relay";
 import { Array, Effect, Layer, Option, pipe, Schema, Semaphore } from "effect";
 import type { Aead, SecureRandom } from "effect/crypto";
 import { ScriptRun } from "./run";
 
-const RequestPayload = Schema.Struct({
-  script: Schema.String,
-});
+const decodeRequest = Schema.decodeEffect(McpRelay.RequestPayloadFromJson);
 
-const AnswerPayload = Schema.Struct({
-  output: Schema.Array(Schema.String),
-  error: Schema.NullOr(Schema.String),
-});
-
-const decodeRequest = Schema.decodeEffect(Schema.fromJsonString(RequestPayload));
-
-const encodeAnswer = Schema.encodeSync(Schema.fromJsonString(AnswerPayload));
+const encodeAnswer = Schema.encodeSync(McpRelay.AnswerPayloadFromJson);
 
 const decodeEnvelope = Schema.decodeEffect(McpEncryption.EnvelopeFromJson);
 
@@ -55,7 +47,7 @@ export const layer = Layer.effect(
         return Option.none();
       }
 
-      const requestAad = `request:${request.requestId}`;
+      const requestAad = McpRelay.requestAad(request.requestId);
 
       const matched = yield* pipe(
         Array.map(keys, (key) => {
@@ -85,7 +77,7 @@ export const layer = Layer.effect(
 
       const result = yield* serial.withPermit(ScriptRun.run(payload.value.script, "agent")).pipe(
         Effect.catchCause((cause) => {
-          const failed: typeof AnswerPayload.Type = {
+          const failed: McpRelay.AnswerPayload = {
             output: [],
             error: "Script execution failed on device.",
           };
@@ -97,7 +89,7 @@ export const layer = Layer.effect(
       const answerEnvelope = yield* McpEncryption.encrypt({
         key: matched.value.key,
         plaintext: encodeAnswer(result),
-        aad: `answer:${request.requestId}`,
+        aad: McpRelay.answerAad(request.requestId),
       }).pipe(Effect.option);
 
       return Option.map(answerEnvelope, encodeEnvelope);

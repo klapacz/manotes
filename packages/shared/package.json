@@ -60,6 +60,7 @@
     "./materializer/backlink/service": "./dist/materializer/backlink/service.mjs",
     "./materializer/backlink/target": "./dist/materializer/backlink/target.mjs",
     "./mcp/encryption": "./dist/mcp/encryption.mjs",
+    "./mcp/relay": "./dist/mcp/relay.mjs",
     "./mcp/token": "./dist/mcp/token.mjs",
     "./migrator": "./dist/migrator.mjs",
     "./msgpack": "./dist/msgpack.mjs",
@@ -124,11 +125,17 @@
     "yjs": "^13.6.27"
   },
   "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/sql-sqlite-node": "catalog:",
     "@types/markdown-it": "^14.2.0",
+    "@types/node": "^25.9.1",
+    "@types/ws": "^8.18.1",
     "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "dedent": "^1.7.2",
     "solid-js": "1.9.15",
+    "tsx": "^4.21.0",
     "vite": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "ws": "^8.18.3"
   }
 }

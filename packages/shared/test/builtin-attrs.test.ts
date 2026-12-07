@@ -34,7 +34,7 @@ import {
 import { Reactivity } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 import * as Y from "yjs";
-import { CliRuntime } from "./cli.runtime";
+import { NodeTestRuntime } from "./node-runtime";
 
 const createdAt = DateTime.makeUnsafe("2026-10-11T09:00:00Z");
 
@@ -965,7 +965,7 @@ describe("Archived builtin", () => {
 function makeDevice() {
   const services = Layer.mergeAll(PropDef.Service.layer, GraphSyncEventLog.Service.layer).pipe(
     Layer.provideMerge(GraphSyncEncryption.Service.layer),
-    Layer.provideMerge(CliRuntime.layer),
+    Layer.provideMerge(NodeTestRuntime.runtimeLayer),
     Layer.provide(
       Layer.succeed(GraphSyncContext.Context, {
         graphId: "graph",

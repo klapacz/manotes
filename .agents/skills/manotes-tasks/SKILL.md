@@ -5,10 +5,9 @@ description: Read and manage Manotes development tasks, including projects, stat
 
 # Manotes tasks
 
-- Purpose: Manage development work in the `manotes` graph.
-- Recordbook: The main checkout's `.tasks` directory, shared by all workspaces. Prefix `manotes` commands with `tasks --` to run them there.
-- Read [manotes-cli](../manotes-cli/SKILL.md) for querying, creating, editing, and syncing records.
-- Graph rules: Read `.tasks/AGENTS.md` with `tasks AGENTS`.
+- Purpose: Manage development work in the `manotes` graph (saved under `--graph manotes` in `~/.config/manotes/config.json`).
+- Read [manotes-cli](../manotes-cli/SKILL.md) for querying, creating, and editing records.
+- Graph rules: Read the `AGENTS` record with `tasks AGENTS`.
 
 ## Read tasks
 
@@ -23,7 +22,7 @@ tasks ABCD
 ```
 
 ```sh
-tasks -- manotes execute <<'JS'
+manotes execute --graph manotes <<'JS'
 // Unarchived CLI tasks. Assignments are properties, not body links.
 const records = await api.list({
   filter: [
@@ -46,7 +45,7 @@ Find dependent tasks with an outgoing body-link filter to the prerequisite task 
 
 ## Start work
 
-- Before working on a task, append `Session: <id>, cwd: <absolute path>` to its body via `tasks -- manotes execute` and `api.editRecord`. Use `pwd` in the working checkout, not the task recordbook.
+- Before working on a task, append `Session: <id>, cwd: <absolute path>` to its body via `manotes execute --graph manotes` and `api.editRecord`. Use `pwd` in the working checkout.
 - Get your OMP PID with `ps -o pid,ppid,comm -p $$`, following PPIDs if needed. Run `lsof -p <omp-pid> -Fn`, read the open `sessions/...jsonl` file's `type: "session"` header, and use its `id`.
 
 ## Complete tasks
@@ -56,7 +55,7 @@ Find dependent tasks with an outgoing body-link filter to the prerequisite task 
 
 ## Create and update tasks
 
-Use `tasks -- manotes execute` for scripts.
+Use `manotes execute --graph manotes` for scripts.
 
 - Generate a four-letter code for the ID property:
 

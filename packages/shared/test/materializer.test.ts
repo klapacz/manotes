@@ -11,7 +11,7 @@ import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { describe, expect, it } from "vite-plus/test";
 import * as Y from "yjs";
-import { CliRuntime } from "./cli.runtime";
+import { NodeTestRuntime } from "./node-runtime";
 
 describe("attrs materialization", () => {
   it("projects defaults for missing attrs without writing them into Yjs", async () => {
@@ -413,7 +413,9 @@ function runIntegration(
 ) {
   return Effect.runPromise(
     program.pipe(
-      Effect.provide(MaterializerAttrs.Service.layer.pipe(Layer.provideMerge(CliRuntime.layer))),
+      Effect.provide(
+        MaterializerAttrs.Service.layer.pipe(Layer.provideMerge(NodeTestRuntime.runtimeLayer)),
+      ),
       Effect.provide(Layer.succeed(DB.Config, { localGraphId: "test", databasePath: ":memory:" })),
       Effect.provide(NodeServices.layer),
       Effect.provide(NodeCrypto.layer),

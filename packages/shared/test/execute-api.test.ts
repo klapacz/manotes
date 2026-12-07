@@ -3,7 +3,7 @@ import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
@@ -28,8 +28,8 @@ import {
   getProsemirrorXmlFragment,
   PROSEMIRROR_XML_FRAGMENT_KEY,
 } from "@manotes/shared/prosemirror/yjs";
-import { CliRuntime } from "./cli.runtime";
-import { CliExecute } from "./cli.execute";
+import { ExecuteScript } from "@manotes/shared/execute-script";
+import { NodeTestRuntime } from "./node-runtime";
 import { BacklinkLabels } from "@manotes/shared/backlink-labels";
 import { CliList } from "@manotes/shared/list";
 import { ExecuteApi } from "@manotes/shared/execute-api";
@@ -1370,7 +1370,7 @@ describe("ExecuteApi.list", () => {
   });
 });
 
-describe("CliExecute.runScript", () => {
+describe("ExecuteScript.run with ExecuteApi", () => {
   it("rejects module exports instead of executing them on the host", async () => {
     await expect(runIntegration(runTestScript("export const edit = true;\n"))).rejects.toThrow(
       /unsupported keyword: export/i,
@@ -1379,18 +1379,12 @@ describe("CliExecute.runScript", () => {
 });
 
 function runTestScript(source: string) {
-  return Effect.scoped(
-    Effect.gen(function* () {
-      const workspace = yield* Effect.acquireRelease(
-        Effect.promise(() => mkdtemp(path.join(tmpdir(), "manotes-test-script-"))),
-        (workspace) => Effect.promise(() => rm(workspace, { recursive: true, force: true })),
-      );
-
-      const scriptPath = path.join(workspace, "edit.js");
-      yield* Effect.promise(() => writeFile(scriptPath, source));
-      yield* CliExecute.runScript(scriptPath);
-    }),
-  );
+  return Effect.gen(function* () {
+    const api = yield* ExecuteApi.makeApi();
+    yield* ExecuteScript.run(source, "edit.js", api).pipe(
+      Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
+    );
+  });
 }
 
 function seedRecord(recordId: RecordSchema.Id, markdown: string, commitSeq = 1) {
@@ -1526,7 +1520,7 @@ async function runIntegration(
 
     await Effect.runPromise(
       program.pipe(
-        Effect.provide(CliRuntime.layer),
+        Effect.provide(NodeTestRuntime.runtimeLayer),
         Effect.provide(configLayer),
         Effect.provide(NodeServices.layer),
         Effect.provide(NodeCrypto.layer),

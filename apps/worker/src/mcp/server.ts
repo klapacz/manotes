@@ -1,6 +1,7 @@
-import { Duration, Effect, Exit, Layer, Schema, Scope } from "effect";
+import { McpRelay } from "@manotes/shared/mcp/relay";
+import { Duration, Effect, Exit, Layer, Match, Option, Schema, Scope } from "effect";
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
-import { HttpRouter, HttpServer } from "effect/http";
+import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RELAY_TIMEOUT, type RelayCalls, type SendReason } from "../graph-sync/relay-calls.ts";
 
 const timeoutSeconds = Duration.toSeconds(RELAY_TIMEOUT);
@@ -23,17 +24,14 @@ class ToolError extends Schema.TaggedError<ToolError>()("McpRelayServer.ToolErro
 
 const SendTool = Tool.make("send", {
   description: `Send an encrypted script request to a connected device for this graph and wait up to ${timeoutSeconds} seconds for the encrypted answer.`,
-  parameters: Schema.Struct({
-    requestId: Schema.NonEmptyString,
-    envelope: Schema.NonEmptyString,
-  }),
-  success: Schema.Struct({ envelope: Schema.String }),
+  parameters: McpRelay.HttpRequest,
+  success: McpRelay.HttpResponse,
   failure: ToolError,
 });
 
 const McpToolkit = Toolkit.make(SendTool);
 
-/** Builds the MCP HTTP handler inside `GraphSyncDurableObject` so sessionful protocols (2025-*) work natively. */
+/** Builds the MCP and JSON relay HTTP handlers inside `GraphSyncDurableObject` so sessionful protocols (2025-*) work natively. */
 export const makeHttpEffect = (relayCalls: RelayCalls.Registry) => {
   const handlers = McpToolkit.toLayer({
     send: Effect.fn("McpRelayServer.send")(function* ({ requestId, envelope }) {
@@ -44,6 +42,38 @@ export const makeHttpEffect = (relayCalls: RelayCalls.Registry) => {
       return { envelope: answer };
     }),
   });
+
+  const relayRoute = HttpRouter.add(
+    "POST",
+    "/relay/:token",
+    Effect.fn("McpRelayServer.relay")(function* () {
+      const body = yield* HttpServerRequest.schemaBodyJson(McpRelay.HttpRequest).pipe(
+        Effect.option,
+      );
+
+      if (Option.isNone(body)) {
+        return HttpServerResponse.jsonUnsafe({ error: "Invalid relay request." }, { status: 400 });
+      }
+
+      return yield* relayCalls.send(body.value).pipe(
+        Effect.map((envelope) => HttpServerResponse.jsonUnsafe({ envelope })),
+        Effect.catchTag("GraphSyncRelayCalls.SendError", ({ reason }) => {
+          const status = Match.value(reason).pipe(
+            Match.when("Duplicate", () => 409),
+            Match.when("NoDevice", () => 503),
+            Match.when("SendFailed", () => 502),
+            Match.when("Disconnected", () => 502),
+            Match.when("Timeout", () => 504),
+            Match.exhaustive,
+          );
+
+          return Effect.succeed(
+            HttpServerResponse.jsonUnsafe({ error: refusals[reason] }, { status }),
+          );
+        }),
+      );
+    }),
+  );
 
   const mcpLayer = McpServer.toolkit(McpToolkit).pipe(
     Layer.provide(handlers),
@@ -64,6 +94,7 @@ export const makeHttpEffect = (relayCalls: RelayCalls.Registry) => {
         ],
       }),
     ),
+    Layer.merge(relayRoute),
     Layer.provide(HttpServer.layerServices),
     Layer.orDie,
   );

@@ -4,7 +4,7 @@ import { Console, Effect, Exit, Result } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { ExecuteApi, type Api } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
-import { CliExecute } from "./cli.execute";
+import { NodeTestRuntime } from "./node-runtime";
 import { CliList } from "@manotes/shared/list";
 
 const item = CliList.Item.cases.note.make({
@@ -437,6 +437,6 @@ function makeApi() {
 
 function run(...args: Parameters<typeof ExecuteScript.run>) {
   return ExecuteScript.run(...args).pipe(
-    Effect.provideService(ExecuteScript.Sandbox, CliExecute.nodeSandbox),
+    Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
   );
 }

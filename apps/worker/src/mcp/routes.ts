@@ -6,7 +6,7 @@ import GraphSyncDurableObject from "../graph-sync/durable-object.ts";
 
 const TokenParams = Schema.Struct({ token: Schema.NonEmptyString });
 
-/** Validates `:token` and forwards MCP HTTP traffic to the target graph's `GraphSyncDurableObject`. */
+/** Validates `:token` and forwards MCP and relay HTTP traffic to the target graph's `GraphSyncDurableObject`. */
 export const layer = HttpRouter.addAll(
   Effect.gen(function* () {
     const graphRegistryNS = yield* GraphRegistryDurableObject;
@@ -16,13 +16,13 @@ export const layer = HttpRouter.addAll(
       const params = yield* HttpRouter.schemaPathParams(TokenParams).pipe(Effect.option);
 
       if (Option.isNone(params)) {
-        return HttpServerResponse.jsonUnsafe({ error: "Invalid MCP token." }, { status: 400 });
+        return HttpServerResponse.jsonUnsafe({ error: "Invalid relay token." }, { status: 400 });
       }
 
       const decoded = yield* McpToken.decode(params.value.token).pipe(Effect.option);
 
       if (Option.isNone(decoded)) {
-        return HttpServerResponse.jsonUnsafe({ error: "Invalid MCP token." }, { status: 400 });
+        return HttpServerResponse.jsonUnsafe({ error: "Invalid relay token." }, { status: 400 });
       }
 
       const { accountId, graphId } = decoded.value;
@@ -35,13 +35,16 @@ export const layer = HttpRouter.addAll(
 
       const request = yield* HttpServerRequest.HttpServerRequest;
 
-      // Never forward WebSocket upgrades to GraphSyncDurableObject from the unauthenticated MCP route.
+      // Never forward WebSocket upgrades to GraphSyncDurableObject from unauthenticated relay routes.
       if (request.headers.upgrade !== undefined) return HttpServerResponse.empty({ status: 400 });
 
       return yield* graphSyncNS.getByName(JSON.stringify([accountId, graphId])).fetch(request);
     });
 
-    return [HttpRouter.route("*", "/mcp/:token", () => forwardToGraph())] as const;
+    return [
+      HttpRouter.route("*", "/mcp/:token", () => forwardToGraph()),
+      HttpRouter.route("POST", "/relay/:token", () => forwardToGraph()),
+    ] as const;
   }),
 );
 

@@ -1,18 +1,66 @@
-import { constants } from "node:fs";
-import { Context, Effect, FileSystem, Layer, Schema } from "effect";
-import { DB } from "@manotes/shared/db.service";
-import { CliPaths } from "./cli.paths";
+import { homedir } from "node:os";
+import { McpEncryption } from "@manotes/shared/mcp/encryption";
+import { McpToken } from "@manotes/shared/mcp/token";
+import {
+  Config as EffectConfig,
+  Data,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Schema,
+  SchemaGetter,
+} from "effect";
 
-export const GraphKey = Schema.RedactedFromValue(
-  Schema.Uint8ArrayFromBase64.pipe(Schema.check(Schema.isMinLength(32), Schema.isMaxLength(32))),
+export const ClientKey = Schema.RedactedFromValue(
+  Schema.Uint8ArrayFromBase64.pipe(
+    Schema.check(
+      Schema.isMinLength(McpEncryption.KEY_LENGTH),
+      Schema.isMaxLength(McpEncryption.KEY_LENGTH),
+    ),
+  ),
 );
 
-export const Config = Schema.Struct({
+const RelayUrlParts = Schema.Struct({
+  protocol: Schema.Literals(["http:", "https:"]),
   origin: Schema.NonEmptyString,
-  token: Schema.NonEmptyString,
-  graphId: Schema.NonEmptyString,
-  graphKey: GraphKey,
-  autoSync: Schema.optionalKey(Schema.Boolean),
+  pathname: Schema.TemplateLiteralParser(["/relay/", McpToken.TokenFromString]),
+});
+
+export const RelayUrl = Schema.URLFromString.pipe(
+  Schema.decodeTo(
+    Schema.Struct({
+      protocol: Schema.String,
+      origin: Schema.String,
+      pathname: Schema.String,
+    }),
+    {
+      decode: SchemaGetter.transform((url) => ({
+        protocol: url.protocol,
+        origin: url.origin,
+        pathname: url.pathname,
+      })),
+      encode: SchemaGetter.transform(({ origin, pathname }) => new URL(pathname, origin)),
+    },
+  ),
+  Schema.decodeTo(RelayUrlParts),
+);
+
+export type RelayUrl = typeof RelayUrl.Type;
+
+export const decodeRelayUrl = Schema.decodeEffect(RelayUrl);
+
+export const encodeRelayUrl = Schema.encodeSync(RelayUrl);
+
+export const GraphEntry = Schema.Struct({
+  url: RelayUrl,
+  key: ClientKey,
+});
+
+export type GraphEntry = typeof GraphEntry.Type;
+
+export const Config = Schema.Struct({
+  graphs: Schema.Record(Schema.NonEmptyString, GraphEntry),
 });
 
 export type Config = typeof Config.Type;
@@ -23,48 +71,63 @@ const encodeConfigFile = Schema.encodeEffect(ConfigFile);
 
 const decodeConfigFile = Schema.decodeEffect(ConfigFile);
 
-export class Service extends Context.Service<Service, Config>()("CliConfig.Service") {}
+export class GraphNotFoundError extends Data.TaggedError("CliConfig.GraphNotFoundError")<{
+  readonly name: string;
+  readonly path: string;
+}> {
+  override get message() {
+    return `Graph "${this.name}" is not configured in ${this.path}. Run \`manotes add ${this.name} --url <relay-url> --key <key>\` first.`;
+  }
+}
 
-export const layerFromFile = Layer.unwrap(
-  Effect.gen(function* () {
-    const paths = yield* CliPaths.Service;
-    const fs = yield* FileSystem.FileSystem;
-    const text = yield* fs.readFileString(paths.configPath);
-    const config = yield* decodeConfigFile(text);
-
-    return makeLayer(config);
-  }),
-);
-
-export const makeLayer = (config: Config) => {
-  return Layer.unwrap(
-    Effect.gen(function* () {
-      const paths = yield* CliPaths.Service;
-
-      return Layer.mergeAll(
-        Layer.succeed(Service, config),
-        Layer.succeed(
-          DB.Config,
-          DB.Config.of({ localGraphId: config.graphId, databasePath: paths.databasePath }),
-        ),
-      );
-    }),
-  );
-};
-
-export const write = Effect.fn("CliConfig.write")(function* () {
-  const paths = yield* CliPaths.Service;
-  const config = yield* Service;
+export const saveGraph = Effect.fn("CliConfig.saveGraph")(function* (
+  name: string,
+  entry: GraphEntry,
+) {
   const fs = yield* FileSystem.FileSystem;
-  const encoded = yield* encodeConfigFile(config);
+  const path = yield* Path.Path;
+  const filePath = yield* resolveConfigPath();
+  const current = yield* readConfig(filePath);
 
-  yield* fs.writeFileString(paths.configPath, encoded, { mode: CONFIG_MODE, flag: "wx" });
+  const encoded = yield* encodeConfigFile({
+    graphs: {
+      ...current.graphs,
+      [name]: entry,
+    },
+  });
+
+  yield* fs.makeDirectory(path.dirname(filePath), { recursive: true, mode: 0o700 });
+  yield* fs.writeFileString(filePath, `${encoded}\n`, { mode: 0o600 });
 });
 
-const CONFIG_MODE = constants.S_IRUSR | constants.S_IWUSR;
+export const getGraph = Effect.fn("CliConfig.getGraph")(function* (name: string) {
+  const filePath = yield* resolveConfigPath();
+  const current = yield* readConfig(filePath);
+  const entry = current.graphs[name];
 
-export function normalizeOrigin(origin: string): string {
-  return /^https?:\/\//i.test(origin) ? origin : `http://${origin}`;
-}
+  if (entry === undefined) return yield* new GraphNotFoundError({ name, path: filePath });
+
+  return entry;
+});
+
+const resolveConfigPath = Effect.fn("CliConfig.resolveConfigPath")(function* () {
+  const path = yield* Path.Path;
+
+  const xdgConfigHome = yield* EffectConfig.option(
+    EffectConfig.schema(Schema.Trim.check(Schema.isNonEmpty()), "XDG_CONFIG_HOME"),
+  ).pipe(Effect.orElseSucceed(() => Option.none()));
+
+  const baseDir = Option.getOrElse(xdgConfigHome, () => path.join(homedir(), ".config"));
+
+  return path.join(baseDir, "manotes", "config.json");
+});
+
+const readConfig = Effect.fn("CliConfig.readConfig")(function* (filePath: string) {
+  const fs = yield* FileSystem.FileSystem;
+
+  if (!(yield* fs.exists(filePath))) return { graphs: {} } satisfies Config;
+
+  return yield* fs.readFileString(filePath).pipe(Effect.flatMap(decodeConfigFile));
+});
 
 export * as CliConfig from "./cli.config";

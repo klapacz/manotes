@@ -1,0 +1,108 @@
+import { NodeCrypto } from "@effect/platform-node";
+import { McpEncryption } from "@manotes/shared/mcp/encryption";
+import { McpRelay } from "@manotes/shared/mcp/relay";
+import { McpToken } from "@manotes/shared/mcp/token";
+import { Effect, Layer, Predicate, Redacted, Result, Schema } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
+import { describe, expect, it } from "vite-plus/test";
+import { CliConfig } from "./cli.config";
+import { CliRelay } from "./cli.relay";
+
+describe("CliRelay.execute", () => {
+  it("encrypts the script request, posts it to the relay URL, and decrypts the answer", async () => {
+    const key = new Uint8Array(32).fill(7);
+    const token = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "graph-1" });
+    const rawUrl = `https://manotes.example/relay/${token}`;
+    const url = await Effect.runPromise(CliConfig.decodeRelayUrl(rawUrl));
+
+    const fakeHttp = HttpClient.make((request) => {
+      return Effect.gen(function* () {
+        expect(request.method).toBe("POST");
+        expect(request.url).toBe(rawUrl);
+
+        if (!Predicate.isTagged(request.body, "Uint8Array")) {
+          throw new Error("Expected Uint8Array JSON body");
+        }
+
+        const rawBody = new TextDecoder().decode(request.body.body);
+        const { requestId, envelope } = decodeRequest(JSON.parse(rawBody));
+
+        const plaintext = yield* McpEncryption.decrypt({
+          key,
+          envelope: decodeEnvelope(envelope),
+          aad: McpRelay.requestAad(requestId),
+        }).pipe(Effect.orDie);
+
+        expect(decodeScript(plaintext)).toEqual({ script: 'console.log("hi");' });
+
+        const answerEnvelope = yield* McpEncryption.encrypt({
+          key,
+          plaintext: encodeAnswer({ output: ["hi"], error: null }),
+          aad: McpRelay.answerAad(requestId),
+        }).pipe(Effect.map(encodeEnvelope), Effect.orDie);
+
+        return HttpClientResponse.fromWeb(
+          request,
+          new Response(JSON.stringify({ envelope: answerEnvelope }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      }).pipe(Effect.provide(NodeCrypto.layer));
+    });
+
+    const answer = await Effect.runPromise(
+      CliRelay.execute({ url, key: Redacted.make(key) }, 'console.log("hi");').pipe(
+        Effect.provide(Layer.succeed(HttpClient.HttpClient, fakeHttp)),
+        Effect.provide(NodeCrypto.layer),
+      ),
+    );
+
+    expect(answer).toEqual({ output: ["hi"], error: null });
+  });
+
+  it("surfaces relay HTTP error messages as RelayError", async () => {
+    const key = new Uint8Array(32).fill(7);
+    const token = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "graph-1" });
+
+    const url = await Effect.runPromise(
+      CliConfig.decodeRelayUrl(`https://manotes.example/relay/${token}`),
+    );
+
+    const fakeHttp = HttpClient.make((request) => {
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response(JSON.stringify({ error: "No device is connected to this graph." }), {
+            status: 503,
+            headers: { "content-type": "application/json" },
+          }),
+        ),
+      );
+    });
+
+    const result = await Effect.runPromise(
+      CliRelay.execute({ url, key: Redacted.make(key) }, "1").pipe(
+        Effect.provide(Layer.succeed(HttpClient.HttpClient, fakeHttp)),
+        Effect.provide(NodeCrypto.layer),
+        Effect.result,
+      ),
+    );
+
+    expect(Result.isFailure(result)).toBe(true);
+
+    if (!Result.isFailure(result)) return;
+    expect(result.failure).toBeInstanceOf(CliRelay.RelayError);
+    expect(result.failure.message).toBe("No device is connected to this graph.");
+  });
+});
+
+const decodeRequest = Schema.decodeUnknownSync(McpRelay.HttpRequest);
+
+const decodeEnvelope = Schema.decodeSync(McpEncryption.EnvelopeFromJson);
+
+const encodeEnvelope = Schema.encodeSync(McpEncryption.EnvelopeFromJson);
+
+const decodeScript = Schema.decodeSync(McpRelay.RequestPayloadFromJson);
+
+const encodeAnswer = Schema.encodeSync(McpRelay.AnswerPayloadFromJson);
