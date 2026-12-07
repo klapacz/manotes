@@ -13,6 +13,7 @@ import type { Hotkey } from "@tanstack/hotkeys";
 import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { McpEncryption } from "@manotes/shared/mcp/encryption";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import * as Y from "yjs";
@@ -31,13 +32,13 @@ const CreateRecord = bindRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordCreate.createRecord")(function* (input: CreateInput) {
       const service = yield* MaterializedEventService.Service;
-      const payload = yield* resolvePayload(input);
+      const recordId = RecordSchema.Id.make(nanoid());
+      const payload = yield* resolvePayload(recordId, input);
 
       const record = yield* service.create({
-        recordId: RecordSchema.Id.make(nanoid()),
+        recordId,
         payload,
         createdAt: yield* DateTime.now,
-        date: input.date,
       });
 
       if (input.pool) yield* input.pool.preload([record.id]);
@@ -47,15 +48,47 @@ const CreateRecord = bindRt((rt) => {
   );
 });
 
-const resolvePayload = Effect.fn("ComponentsRecordRecordCreate.resolvePayload")(function* (
+const resolvePayload = Effect.fn("ComponentsRecordCreate.resolvePayload")(function* (
+  recordId: RecordSchema.Id,
   input: CreateInput,
 ) {
+  const base = yield* basePayload(input);
+
+  if (input.date === undefined) return base;
+
+  return yield* withDate(recordId, base, input.date);
+});
+
+const basePayload = Effect.fn("ComponentsRecordCreate.basePayload")(function* (input: CreateInput) {
   if (input.payload !== undefined) return input.payload;
 
   if (input.pane !== undefined) return yield* prefilledPayload(input.pane);
 
   return ProsemirrorEncode.encodeDocument([{ type: "paragraph" }]);
 });
+
+const withDate = Effect.fn("ComponentsRecordCreate.withDate")(function* (
+  recordId: RecordSchema.Id,
+  payload: Uint8Array<ArrayBufferLike>,
+  date: string,
+) {
+  const { doc } = yield* Effect.acquireRelease(
+    Effect.sync(() => RecordDoc.make()),
+    ({ doc }) => Effect.sync(() => doc.destroy()),
+  );
+
+  yield* Effect.sync(() => Y.applyUpdate(doc, payload));
+  const attrs = yield* Attrs.Service;
+
+  yield* attrs.setProp({
+    doc,
+    recordId,
+    propId: BuiltinAttrs.dateId,
+    value: AttrsSchema.PropVal.cases.date.make({ val: date }),
+  });
+
+  return yield* Effect.sync(() => Y.encodeStateAsUpdate(doc));
+}, Effect.scoped);
 
 /** Creates a record, surfacing progress through a toast and running `onCreated`. */
 export function useCreateRecord() {

@@ -1,7 +1,5 @@
 export * as DB from "@manotes/shared/db.service";
 
-export * as EventSchema from "@manotes/shared/event.schema";
-
 export * as Tables from "./db.tables";
 
 export * as Migrator from "./migrator";

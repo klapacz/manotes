@@ -2,7 +2,6 @@ import { RecordSchema } from "./record.schema";
 import { Array, Effect, Layer, Option, Order, pipe, Record, Context, Stream } from "effect";
 import * as Y from "yjs";
 import { DB } from "./db.service";
-import { EventSchema } from "./event.schema";
 import { EventRepo } from "./event.repo";
 import { MaterializationCheckpointRepo } from "./materialization-checkpoint.repo";
 import { BacklinkService } from "./materializer/backlink/service";
@@ -45,22 +44,17 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
           if (!Array.isReadonlyArrayNonEmpty(events)) return;
 
-          const summary = yield* summarizeEvents(events);
-
-          const yDoc = yield* applyMaterializationUpdates(
-            record.materializedYUpdate,
-            summary.byType.update,
-          );
-
+          const yDoc = yield* applyMaterializationUpdates(record.materializedYUpdate, events);
           const materialized = buildMaterializedRecordFields({ yDoc });
+          const projection = yield* MaterializerAttrs.project({ yDoc });
 
           yield* recordRepo.updateById(recordId, {
             title: materialized.title,
             content: materialized.content,
             text: materialized.text,
-            date: summary.latestDate ?? record.date,
+            date: projection.date ?? toLocalDateString(record.createdAt),
             materializedYUpdate: materialized.materializedYUpdate,
-            updatedAt: summary.last.createdAt,
+            updatedAt: Array.lastNonEmpty(events).createdAt,
             lastEventLocalSeq: upToLocalSeq,
           });
 
@@ -69,7 +63,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
             content: materialized.content,
           });
 
-          yield* attrsService.materialize({ recordId: record.id, yDoc });
+          yield* attrsService.applyProjection({ recordId: record.id, projection });
 
           yield* Effect.logInfo(`Materialized record up to event ${upToLocalSeq}`);
 
@@ -84,23 +78,21 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
         if (!Array.isReadonlyArrayNonEmpty(events)) return;
 
-        const summary = yield* summarizeEvents(events);
-
-        const yDoc = yield* applyMaterializationUpdates(null, summary.byType.update);
-
-        const materialized = buildMaterializedRecordFields({
-          yDoc,
-        });
+        const first = Array.headNonEmpty(events);
+        const last = Array.lastNonEmpty(events);
+        const yDoc = yield* applyMaterializationUpdates(null, events);
+        const materialized = buildMaterializedRecordFields({ yDoc });
+        const projection = yield* MaterializerAttrs.project({ yDoc });
 
         const record = yield* recordRepo.create({
           id: recordId,
           title: materialized.title,
           content: materialized.content,
           text: materialized.text,
-          date: summary.latestDate ?? toLocalDateString(summary.first.createdAt),
+          date: projection.date ?? toLocalDateString(first.createdAt),
           materializedYUpdate: materialized.materializedYUpdate,
-          createdAt: summary.first.createdAt,
-          updatedAt: summary.last.createdAt,
+          createdAt: first.createdAt,
+          updatedAt: last.createdAt,
           lastEventLocalSeq: upToLocalSeq,
         });
 
@@ -109,7 +101,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
           content: materialized.content,
         });
 
-        yield* attrsService.materialize({ recordId: record.id, yDoc });
+        yield* attrsService.applyProjection({ recordId: record.id, projection });
 
         yield* Effect.logInfo(`Materialized record up to event ${upToLocalSeq}`);
       },
@@ -238,36 +230,6 @@ function buildMaterializedRecordFields({ yDoc }: { yDoc: Y.Doc }) {
     materializedYUpdate,
   };
 }
-
-const summarizeEvents = Effect.fn("MaterializerService.summarizeEvents")(function* (
-  events: Array.NonEmptyReadonlyArray<EventRepo.Record>,
-) {
-  const byType = {
-    update: events.filter((event) => event.type === "update"),
-    date: events.filter((event) => event.type === "date"),
-  };
-
-  return {
-    first: Array.headNonEmpty(events),
-    last: Array.lastNonEmpty(events),
-    byType,
-    latestDate: yield* getLatestDate(byType.date),
-  };
-});
-
-const getLatestDate = Effect.fn("MaterializerService.getLatestDate")(function* (
-  dateEvents: ReadonlyArray<EventRepo.Record>,
-) {
-  const latestDateEventOption = Array.last(dateEvents);
-
-  if (Option.isNone(latestDateEventOption)) return null;
-
-  const payload = yield* EventSchema.decodeDatePayload(
-    new Uint8Array(latestDateEventOption.value.payload),
-  );
-
-  return payload.date;
-});
 
 type MaterializationTarget = {
   recordId: RecordSchema.Id;

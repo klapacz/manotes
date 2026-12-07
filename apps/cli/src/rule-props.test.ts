@@ -687,7 +687,6 @@ function save(doc: Y.Doc, recordId: AttrsSchema.RecordId) {
     const events = yield* EventRepo.Service;
     yield* events.create({
       recordId,
-      type: "update",
       payload: Y.encodeStateAsUpdate(doc),
       createdAt: DateTime.makeUnsafe("2026-10-14T10:00:00Z"),
     });

@@ -19,7 +19,6 @@ import { DB } from "@manotes/shared/db.service";
 import { EventRepo } from "@manotes/shared/event.repo";
 import { Materializer } from "@manotes/shared/materializer.service";
 import type { UnknownNodeJSON } from "@manotes/shared/node-json";
-import { EventSchema } from "@manotes/shared/event.schema";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RECORD_SCHEMA } from "@manotes/shared/prosemirror/app-schema";
 import { toLocalDateString } from "@manotes/shared/temporal/utils";
@@ -56,7 +55,7 @@ type RuntimeServices =
   | Attrs.Service;
 
 describe("ExecuteApi.editRecord", () => {
-  it("saves a date event without changing content, and skips unchanged or cancelling dates", async () => {
+  it("sets and clears builtin:date without changing content, falling back to createdAt", async () => {
     await runIntegration(
       Effect.gen(function* () {
         yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
@@ -65,47 +64,42 @@ describe("ExecuteApi.editRecord", () => {
         const before = yield* recordRepo.getById(RECORD_ID);
 
         yield* runTestScript(dedent`
-          await api.editRecord("${RECORD_ID}", [{ kind: "date.set", date: "2024-02-29" }]);
+          await api.editRecord("${RECORD_ID}", [
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2024-02-29" } },
+          ]);
         `);
 
         const after = yield* recordRepo.getById(RECORD_ID);
         expect(after.date).toBe("2024-02-29");
         expect(after.content).toEqual(before.content);
-        expect(after.materializedYUpdate).toEqual(before.materializedYUpdate);
         expect(after.createdAt).toEqual(before.createdAt);
         const pending = yield* eventRepo.findPending(10);
         expect(pending).toHaveLength(1);
-        const event = pending[0];
-
-        if (!event) throw new Error("Expected a date event");
-        expect(event.type).toBe("date");
-        expect(yield* EventSchema.decodeDatePayload(Uint8Array.from(event.payload))).toEqual({
-          date: "2024-02-29",
-        });
-        expect(after.updatedAt).toEqual(event.createdAt);
+        expect(after.updatedAt).toEqual(pending[0]!.createdAt);
 
         yield* runTestScript(dedent`
-          await api.editRecord("${RECORD_ID}", [{ kind: "date.set", date: "2024-02-29" }]);
           await api.editRecord("${RECORD_ID}", [
-            { kind: "date.set", date: "2025-01-01" },
-            { kind: "date.set", date: "2024-02-29" },
+            { kind: "prop.clear", propId: "builtin:date" },
           ]);
         `);
-        expect(yield* eventRepo.countPending()).toBe(1);
-        expect(yield* recordRepo.getById(RECORD_ID)).toEqual(after);
+
+        const cleared = yield* recordRepo.getById(RECORD_ID);
+        expect(cleared.date).toBe(toLocalDateString(before.createdAt));
+        expect(cleared.content).toEqual(before.content);
+        expect(yield* eventRepo.countPending()).toBe(2);
       }),
     );
   });
 
-  it("saves mixed edits using only the last date, ignoring an invalid earlier date", async () => {
+  it("saves mixed body and builtin:date edits in a single event", async () => {
     await runIntegration(
       Effect.gen(function* () {
         yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
         yield* runTestScript(dedent`
           await api.editRecord("${RECORD_ID}", [
-            { kind: "date.set", date: "2025-02-29" },
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2025-01-01" } },
             { kind: "body.replace", text: "Alpha", with: "Beta" },
-            { kind: "date.set", date: "2024-02-29" },
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2024-02-29" } },
           ]);
         `);
         const recordRepo = yield* RecordRepo.Service;
@@ -113,15 +107,12 @@ describe("ExecuteApi.editRecord", () => {
         const record = yield* recordRepo.getById(RECORD_ID);
         expect(record.date).toBe("2024-02-29");
         expect(markdownFromContent(record.content)).toBe("# Plan\n\nBeta.\n");
-        expect((yield* eventRepo.findPending(10)).map((event) => event.type)).toEqual([
-          "update",
-          "date",
-        ]);
+        expect(yield* eventRepo.findPending(10)).toHaveLength(1);
       }),
     );
   });
 
-  it("rejects an invalid final date, and rolls back dates when body edits fail", async () => {
+  it("rejects invalid builtin:date values and rolls back dates when body edits fail", async () => {
     await runIntegration(
       Effect.gen(function* () {
         yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
@@ -130,18 +121,17 @@ describe("ExecuteApi.editRecord", () => {
         const before = yield* recordRepo.getById(RECORD_ID);
 
         for (const edits of [
-          [
+          `[
             { kind: "body.replace", text: "Alpha", with: "Beta" },
-            { kind: "date.set", date: "2024-02-29" },
-            { kind: "date.set", date: "2025-02-29" },
-          ],
-          [
-            { kind: "date.set", date: "2024-02-29" },
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2025-02-29" } },
+          ]`,
+          `[
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2024-02-29" } },
             { kind: "body.replace", text: "missing", with: "never saved" },
-          ],
+          ]`,
         ]) {
           const result = yield* runTestScript(dedent`
-            await api.editRecord("${RECORD_ID}", ${JSON.stringify(edits)});
+            await api.editRecord("${RECORD_ID}", ${edits});
           `).pipe(Effect.result);
 
           expect(Result.isFailure(result)).toBe(true);
@@ -344,7 +334,6 @@ describe("ExecuteApi.editRecord", () => {
 
         const pending = yield* eventRepo.create({
           recordId: RECORD_ID,
-          type: "update",
           payload: deltaFromMarkdown(seeded.update, pendingMarkdown),
           createdAt: yield* DateTime.now,
         });
@@ -383,7 +372,7 @@ describe("ExecuteApi prop operations", () => {
         yield* runTestScript(`
         await api.editRecord("${RECORD_ID}", [
           { kind: "body.replace", text: "Alpha", with: "Beta" },
-          { kind: "date.set", date: "2024-02-29" },
+          { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2024-02-29" } },
           { kind: "prop.set", propId: "builtin:archived", value: { _tag: "bool", val: true } },
           { kind: "prop.set", propId: "caption", value: { _tag: "text", val: "hello" } },
           { kind: "prop.set", propId: "priority", value: { _tag: "number", val: 2 } },
@@ -405,10 +394,7 @@ describe("ExecuteApi prop operations", () => {
         const record = yield* records.getById(RECORD_ID);
         expect(record.date).toBe("2024-02-29");
         expect(record.text).toContain("Beta");
-        expect((yield* events.findPending(10)).map((event) => event.type)).toEqual([
-          "update",
-          "date",
-        ]);
+        expect(yield* events.findPending(10)).toHaveLength(1);
 
         const rows = yield* db.query(
           Query.select(Tables.props.columns).pipe(
@@ -417,7 +403,7 @@ describe("ExecuteApi prop operations", () => {
           ),
         );
 
-        expect(rows).toHaveLength(6);
+        expect(rows).toHaveLength(7);
         expect(rows).toEqual(
           expect.arrayContaining([
             {
@@ -442,6 +428,7 @@ describe("ExecuteApi prop operations", () => {
         try {
           const saved = yield* YSchema.exportLoose(RecordDoc.fromDoc({ doc }).attrs);
           expect(saved.props).toEqual({
+            "builtin:date": AttrsSchema.PropVal.cases.date.make({ val: "2024-02-29" }),
             "builtin:archived": AttrsSchema.PropVal.cases.bool.make({ val: true }),
             caption: AttrsSchema.PropVal.cases.text.make({ val: "hello" }),
             priority: AttrsSchema.PropVal.cases.number.make({ val: 2 }),
@@ -526,11 +513,7 @@ describe("ExecuteApi prop operations", () => {
         const record = yield* records.getById(RecordSchema.Id.make("created-props"));
         expect(RECORD_SCHEMA.nodeFromJSON(record.content).firstChild?.type.name).toBe("paragraph");
         expect(record.text).toBe("");
-        expect((yield* events.findPending(10)).map((event) => event.type)).toEqual([
-          "update",
-          "date",
-          "update",
-        ]);
+        expect(yield* events.findPending(10)).toHaveLength(2);
       }),
     );
   });
@@ -552,7 +535,7 @@ describe("ExecuteApi prop operations", () => {
           const result = yield* runTestScript(`
           await api.editRecord("${RECORD_ID}", [
             { kind: "body.replace", text: "Alpha", with: "Not saved" },
-            { kind: "date.set", date: "2024-02-29" },
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2024-02-29" } },
             ${propOps},
           ]);
         `).pipe(Effect.result);
@@ -567,15 +550,15 @@ describe("ExecuteApi prop operations", () => {
 });
 
 describe("ExecuteApi.createRecord", () => {
-  it("creates a supplied ID with ordered appends and the last date, then allows editing", async () => {
+  it("creates a supplied ID with ordered appends and builtin:date in one event, then allows editing", async () => {
     await runIntegration(
       Effect.gen(function* () {
         yield* runTestScript(dedent`
           const id = await api.createRecord({ _tag: "note", id: "created-record" }, [
-            { kind: "date.set", date: "invalid but superseded" },
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2025-01-01" } },
             { kind: "body.append", markdown: "# Created" },
             { kind: "body.append", markdown: "See [Target](./target.md)." },
-            { kind: "date.set", date: "2024-02-29" },
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2024-02-29" } },
           ]);
           if (id !== "created-record") throw new Error("unexpected ID");
           await api.editRecord(id, [{ kind: "body.append", markdown: "Next." }]);
@@ -589,11 +572,7 @@ describe("ExecuteApi.createRecord", () => {
         expect(markdownFromContent(record.content)).toBe(markdown);
         const updates = yield* eventRepo.findUpdatesForRecord(record.id);
         expect(markdownAfterReplay(updates.map((event) => event.payload))).toBe(markdown);
-        expect((yield* eventRepo.findPending(10)).map((event) => event.type)).toEqual([
-          "update",
-          "date",
-          "update",
-        ]);
+        expect(yield* eventRepo.findPending(10)).toHaveLength(2);
       }),
     );
   });
@@ -603,7 +582,9 @@ describe("ExecuteApi.createRecord", () => {
       Effect.gen(function* () {
         yield* runTestScript(dedent`
           const first = await api.createRecord({ _tag: "note" }, []);
-          const second = await api.createRecord({ _tag: "note" }, [{ kind: "date.set", date: "2024-02-29" }]);
+          const second = await api.createRecord({ _tag: "note" }, [
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2024-02-29" } },
+          ]);
           if (!first || !second || first === second) throw new Error("invalid generated IDs");
           await api.editRecord(first, [{ kind: "body.append", markdown: "Generated." }]);
         `);
@@ -620,13 +601,13 @@ describe("ExecuteApi.createRecord", () => {
     );
   });
 
-  it("rejects empty IDs, replacement actions, and invalid final dates without saving", async () => {
+  it("rejects empty IDs, replacement actions, and invalid dates without saving", async () => {
     await runIntegration(
       Effect.gen(function* () {
         for (const call of [
           'api.createRecord({ _tag: "note", id: "" }, [])',
           'api.createRecord({ _tag: "note", id: "invalid" }, [{ kind: "body.replace", text: "", with: "no" }])',
-          'api.createRecord({ _tag: "note", id: "invalid" }, [{ kind: "body.append", markdown: "Not saved" }, { kind: "date.set", date: "2025-02-29" }])',
+          'api.createRecord({ _tag: "note", id: "invalid" }, [{ kind: "body.append", markdown: "Not saved" }, { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2025-02-29" } }])',
         ]) {
           const result = yield* runTestScript(`await ${call};`).pipe(Effect.result);
 
@@ -650,7 +631,6 @@ describe("ExecuteApi.createRecord", () => {
         const before = yield* recordRepo.getById(RECORD_ID);
         yield* eventRepo.create({
           recordId: RecordSchema.Id.make("unmaterialized"),
-          type: "update",
           payload: fullUpdateFromMarkdown("Existing."),
           createdAt: yield* DateTime.now,
         });
@@ -691,7 +671,7 @@ describe("ExecuteApi.createRecord", () => {
         const recordRepo = yield* RecordRepo.Service;
         const eventRepo = yield* EventRepo.Service;
         expect(yield* recordRepo.findAllNotes()).toHaveLength(1);
-        expect(yield* eventRepo.countPending()).toBe(2);
+        expect(yield* eventRepo.countPending()).toBe(1);
       }),
     );
   });
@@ -929,7 +909,7 @@ describe("ExecuteApi.createRecord", () => {
         ] as const) {
           const result = yield* runTestScript(dedent`
             await api.editRecord("${targetId}", [
-              { kind: "date.set", date: "2024-02-29" },
+              { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2024-02-29" } },
               ${JSON.stringify(badOp)},
             ]);
           `).pipe(Effect.result);
@@ -1165,7 +1145,9 @@ describe("ExecuteApi.list", () => {
         const before = yield* events.countPending();
         const api = yield* ExecuteApi.makeApi();
         const defs = yield* Effect.promise(() => api.listProps());
-        expect(defs.map((def) => def.id)).toContain("builtin:archived");
+        expect(defs.map((def) => def.id)).toEqual(
+          expect.arrayContaining(["builtin:archived", "builtin:date"]),
+        );
         expect(defs.find((def) => def.id === priority)).toMatchObject({
           prop_type: "number",
           prop_default: AttrsSchema.PropVal.cases.number.make({ val: 2 }),
@@ -1321,7 +1303,6 @@ describe("ExecuteApi.list", () => {
         const events = yield* EventRepo.Service;
         yield* events.create({
           recordId: RECORD_ID,
-          type: "update",
           payload: fullUpdateFromMarkdown("# Interrupted\n\nPending body."),
           createdAt: yield* DateTime.now,
         });
@@ -1335,7 +1316,7 @@ describe("ExecuteApi.list", () => {
         const edited = await api.list({ filter: [{ _tag: "cmp", val: ["id", "=", "created"] }] });
         if (edited[0].title !== "Edited") throw new Error("edit visibility");
       `);
-        expect(yield* events.countPending()).toBe(4);
+        expect(yield* events.countPending()).toBe(3);
       }),
     );
   });
@@ -1421,7 +1402,6 @@ function seedRecord(recordId: RecordSchema.Id, markdown: string, commitSeq = 1) 
 
     const event = yield* eventRepo.create({
       recordId,
-      type: "update",
       payload: update,
       createdAt: yield* DateTime.now,
       commitSeq,
@@ -1450,7 +1430,6 @@ const seedPropsRecord = Effect.fn("ExecuteApiTest.seedPropsRecord")(function* (
 
   const event = yield* events.create({
     recordId,
-    type: "update",
     payload: Y.encodeStateAsUpdate(doc),
     createdAt: yield* DateTime.now,
   });

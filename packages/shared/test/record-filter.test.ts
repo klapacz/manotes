@@ -257,6 +257,49 @@ describe("record filter expressions", () => {
       ).toEqual(["body"]);
     });
   });
+
+  it("filters builtin:date using stored values, records.date fallback, and violations", async () => {
+    await withRecords(async (executor, database) => {
+      const createdDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-10-15" });
+      const customDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-12-20" });
+
+      const insertProp = database.prepare(
+        "INSERT INTO props (recordId, path, propId, value) VALUES (?, ?, ?, ?)",
+      );
+
+      insertProp.run("alpha", "[]", BuiltinAttrs.dateId, JSON.stringify(customDate));
+      insertProp.run(
+        "body",
+        "[]",
+        BuiltinAttrs.dateId,
+        JSON.stringify(AttrsSchema.PropVal.cases.text.make({ val: "2026-10-15" })),
+      );
+
+      expect(
+        await findIds(executor, [
+          expr.cmp({ val: [["prop", BuiltinAttrs.dateId], "=", customDate] }),
+        ]),
+      ).toEqual(["alpha"]);
+      // Fallback matches unset "prop" via records.date, not explicit "alpha" or wrong-type "body".
+      expect(
+        await findIds(executor, [
+          expr.cmp({ val: [["prop", BuiltinAttrs.dateId], "=", createdDate] }),
+        ]),
+      ).toEqual(["prop"]);
+      expect(
+        await findIds(executor, [
+          expr.cmp({ val: [["prop", BuiltinAttrs.dateId], "exists", true] }),
+        ]),
+      ).toEqual(["alpha", "body"]);
+      expect(
+        await findIds(
+          executor,
+          [expr.cmp({ val: [["prop", BuiltinAttrs.dateId], "violation", true] })],
+          { defs: { [BuiltinAttrs.dateId]: BuiltinAttrs.date } },
+        ),
+      ).toEqual(["body"]);
+    });
+  });
 });
 
 async function findIds(

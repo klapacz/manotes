@@ -10,6 +10,7 @@ import { RecordSchema } from "@manotes/shared/record.schema";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { YSchema } from "@manotes/shared/y-schema";
 import { ProsemirrorMaterializer } from "@manotes/shared/prosemirror-materializer.utils";
@@ -30,13 +31,18 @@ vi.mock("../../lib/atom-solid", () => ({
   useAtom: (
     bound: () => (
       input: CreateInput,
-    ) => Effect.Effect<RecordRepo.Record, unknown, MaterializedEventService.Service>,
+    ) => Effect.Effect<
+      RecordRepo.Record,
+      unknown,
+      MaterializedEventService.Service | Attrs.Service
+    >,
   ) => {
     return [
       undefined,
       (input: CreateInput) => {
         return Effect.runPromise(
           bound()(input).pipe(
+            Effect.provide(Attrs.Service.layer),
             Effect.provideService(
               MaterializedEventService.Service,
               MaterializedEventService.Service.of({
@@ -57,7 +63,6 @@ vi.mock("../../lib/atom-solid", () => ({
                     };
                   });
                 },
-                setDate: () => Effect.die("Unexpected date edit"),
               }),
             ),
           ),
@@ -231,10 +236,36 @@ describe("blank record creation", () => {
     }
   });
 
-  it("persists an empty paragraph before editor preload", async () => {
-    const onCreated = vi.fn();
+  it("persists an empty paragraph before editor preload and only writes builtin:date when provided", async () => {
+    const onCreated = vi.fn<(record: RecordRepo.Record) => void>();
     useCreateRecord()({}, onCreated);
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+
+    const createdWithoutDate = onCreated.mock.calls[0]![0];
+    const { doc: docWithoutDate, attrs: attrsWithoutDate } = RecordDoc.make();
+
+    try {
+      Y.applyUpdate(docWithoutDate, createdWithoutDate.materializedYUpdate!);
+      expect(Effect.runSync(YSchema.exportStrict(attrsWithoutDate)).props).toEqual({});
+    } finally {
+      docWithoutDate.destroy();
+    }
+
+    const onCreatedWithDate = vi.fn<(record: RecordRepo.Record) => void>();
+    useCreateRecord()({ date: "2026-10-01" }, onCreatedWithDate);
+    await vi.waitFor(() => expect(onCreatedWithDate).toHaveBeenCalledOnce());
+
+    const createdWithDate = onCreatedWithDate.mock.calls[0]![0];
+    const { doc: docWithDate, attrs: attrsWithDate } = RecordDoc.make();
+
+    try {
+      Y.applyUpdate(docWithDate, createdWithDate.materializedYUpdate!);
+      expect(Effect.runSync(YSchema.exportStrict(attrsWithDate)).props).toEqual({
+        [BuiltinAttrs.dateId]: AttrsSchema.PropVal.cases.date.make({ val: "2026-10-01" }),
+      });
+    } finally {
+      docWithDate.destroy();
+    }
   });
 
   it("seeds an ordinary stream with an empty paragraph", () => {

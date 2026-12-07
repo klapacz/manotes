@@ -30,7 +30,7 @@ it("preserves stream references and version 0 event ciphertext in both direction
         createdAt: DateTime.makeUnsafe("2026-11-26T12:00:00Z"),
       } as const;
 
-      const body = { recordId, type: "update", payload: new Uint8Array([1, 2, 3]) } as const;
+      const body = { recordId, payload: new Uint8Array([1, 2, 3]) } as const;
       const aad = yield* GraphSyncEncryptionSchema.encodeAuthenticatedMetadata(metadata);
       const plaintext = yield* GraphSyncEncryptionSchema.encodeBody(body);
       const iv = new Uint8Array(12).fill(1);

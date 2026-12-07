@@ -1,5 +1,7 @@
-import { Context, Effect, Layer, Record, Result, Array, Predicate, pipe } from "effect";
+import { Context, Effect, Layer, Option, Record, Result, Array, Predicate, pipe } from "effect";
 import * as Y from "yjs";
+import { AttrsSchema } from "../attrs.schema";
+import { BuiltinAttrs } from "../builtin-attrs";
 import { DB } from "../db.service";
 import { RecordRepo } from "../record.repo";
 import { RecordSchema } from "../record.schema";
@@ -8,6 +10,8 @@ import { PropRepo } from "../prop.repo";
 import { RuleExpectRepo } from "../rule-expect.repo";
 import { YSchema } from "../y-schema";
 
+export type Projection = Effect.Success<ReturnType<typeof project>>;
+
 export class Service extends Context.Service<Service>()("MaterializerAttrs.Service", {
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
@@ -15,32 +19,42 @@ export class Service extends Context.Service<Service>()("MaterializerAttrs.Servi
     const propRepo = yield* PropRepo.Service;
     const expectRepo = yield* RuleExpectRepo.Service;
 
+    const applyProjection = Effect.fn("MaterializerAttrs.applyProjection")(function* (opts: {
+      readonly recordId: RecordSchema.Id;
+      readonly projection: Projection;
+    }) {
+      yield* recordRepo.updateAttrs({ id: opts.recordId, columns: opts.projection.columns });
+
+      yield* propRepo.deleteForRecord({ recordId: opts.recordId });
+
+      if (Array.isReadonlyArrayNonEmpty(opts.projection.props)) {
+        yield* propRepo.insert({
+          rows: Array.map(opts.projection.props, (prop) => ({ ...prop, recordId: opts.recordId })),
+        });
+      }
+
+      yield* expectRepo.deleteForRule({ ruleId: opts.recordId });
+
+      if (Array.isReadonlyArrayNonEmpty(opts.projection.expects)) {
+        yield* expectRepo.insert({
+          rows: Array.map(opts.projection.expects, (expect) => ({
+            ...expect,
+            ruleId: opts.recordId,
+          })),
+        });
+      }
+    }, db.transaction);
+
     const materialize = Effect.fn("MaterializerAttrs.materialize")(function* (opts: {
       readonly recordId: RecordSchema.Id;
       readonly yDoc: Y.Doc;
     }) {
       const projection = yield* project({ yDoc: opts.yDoc });
 
-      yield* recordRepo.updateAttrs({ id: opts.recordId, columns: projection.columns });
+      yield* applyProjection({ recordId: opts.recordId, projection });
+    });
 
-      yield* propRepo.deleteForRecord({ recordId: opts.recordId });
-
-      if (Array.isReadonlyArrayNonEmpty(projection.props)) {
-        yield* propRepo.insert({
-          rows: Array.map(projection.props, (prop) => ({ ...prop, recordId: opts.recordId })),
-        });
-      }
-
-      yield* expectRepo.deleteForRule({ ruleId: opts.recordId });
-
-      if (Array.isReadonlyArrayNonEmpty(projection.expects)) {
-        yield* expectRepo.insert({
-          rows: Array.map(projection.expects, (expect) => ({ ...expect, ruleId: opts.recordId })),
-        });
-      }
-    }, db.transaction);
-
-    return { materialize };
+    return { materialize, applyProjection };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
@@ -58,6 +72,13 @@ export const project = Effect.fn("MaterializerAttrs.project")(function* (opts: {
   const loose = yield* YSchema.exportLoose(attrs);
   const strict = yield* YSchema.exportStrict(attrs).pipe(Effect.result);
 
+  const date = pipe(
+    Record.get(loose.props ?? {}, BuiltinAttrs.dateId),
+    Option.filter(AttrsSchema.PropVal.guards.date),
+    Option.map((prop) => prop.val),
+    Option.getOrNull,
+  );
+
   const columns: RecordRepo.AttrsColumns = {
     _tag: loose._tag ?? "note",
     prop_type: loose.prop_type ?? null,
@@ -73,6 +94,7 @@ export const project = Effect.fn("MaterializerAttrs.project")(function* (opts: {
   };
 
   return {
+    date,
     columns,
     props: pipe(
       loose.props ?? {},

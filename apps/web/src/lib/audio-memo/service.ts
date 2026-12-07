@@ -3,11 +3,15 @@ import { DateTime, Effect, Option, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { nanoid } from "nanoid";
 import { DB } from "@manotes/shared/db.service";
+import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import { Attrs } from "@manotes/shared/attrs.service";
+import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { EventRepo } from "@manotes/shared/event.repo";
-import { EventSchema } from "@manotes/shared/event.schema";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
+import { RecordDoc } from "@manotes/shared/record/doc";
+import * as Y from "yjs";
 import { AudioMemoFiles } from "./files";
 import { AudioMemoRepo } from "./repo";
 import type { AudioMemoIntent } from "./intent";
@@ -88,25 +92,25 @@ const publish = Effect.fn("AudioMemoService.publish")(function* (
   const checkpoint = yield* MaterializationCheckpointRepo.Service;
   const categoryId = yield* getCategoryRecordId();
 
+  const payload = yield* transcriptPayload({
+    recordId,
+    categoryId,
+    transcript,
+    backlink: intent.backlink,
+    date: intent.date,
+  });
+
   const localSeq = yield* db.transaction(
     Effect.gen(function* () {
-      yield* events.create({
+      const event = yield* events.create({
         recordId,
-        type: "update",
         createdAt: recordedAt,
-        payload: transcriptPayload({ categoryId, transcript, backlink: intent.backlink }),
-      });
-
-      const last = yield* events.create({
-        recordId,
-        type: "date",
-        createdAt: recordedAt,
-        payload: yield* EventSchema.encodeDatePayload({ date: intent.date }),
+        payload,
       });
 
       yield* AudioMemoRepo.update({ path }, { state: "completed" });
 
-      return last.localSeq;
+      return event.localSeq;
     }),
   );
 
@@ -127,7 +131,6 @@ const getCategoryRecordId = Effect.fn("AudioMemoService.getCategoryRecordId")(fu
   if (Option.isNone(category)) {
     yield* events.create({
       recordId: categoryId,
-      type: "update",
       createdAt,
       payload: ProsemirrorEncode.encodeDocument([
         {
@@ -142,17 +145,26 @@ const getCategoryRecordId = Effect.fn("AudioMemoService.getCategoryRecordId")(fu
   return categoryId;
 });
 
-function transcriptPayload({
-  categoryId,
-  transcript,
-  backlink,
-}: {
-  categoryId: RecordSchema.Id;
-  transcript: string;
-  backlink: RecordSchema.Id | null;
-}) {
-  return ProsemirrorEncode.encodeDocument(
-    transcript
+const transcriptPayload = Effect.fn("AudioMemoService.transcriptPayload")(
+  function* ({
+    recordId,
+    categoryId,
+    transcript,
+    backlink,
+    date,
+  }: {
+    recordId: RecordSchema.Id;
+    categoryId: RecordSchema.Id;
+    transcript: string;
+    backlink: RecordSchema.Id | null;
+    date: string;
+  }) {
+    const { doc } = yield* Effect.acquireRelease(
+      Effect.sync(() => RecordDoc.make()),
+      ({ doc }) => Effect.sync(() => doc.destroy()),
+    );
+
+    const content = transcript
       .trim()
       .split(/\n+/u)
       .map((text, index) => ({
@@ -170,8 +182,23 @@ function transcriptPayload({
                 { type: "text", text: ` ${text}` },
               ]
             : [{ type: "text", text }],
-      })),
-  );
-}
+      }));
+
+    yield* Effect.sync(() => ProsemirrorEncode.initializeDocument({ doc, content }));
+
+    const attrs = yield* Attrs.Service;
+
+    yield* attrs.setProp({
+      doc,
+      recordId,
+      propId: BuiltinAttrs.dateId,
+      value: AttrsSchema.PropVal.cases.date.make({ val: date }),
+    });
+
+    return yield* Effect.sync(() => Y.encodeStateAsUpdate(doc));
+  },
+  Effect.scoped,
+  Effect.provide(Attrs.Service.layer),
+);
 
 export * as AudioMemoService from "./service";

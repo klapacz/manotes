@@ -41,7 +41,6 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       return yield* db
         .find(
           Query.insert(Tables.events, {
-            type: event.type,
             recordId: event.recordId,
             payload: event.payload,
             createdAt: event.createdAt,
@@ -114,7 +113,6 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
                     Tables.events,
                     Array.map(chunk, (event) => ({
                       recordId: event.recordId,
-                      type: event.type,
                       payload: event.payload,
                       createdAt: event.createdAt,
                       id: event.id ?? nanoid(),
@@ -182,12 +180,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       const events = yield* db.query(
         eventSelect.pipe(
           Query.from(Tables.events),
-          Query.where(
-            Query.and(
-              Query.eq(Tables.events.recordId, recordId),
-              Query.eq(Tables.events.type, "update"),
-            ),
-          ),
+          Query.where(Query.eq(Tables.events.recordId, recordId)),
           Query.orderBy(Tables.events.localSeq, "asc"),
         ),
       );
@@ -247,7 +240,6 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
           Query.where(
             Query.and(
               Query.eq(Tables.events.recordId, recordId),
-              Query.eq(Tables.events.type, "update"),
               Query.gt(Tables.events.localSeq, afterLocalSeq),
             ),
           ),

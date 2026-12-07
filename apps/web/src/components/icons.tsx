@@ -4,7 +4,6 @@ export {
   Filter as FilterIcon,
   SlidersHorizontal as DisplaySettingsIcon,
   Calendar as CalendarIcon,
-  CalendarCog as CalendarCogIcon,
   ChevronLeft as ChevronLeftIcon,
   ChevronRight as ChevronRightIcon,
   ChevronRight as EnterSubmenuIcon,

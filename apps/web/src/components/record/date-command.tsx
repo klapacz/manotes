@@ -18,53 +18,8 @@ import { Temporal } from "temporal-polyfill";
 import { Check, ChevronLeft, ChevronRight } from "@lucide/solid";
 import { Button } from "../ui/button";
 
-import { QueryEngine } from "../../lib/query-engine";
-import { DateSuggestions } from "../../lib/date-suggestions";
-import { CommandList, CommandScroll } from "../ui/command";
-import { Picker } from "../ui/picker";
-
 // Fit suggestions and the calendar; cap height on short screens.
 export const listStyle = { "--command-list-height": "min(36rem,70dvh)" } as const;
-
-export function Root(props: {
-  label: string;
-  value: string | undefined;
-  initialSearch?: string;
-  onChange: (date: string) => void;
-  onBack: () => void;
-  onClear: (() => void) | undefined;
-}) {
-  const query = QueryEngine.map(DateSuggestions.query, (date) => ({
-    value: date.id,
-    label: date.title,
-  }));
-
-  return (
-    <Picker.Query
-      query={query}
-      label={props.label}
-      placeholder='Try "next Friday" or a date…'
-      initialSearch={props.initialSearch}
-      selected={props.value}
-      onSelect={(date) => props.onChange(date.value)}
-    >
-      {(items) => (
-        <CommandList style={listStyle}>
-          <CommandScroll>
-            <Editor value={props.value} onChange={props.onChange} suggestions={items} />
-          </CommandScroll>
-          <Picker.Footer>
-            {/* Let Tab reach Back from the date controls as well as command navigation. */}
-            <Picker.Back tabIndex={0} onSelect={props.onBack} />
-            <Show when={props.onClear}>
-              <Picker.Clear onSelect={props.onClear} />
-            </Show>
-          </Picker.Footer>
-        </CommandList>
-      )}
-    </Picker.Query>
-  );
-}
 
 function normalizeDate(value: string | undefined) {
   return value ? Temporal.PlainDate.from(value).toString() : null;

@@ -1,6 +1,7 @@
 import { Option, Predicate, Result } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { AttrsSchema } from "../../attrs.schema";
+import { BuiltinAttrs } from "../../builtin-attrs";
 import { Filters } from "../../record/filters";
 import { StreamSettings } from "../../record/stream-settings";
 import { StreamRefSpec } from "./spec";
@@ -59,9 +60,15 @@ describe("simple stream-ref labels", () => {
         expr.cmp({ val: ["body", "contains", "alpha"] }),
         expr.cmp({ val: [["link", "->", project], "exists", true] }),
         expr.cmp({ val: [["link", "<-", project], "exists", true] }),
-        expr.cmp({ val: ["date", "=", "2026-10-15"] }),
+        expr.cmp({
+          val: [
+            ["prop", BuiltinAttrs.dateId],
+            "=",
+            AttrsSchema.PropVal.cases.date.make({ val: "2026-10-15" }),
+          ],
+        }),
       ]),
-    ).toBe("“alpha” · Links to Project · Links from Project · 2026-10-15");
+    ).toBe("“alpha” · Links to Project · Links from Project · Date is 2026-10-15");
   });
 
   it("counts each unknown top-level group once without expanding its children", () => {

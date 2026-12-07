@@ -22,7 +22,6 @@ describe("application column codecs", () => {
               DB.values(Tables.events, {
                 id: "single",
                 recordId: RecordSchema.Id.make("note"),
-                type: "update",
                 payload: new Uint8Array([1, 2]),
                 createdAt,
                 commitSeq: undefined,
@@ -170,7 +169,6 @@ describe("application column codecs", () => {
       const rows = ["one", "two"].map((id) => ({
         id,
         recordId: RecordSchema.Id.make("note"),
-        type: Schema.Literal("update").make("update"),
         payload,
         createdAt,
       }));
@@ -294,7 +292,7 @@ describe("application column codecs", () => {
           .get(),
       ).toEqual({ type: "TEXT" });
       database.exec(
-        "INSERT INTO events (recordId, type, payload, createdAt, id) VALUES ('note', 'update', x'00', 'bad date', 'bad')",
+        "INSERT INTO events (recordId, payload, createdAt, id) VALUES ('note', x'00', 'bad date', 'bad')",
       );
       expect(
         Exit.isFailure(
@@ -334,7 +332,6 @@ function eventInput() {
   return {
     id: "event",
     recordId: RecordSchema.Id.make("note"),
-    type: Schema.Literal("update").make("update"),
     payload: new Uint8Array([1, 2]),
     createdAt: DateTime.makeUnsafe("2026-10-15T12:00:00.000Z"),
   };

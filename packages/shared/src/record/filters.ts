@@ -271,17 +271,6 @@ export const body = comparison({
   }),
 });
 
-export const date = comparison({
-  when: ["date", "=", Schema.is(PlainDateString)],
-  make: (value: typeof PlainDateString.Type) => ["date", "=", value] as const,
-  getLabel: ([, , value]) => Label.Literal({ val: value }),
-  picker: Picker.Date({
-    label: "Date",
-    map: identity,
-    unmap: Schema.decodeUnknownOption(PlainDateString),
-  }),
-});
-
 const kind = comparison({
   when: ["_tag", "=", Schema.is(AttrsSchema.RecordTag)],
   make: (value: AttrsSchema.RecordTag) => ["_tag", "=", value] as const,
@@ -392,7 +381,6 @@ const ruleViolationGroup = group({ label: "Rule violations", entries: [ruleViola
 export const groups = [
   group({ label: kind.picker.label, entries: [kind] }),
   group({ label: "Body", entries: [body] }),
-  group({ label: "Date", entries: [date] }),
   group({ label: "Title", entries: [title] }),
   ...links.map((entry) => group({ label: entry.picker.label, entries: [entry] })),
   ...[ownedType, ownedParent, propType].map((entry) => {

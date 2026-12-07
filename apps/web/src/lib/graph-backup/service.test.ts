@@ -19,7 +19,6 @@ describe("graph backup service", () => {
         {
           localSeq: 4,
           recordId: RecordSchema.Id.make("record-a"),
-          type: "update",
           payload: new Uint8Array([0, 1, 2, 255]),
           createdAt: firstCreatedAt,
           id: "event-a",
@@ -28,7 +27,6 @@ describe("graph backup service", () => {
         {
           localSeq: 5,
           recordId: RecordSchema.Id.make("record-b"),
-          type: "update",
           payload: new Uint8Array([9, 8, 7]),
           createdAt: secondCreatedAt,
           id: "event-b",
@@ -44,14 +42,12 @@ describe("graph backup service", () => {
     expect(encoded.events).toEqual([
       {
         recordId: "record-a",
-        type: "update",
         payload: "AAEC/w==",
         createdAt: "2026-04-01T10:00:00.000Z",
         id: "event-a",
       },
       {
         recordId: "record-b",
-        type: "update",
         payload: "CQgH",
         createdAt: "2026-04-01T11:00:00.000Z",
         id: "event-b",
@@ -62,14 +58,12 @@ describe("graph backup service", () => {
     expect(decoded.events).toEqual([
       {
         recordId: "record-a",
-        type: "update",
         payload: new Uint8Array([0, 1, 2, 255]),
         createdAt: firstCreatedAt,
         id: "event-a",
       },
       {
         recordId: "record-b",
-        type: "update",
         payload: new Uint8Array([9, 8, 7]),
         createdAt: secondCreatedAt,
         id: "event-b",

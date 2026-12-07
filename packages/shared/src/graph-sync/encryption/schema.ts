@@ -1,7 +1,6 @@
 import { RecordSchema } from "../../record.schema";
 import { Msgpack } from "../../msgpack";
 import { Schema } from "effect";
-import { EventSchema } from "../../event.schema";
 
 export const EnvelopeSchema = Schema.Struct({
   version: Schema.Literals([0]),
@@ -19,7 +18,6 @@ export const encodeEnvelope = Schema.encodeEffect(EnvelopeMsgPack);
 
 export const BodySchema = Schema.Struct({
   recordId: RecordSchema.Id,
-  type: EventSchema.Type,
   payload: Schema.Uint8Array,
 });
 

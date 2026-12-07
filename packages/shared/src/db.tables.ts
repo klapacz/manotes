@@ -5,7 +5,6 @@ import type { ColumnDefinition } from "effect-qb/internal/column-state";
 import { ddlType } from "effect-qb/internal/column";
 // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- Upstream JSON type marker; alias describes its use here.
 import type { StoredShape as StoredJson } from "effect-qb/internal/json/storage";
-import { EventSchema } from "./event.schema";
 import { AttrsSchema } from "./attrs.schema";
 import { RecordSchema } from "./record.schema";
 import { TemporalSchema } from "./temporal.schema";
@@ -70,7 +69,6 @@ export const events = Table.make("events", {
   // SQLite allocates a monotonic row ID when omitted.
   localSeq: Column.int().pipe(Column.primaryKey, Sqlite.Column.autoIncrement),
   recordId: Column.text().pipe(Column.schema(RecordSchema.Id)),
-  type: Column.custom(EventSchema.Type, Type.text()),
   payload: Column.blob(),
   createdAt: Column.text().pipe(Column.schema(Schema.DateTimeUtcFromString)),
   id: Column.text().pipe(Column.schema(Schema.NonEmptyString), Column.unique),

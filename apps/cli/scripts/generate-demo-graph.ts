@@ -7,13 +7,13 @@
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
+import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { writeFileSync } from "node:fs";
 import { DateTime, Effect, Predicate, Record } from "effect";
 import { nanoid } from "nanoid";
 import { prosemirrorJSONToYDoc } from "y-prosemirror";
 import * as Y from "yjs";
-import { EventSchema } from "@manotes/shared/event.schema";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
 import { RECORD_SCHEMA } from "@manotes/shared/prosemirror/app-schema";
 import { PROSEMIRROR_XML_FRAGMENT_KEY } from "@manotes/shared/prosemirror/yjs";
@@ -58,7 +58,10 @@ function blockToJSON(block: Block) {
 
 function buildPayload(
   blocks: Array<Block>,
-  preset?: { filter: AttrsSchema.Filter; default: boolean },
+  opts?: {
+    preset?: { filter: AttrsSchema.Filter; default: boolean };
+    date?: { recordId: RecordSchema.Id; date: string };
+  },
 ): Uint8Array<ArrayBufferLike> {
   const yDoc = prosemirrorJSONToYDoc(
     RECORD_SCHEMA,
@@ -67,12 +70,24 @@ function buildPayload(
   );
 
   try {
-    if (preset) {
+    if (opts?.preset || opts?.date) {
       Effect.runSync(
         Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          yield* attrs.initializePreset({ doc: yDoc, filter: preset.filter });
-          yield* attrs.setPresetDefault({ doc: yDoc, value: preset.default });
+
+          if (opts.preset) {
+            yield* attrs.initializePreset({ doc: yDoc, filter: opts.preset.filter });
+            yield* attrs.setPresetDefault({ doc: yDoc, value: opts.preset.default });
+          }
+
+          if (opts.date) {
+            yield* attrs.setProp({
+              doc: yDoc,
+              recordId: opts.date.recordId,
+              propId: BuiltinAttrs.dateId,
+              value: AttrsSchema.PropVal.cases.date.make({ val: opts.date.date }),
+            });
+          }
         }).pipe(Effect.provide(Attrs.Service.layer)),
       );
     }
@@ -85,11 +100,10 @@ function buildPayload(
 
 function event(
   recordId: RecordSchema.Id,
-  type: "update" | "date",
   payload: Uint8Array<ArrayBufferLike>,
   createdAt: DateTime.Utc,
 ): GraphBackupSchema.Record {
-  return { recordId, type, payload, createdAt, id: nanoid() };
+  return { recordId, payload, createdAt, id: nanoid() };
 }
 
 const now = DateTime.nowUnsafe();
@@ -99,7 +113,7 @@ const events: Array<GraphBackupSchema.Record> = [];
 // Pages are created first (oldest), staggered by a second so order is stable.
 for (const [index, [key, page]] of Record.toEntries(PAGES).entries()) {
   const createdAt = DateTime.add(DateTime.subtract(now, { days: 90 }), { seconds: index });
-  events.push(event(pageIds[key], "update", buildPayload(page.blocks), createdAt));
+  events.push(event(pageIds[key], buildPayload(page.blocks), createdAt));
 }
 
 for (const [index, preset] of presets.entries()) {
@@ -110,22 +124,19 @@ for (const [index, preset] of presets.entries()) {
   events.push(
     event(
       RecordSchema.Id.make(nanoid()),
-      "update",
-      buildPayload([{ h1: preset.title }], preset),
+      buildPayload([{ h1: preset.title }], { preset }),
       createdAt,
     ),
   );
 }
 
-// Journal entries: an `update` event plus a `date` event pinning the day.
+// Journal entries: pin the day via builtin:date in the same Yjs update.
 for (const entry of ENTRIES) {
   const recordId = RecordSchema.Id.make(nanoid());
   const createdAt = DateTime.subtract(now, { days: entry.daysAgo });
   const date = toLocalDateString(createdAt);
-  const datePayload = Effect.runSync(EventSchema.encodeDatePayload({ date }));
 
-  events.push(event(recordId, "update", buildPayload(entry.blocks), createdAt));
-  events.push(event(recordId, "date", datePayload, DateTime.add(createdAt, { seconds: 1 })));
+  events.push(event(recordId, buildPayload(entry.blocks, { date: { recordId, date } }), createdAt));
 }
 
 events.sort((a, b) => DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt));

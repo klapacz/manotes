@@ -430,7 +430,9 @@ describe("Filters definitions and Outline operations", () => {
     const zero = AttrsSchema.PropVal.cases.number.make({ val: 0 });
     expect(number.map(0)).toEqual(Option.some(zero));
     expect(number.unmap(zero)).toEqual(Option.some(0));
-    expect(Filters.date.select("not a date")).toEqual(Option.none());
+    expect(Filters.property(BuiltinAttrs.date).entries[0]!.select("not a date")).toEqual(
+      Option.none(),
+    );
     expect(Filters.enumOptions.select(42)).toEqual(Option.none());
   });
 

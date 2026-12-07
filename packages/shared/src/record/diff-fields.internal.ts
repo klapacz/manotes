@@ -1,6 +1,7 @@
 import { Array, Data, pipe, Record, Schema } from "effect";
 import type { ProseMirrorNode } from "prosekit/pm/model";
 import { AttrsSchema } from "../attrs.schema";
+import { BuiltinAttrs } from "../builtin-attrs";
 import { RecordSchema } from "../record.schema";
 import { RecordFormat } from "./format";
 
@@ -179,12 +180,19 @@ export function snapshotFields(snapshot: RecordSnapshot): readonly SnapshotField
     Array.flatten,
   );
 
-  const propFields = snapshot.attrs.props.map((prop): SnapshotField => ({
-    key: `prop:${propKey(prop)}`,
-    label: makeFieldLabel.prop({ path: prop.path, propId: prop.propId }),
-    value: makeFieldValue.propVal({ value: prop.value }),
-    implicit: false,
-  }));
+  // Hidden top-level builtins already have dedicated fields above.
+  const propFields = Array.flatMap(snapshot.attrs.props, (prop): readonly SnapshotField[] => {
+    if (prop.path.length === 0 && BuiltinAttrs.isHiddenTopProp(prop.propId)) return [];
+
+    return [
+      {
+        key: `prop:${propKey(prop)}`,
+        label: makeFieldLabel.prop({ path: prop.path, propId: prop.propId }),
+        value: makeFieldValue.propVal({ value: prop.value }),
+        implicit: false,
+      },
+    ];
+  });
 
   const expectFields = snapshot.attrs.rule_expects.map((expect): SnapshotField => ({
     key: `ruleExpect:${expect.propId}`,

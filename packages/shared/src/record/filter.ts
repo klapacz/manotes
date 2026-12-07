@@ -114,7 +114,7 @@ export function propertyPredicate(
       Query.exists(stored),
       Query.and(
         Query.not(propertyExistsPredicate(propId)),
-        Query.literal(Equal.equals(definition.prop_default, value)),
+        builtinFallbackPredicate(definition, value),
       ),
     );
   }
@@ -198,7 +198,6 @@ function comparisonPredicate(
     Match.when(["owned_parent", "=", Schema.is(AttrsSchema.RecordId)], ([, , id]) => {
       return Query.eq(Tables.records.owned_parent, id);
     }),
-    Match.when(["date", "=", Match.string], ([, , date]) => Query.eq(Tables.records.date, date)),
     Match.when(["title", "exists", Match.boolean], ([, , exists]) => {
       return exists ? Query.isNotNull(Tables.records.title) : Query.isNull(Tables.records.title);
     }),
@@ -402,6 +401,17 @@ function linkPredicate(direction: "->" | "<-", id: RecordSchema.Id): RecordPredi
       ),
     ),
   );
+}
+
+function builtinFallbackPredicate(
+  definition: PropRecordRepo.Def,
+  value: AttrsSchema.PropVal,
+): RecordPredicate {
+  if (definition.id === BuiltinAttrs.dateId && AttrsSchema.PropVal.guards.date(value)) {
+    return Query.eq(Tables.records.date, value.val);
+  }
+
+  return Query.literal(Equal.equals(definition.prop_default, value));
 }
 
 export * as RecordFilter from "./filter";

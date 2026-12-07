@@ -374,7 +374,6 @@ function appendEvent(doc: Y.Doc, recordId: RecordSchema.Id) {
 
     return yield* repo.create({
       recordId,
-      type: "update",
       payload: Y.encodeStateAsUpdate(doc),
       createdAt: yield* DateTime.now,
     });

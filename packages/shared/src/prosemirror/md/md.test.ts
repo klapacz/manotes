@@ -1,4 +1,5 @@
 import { AttrsSchema } from "../../attrs.schema";
+import { BuiltinAttrs } from "../../builtin-attrs";
 import { RecordSchema } from "../../record.schema";
 import dedent from "dedent";
 import { createEditor, union } from "prosekit/core";
@@ -157,7 +158,13 @@ describe("app Markdown conversion", () => {
         AttrsSchema.makeFilterExpr.cmp({
           val: [["link", "<-", RecordSchema.Id.make("article")], "exists", true],
         }),
-        AttrsSchema.makeFilterExpr.cmp({ val: ["date", "=", "2026-10-04"] }),
+        AttrsSchema.makeFilterExpr.cmp({
+          val: [
+            ["prop", BuiltinAttrs.dateId],
+            "=",
+            AttrsSchema.PropVal.cases.date.make({ val: "2026-10-04" }),
+          ],
+        }),
       ],
       sort: "updated",
       view: "snippets",

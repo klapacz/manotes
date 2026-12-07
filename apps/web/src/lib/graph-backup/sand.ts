@@ -1,7 +1,10 @@
 import { Effect, Match, Record, Schema } from "effect";
 import * as Y from "yjs";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import { Attrs } from "@manotes/shared/attrs.service";
+import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
+import { Msgpack } from "@manotes/shared/msgpack";
 import { Filters } from "@manotes/shared/record/filters";
 import { TemporalSchema } from "@manotes/shared/temporal.schema";
 
@@ -17,9 +20,23 @@ export const decodeFile = Effect.fn("GraphBackupSand.decodeFile")(function* (tex
   return { ...backup, version: 2 as const, events } satisfies GraphBackupSchema.Bundle;
 });
 
+const LegacyEventType = Schema.Literals(["update", "date"]);
+
+const LegacyDatePayload = Msgpack.schema(Schema.Struct({ date: TemporalSchema.PlainDateString }));
+
+const decodeLegacyDatePayload = Schema.decodeSync(LegacyDatePayload);
+
+const SandV1Record = Schema.Struct({
+  recordId: AttrsSchema.RecordId,
+  type: LegacyEventType,
+  payload: GraphBackupSchema.Record.fields.payload,
+  createdAt: GraphBackupSchema.Record.fields.createdAt,
+  id: GraphBackupSchema.Record.fields.id,
+});
+
 const LegacyRecord = Schema.Struct({
   noteId: AttrsSchema.RecordId,
-  type: GraphBackupSchema.Record.fields.type,
+  type: LegacyEventType,
   payload: GraphBackupSchema.Record.fields.payload,
   createdAt: GraphBackupSchema.Record.fields.createdAt,
   id: GraphBackupSchema.Record.fields.id,
@@ -28,7 +45,7 @@ const LegacyRecord = Schema.Struct({
 const SandV1Bundle = Schema.Struct({
   ...GraphBackupSchema.Bundle.fields,
   version: Schema.Literal(1),
-  events: Schema.Array(Schema.Union([GraphBackupSchema.Record, LegacyRecord])),
+  events: Schema.Array(Schema.Union([SandV1Record, LegacyRecord])),
 });
 
 const InputFile = Schema.fromJsonString(Schema.Union([GraphBackupSchema.Bundle, SandV1Bundle]));
@@ -57,7 +74,7 @@ const SandFilter = Schema.Struct({
 
 function normalizeEvent(
   event: (typeof SandV1Bundle.Type)["events"][number],
-): GraphBackupSchema.Record {
+): typeof SandV1Record.Type {
   if ("recordId" in event) return event;
 
   const { noteId, ...rest } = event;
@@ -65,7 +82,7 @@ function normalizeEvent(
   return { ...rest, recordId: noteId };
 }
 
-function convertEvents(events: GraphBackupSchema.Bundle["events"]) {
+function convertEvents(events: readonly (typeof SandV1Record.Type)[]): GraphBackupSchema.Record[] {
   const docs = new Map<
     AttrsSchema.RecordId,
     {
@@ -76,9 +93,7 @@ function convertEvents(events: GraphBackupSchema.Bundle["events"]) {
   >();
 
   try {
-    for (const event of events) {
-      if (event.type !== "update") continue;
-
+    for (const { type, ...event } of events) {
       let record = docs.get(event.recordId);
 
       if (record === undefined) {
@@ -86,24 +101,38 @@ function convertEvents(events: GraphBackupSchema.Bundle["events"]) {
         docs.set(event.recordId, record);
       }
 
-      Y.applyUpdate(record.doc, event.payload);
+      if (type === "date") {
+        const { date } = decodeLegacyDatePayload(new Uint8Array(event.payload));
+
+        Effect.runSync(
+          Attrs.Service.use((attrs) => {
+            return attrs.setProp({
+              doc: record.doc,
+              recordId: event.recordId,
+              propId: BuiltinAttrs.dateId,
+              value: AttrsSchema.PropVal.cases.date.make({ val: date }),
+            });
+          }).pipe(Effect.provide(Attrs.Service.layer)),
+        );
+      } else {
+        Y.applyUpdate(record.doc, event.payload);
+      }
+
       record.last = event;
     }
 
-    const replacements = new Map<GraphBackupSchema.Record, GraphBackupSchema.Record>();
+    const replacements = new Map<string, GraphBackupSchema.Record>();
 
     for (const { doc, first, last } of docs.values()) {
       convertReferences(doc);
 
       // Keep creation/update times, replacing sand edit history with one final snapshot.
-      replacements.set(first, { ...first, payload: new Uint8Array([0, 0]) });
-      replacements.set(last, { ...last, payload: Y.encodeStateAsUpdate(doc) });
+      replacements.set(first.id, { ...first, payload: new Uint8Array([0, 0]) });
+      replacements.set(last.id, { ...last, payload: Y.encodeStateAsUpdate(doc) });
     }
 
     return events.flatMap((event) => {
-      if (event.type !== "update") return [event];
-
-      const replacement = replacements.get(event);
+      const replacement = replacements.get(event.id);
 
       return replacement === undefined ? [] : [replacement];
     });
@@ -155,7 +184,17 @@ function convertFilter(filter: typeof SandFilter.Type): AttrsSchema.Filter {
 
   if (search) expressions.push(cmp({ val: ["body", "contains", search] }));
 
-  if (filter.date !== undefined) expressions.push(cmp({ val: ["date", "=", filter.date] }));
+  if (filter.date !== undefined) {
+    expressions.push(
+      cmp({
+        val: [
+          ["prop", BuiltinAttrs.dateId],
+          "=",
+          AttrsSchema.PropVal.cases.date.make({ val: filter.date }),
+        ],
+      }),
+    );
+  }
 
   if (filter.backlinksTo) {
     expressions.push(

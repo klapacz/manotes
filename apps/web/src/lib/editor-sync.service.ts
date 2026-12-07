@@ -93,7 +93,6 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
       yield* eventRepo.create({
         payload: merged,
         createdAt: yield* DateTime.now,
-        type: "update",
         recordId: recordId,
       });
     });

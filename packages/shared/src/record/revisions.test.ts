@@ -3,18 +3,18 @@ import { describe, expect, it } from "vite-plus/test";
 import * as Y from "yjs";
 import { prosemirrorToYXmlFragment } from "y-prosemirror";
 import { AttrsSchema } from "../attrs.schema";
+import { BuiltinAttrs } from "../builtin-attrs";
 import type { EventRepo } from "../event.repo";
-import { EventSchema } from "../event.schema";
 import { RECORD_SCHEMA } from "../prosemirror/app-schema";
 import { getProsemirrorXmlFragment } from "../prosemirror/yjs";
 import { RecordSchema } from "../record.schema";
 import { YSchema } from "../y-schema";
+import { RecordDiffEngine } from "./diff";
 import { RecordDoc } from "./doc";
 import { RecordRevisions } from "./revisions";
 
 function makeEvent(opts: {
   localSeq: number;
-  type: "update" | "date";
   payload: Uint8Array;
   epochMs: number;
   recordId?: RecordSchema.Id;
@@ -23,7 +23,6 @@ function makeEvent(opts: {
     localSeq: opts.localSeq,
     id: `evt-${opts.localSeq}`,
     recordId: opts.recordId ?? RecordSchema.Id.make("rec-1"),
-    type: opts.type,
     payload: opts.payload,
     createdAt: DateTime.makeUnsafe(opts.epochMs),
     commitSeq: null,
@@ -42,11 +41,11 @@ describe("RecordRevisions", () => {
     const t0 = 1_700_000_000_000;
 
     const events = [
-      makeEvent({ localSeq: 1, type: "update", payload: new Uint8Array(), epochMs: t0 }),
-      makeEvent({ localSeq: 2, type: "update", payload: new Uint8Array(), epochMs: t0 + 1_000 }),
-      makeEvent({ localSeq: 3, type: "update", payload: new Uint8Array(), epochMs: t0 + 20_000 }),
-      makeEvent({ localSeq: 4, type: "update", payload: new Uint8Array(), epochMs: t0 + 22_000 }),
-      makeEvent({ localSeq: 5, type: "update", payload: new Uint8Array(), epochMs: t0 - 60_000 }),
+      makeEvent({ localSeq: 1, payload: new Uint8Array(), epochMs: t0 }),
+      makeEvent({ localSeq: 2, payload: new Uint8Array(), epochMs: t0 + 1_000 }),
+      makeEvent({ localSeq: 3, payload: new Uint8Array(), epochMs: t0 + 20_000 }),
+      makeEvent({ localSeq: 4, payload: new Uint8Array(), epochMs: t0 + 22_000 }),
+      makeEvent({ localSeq: 5, payload: new Uint8Array(), epochMs: t0 - 60_000 }),
     ];
 
     const groups = RecordRevisions.groupEvents(events, { gapMs: 5_000 });
@@ -93,15 +92,24 @@ describe("RecordRevisions", () => {
       );
     });
 
-    const dateBytes = await Effect.runPromise(
-      EventSchema.encodeDatePayload({ date: "2026-11-28" }),
-    );
+    const u4 = captureUpdate(yDoc, () => {
+      Effect.runSync(
+        YSchema.upsertMap(attrs, "props").pipe(
+          Effect.flatMap(
+            YSchema.set(
+              { id: BuiltinAttrs.dateId },
+              AttrsSchema.PropVal.cases.date.make({ val: "2026-11-28" }),
+            ),
+          ),
+        ),
+      );
+    });
 
     const events: EventRepo.Record[] = [
-      makeEvent({ localSeq: 1, type: "update", payload: u1, epochMs: t0 }),
-      makeEvent({ localSeq: 2, type: "update", payload: u2, epochMs: t0 + 10_000 }),
-      makeEvent({ localSeq: 3, type: "update", payload: u3, epochMs: t0 + 20_000 }),
-      makeEvent({ localSeq: 4, type: "date", payload: dateBytes, epochMs: t0 + 21_000 }),
+      makeEvent({ localSeq: 1, payload: u1, epochMs: t0 }),
+      makeEvent({ localSeq: 2, payload: u2, epochMs: t0 + 10_000 }),
+      makeEvent({ localSeq: 3, payload: u3, epochMs: t0 + 20_000 }),
+      makeEvent({ localSeq: 4, payload: u4, epochMs: t0 + 21_000 }),
     ];
 
     const revisions = await Effect.runPromise(
@@ -120,7 +128,12 @@ describe("RecordRevisions", () => {
 
     expect(latest!.before?.doc.textContent).toBe("Second version");
     expect(latest!.after.date).toBe("2026-11-28");
-    expect(latest!.after.attrs.props).toHaveLength(1);
-    expect(latest!.after.attrs.props[0]!.propId).toBe(propId);
+    expect(latest!.after.attrs.props.map((prop) => prop.propId)).toEqual([
+      propId,
+      BuiltinAttrs.dateId,
+    ]);
+
+    const fields = RecordDiffEngine.diffFields(latest!.before!, latest!.after);
+    expect(fields.map((field) => field.key)).toEqual(["date", `prop:${propId}`]);
   });
 });

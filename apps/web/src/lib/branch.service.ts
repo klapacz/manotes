@@ -94,7 +94,6 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
             yield* eventRepo.create({
               id: event.id,
               recordId: event.recordId,
-              type: event.type,
               payload: event.payload,
               createdAt: event.createdAt,
             });

@@ -44,14 +44,12 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
       streamRef,
       createdAt,
       recordId,
-      type,
       payload,
     }: {
       id: string;
       streamRef: Uint8Array<ArrayBufferLike>;
       createdAt: GraphSyncEncryptionSchema.CreatedAt;
       recordId: RecordSchema.Id;
-      type: GraphSyncEncryptionSchema.Body["type"];
       payload: Uint8Array<ArrayBufferLike>;
     }) {
       const authenticatedMetadata = yield* remapError(
@@ -67,7 +65,6 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
       const body = yield* remapError(
         GraphSyncEncryptionSchema.encodeBody({
           recordId,
-          type,
           payload,
         }),
         (cause) => new EventEncryptionError({ cause }),

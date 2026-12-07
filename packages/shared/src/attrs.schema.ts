@@ -98,7 +98,6 @@ export const TargetFilterCmp = Schema.Union([
   Schema.Tuple([Schema.Literal("owned_parent"), Schema.Literal("="), RecordId]),
   Schema.Tuple([Schema.Literal("title"), Schema.Literal("exists"), Schema.Boolean]),
   Schema.Tuple([Schema.Literal("body"), Schema.Literal("contains"), Schema.String]),
-  Schema.Tuple([Schema.Literal("date"), Schema.Literal("="), PlainDateString]),
   Schema.Tuple([LinkTarget, Schema.Literal("exists"), Schema.Literal(true)]),
   Schema.Tuple([PropTarget, Schema.Literal("="), PropVal]),
   Schema.Tuple([PropTarget, Schema.Literal("exists"), Schema.Boolean]),

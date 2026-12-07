@@ -6,9 +6,6 @@ import { initProseMirrorDoc, updateYFragment } from "y-prosemirror";
 import { AttrsSchema } from "./attrs.schema";
 import { DB } from "./db.service";
 import { EventRepo } from "./event.repo";
-import { EventSchema } from "./event.schema";
-import { PlainDateString } from "./temporal.schema";
-import { toLocalDateString } from "./temporal/utils";
 import { Materializer } from "./materializer.service";
 import { RecordRepo } from "./record.repo";
 import { RECORD_SCHEMA } from "./prosemirror/app-schema";
@@ -21,7 +18,6 @@ import { PropRecordRepo } from "./prop-record.repo";
 import { RuleRecord } from "./rule-record.service";
 import { Attrs } from "./attrs.service";
 import { ExecuteProps } from "./execute-props";
-import { EffectOption } from "./effect/effect-option";
 
 const CreateNoteInit = Schema.TaggedStruct("note", {
   id: Schema.optionalKey(RecordSchema.Id),
@@ -71,11 +67,6 @@ export type CreateInit = typeof CreateInit.Type;
 const AppendOp = Schema.Struct({
   kind: Schema.Literal("body.append"),
   markdown: Schema.String,
-});
-
-const DateOp = Schema.Struct({
-  kind: Schema.Literal("date.set"),
-  date: Schema.String,
 });
 
 const ReplaceOp = Schema.Struct({
@@ -157,7 +148,7 @@ const AttrEditOp = Schema.Union([
 
 type AttrOp = ExecuteProps.Op | typeof AttrEditOp.Type;
 
-export const CreateOp = Schema.Union([AppendOp, DateOp, ExecuteProps.SetOp]);
+export const CreateOp = Schema.Union([AppendOp, ExecuteProps.SetOp]);
 
 export type CreateOp = typeof CreateOp.Type;
 
@@ -218,9 +209,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         if (Option.isNone(found)) return yield* Effect.fail(new Error(`Record not found: ${id}`));
         const { record, backlinks } = found.value;
 
-        // Date stays separate; body and attrs share the Yjs update.
-        const resolved = yield* resolveOps(ops);
-        const date = Option.filter(resolved.date, (date) => date !== record.date);
+        const resolved = resolveOps(ops);
 
         // Match the same backlink labels shown in exported Markdown.
         const update = yield* createUpdate({
@@ -231,37 +220,15 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
           backlinkLabels: BacklinkLabels.buildCache(backlinks),
         });
 
-        // Body/date no-ops are skipped; requested attr operations produce an update.
-        if (update === null && Option.isNone(date)) return;
+        // Body no-ops are skipped; requested attr operations produce an update.
+        if (update === null) return;
 
         const createdAt = yield* DateTime.now;
-        let upToLocalSeq = record.lastEventLocalSeq;
-
-        if (update !== null) {
-          const event = yield* eventRepo.create({
-            recordId: id,
-            type: "update",
-            payload: update,
-            createdAt,
-          });
-
-          upToLocalSeq = event.localSeq;
-        }
-
-        if (Option.isSome(date)) {
-          const event = yield* eventRepo.create({
-            recordId: id,
-            type: "date",
-            payload: yield* EventSchema.encodeDatePayload({ date: date.value }),
-            createdAt,
-          });
-
-          upToLocalSeq = event.localSeq;
-        }
+        const event = yield* eventRepo.create({ recordId: id, payload: update, createdAt });
 
         // Reuse production derivation for body, attrs, and backlinks.
         // The next editRecord call sees this update even before Markdown is written.
-        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq });
+        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: event.localSeq });
       }),
     );
   });
@@ -285,7 +252,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
           return yield* Effect.fail(new Error(`Record already exists: ${id}`));
         }
 
-        const resolved = yield* resolveOps(ops);
+        const resolved = resolveOps(ops);
 
         const update = yield* createInitialUpdate({
           recordId: id,
@@ -295,16 +262,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         });
 
         const createdAt = yield* DateTime.now;
-        yield* eventRepo.create({ recordId: id, type: "update", payload: update, createdAt });
-
-        const date = Option.getOrElse(resolved.date, () => toLocalDateString(createdAt));
-
-        const event = yield* eventRepo.create({
-          recordId: id,
-          type: "date",
-          payload: yield* EventSchema.encodeDatePayload({ date }),
-          createdAt,
-        });
+        const event = yield* eventRepo.create({ recordId: id, payload: update, createdAt });
 
         yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: event.localSeq });
 
@@ -355,25 +313,15 @@ function createPropInit<
   });
 }
 
-const resolveOps = Effect.fn("ExecuteApi.resolveOps")(function* (ops: readonly UpdateOp[]) {
-  const [dates, remaining] = Array.partition(ops, (op) => {
-    if (op.kind === "date.set") return Result.succeed(op.date);
-
-    return Result.fail(op);
-  });
-
-  const [body, attr] = Array.partition(remaining, (op) => {
+function resolveOps(ops: readonly UpdateOp[]) {
+  const [body, attr] = Array.partition(ops, (op) => {
     if (op.kind === "body.append" || op.kind === "body.replace") return Result.succeed(op);
 
     return Result.fail(op);
   });
 
-  const date = yield* Effect.succeed(Array.last(dates)).pipe(
-    EffectOption.traverse(Schema.decodeUnknownEffect(PlainDateString)),
-  );
-
-  return { date, body, attr };
-});
+  return { body, attr };
+}
 
 const initializeAttrs = Effect.fn("ExecuteApi.initializeAttrs")(function* (opts: {
   readonly doc: Y.Doc;

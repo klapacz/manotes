@@ -1,5 +1,6 @@
 import type { ComponentProps } from "@solidjs/web";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
 import { Filters } from "@manotes/shared/record/filters";
 import type { RecordRepo } from "@manotes/shared/record.repo";
@@ -15,7 +16,6 @@ import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import {
   ArrowsOutIcon,
   ArrowUpRightIcon,
-  CalendarCogIcon,
   CalendarIcon,
   EllipsisIcon,
   HistoryIcon,
@@ -30,10 +30,8 @@ import { Picker } from "../ui/picker";
 import { callHandler } from "../../lib/call-handler";
 import { cx } from "../../lib/cva";
 import { DOMScroll } from "../../lib/dom-scroll";
-import { RecordDatePicker } from "./date-picker";
 import { QueryEngine } from "../../lib/query-engine";
 import { MenuQuery } from "../../lib/menu-query";
-import { DateSuggestions } from "../../lib/date-suggestions";
 import { omit, type ParentProps } from "solid-js";
 import { MatchTag } from "../../lib";
 import { Focus } from "./focus";
@@ -209,7 +207,13 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
     return openNext(
       PaneSchema.make.stream({
         filter: [
-          AttrsSchema.makeFilterExpr.cmp({ val: ["date", "=", props.record.date] }),
+          AttrsSchema.makeFilterExpr.cmp({
+            val: [
+              ["prop", BuiltinAttrs.dateId],
+              "=",
+              AttrsSchema.PropVal.cases.date.make({ val: props.record.date }),
+            ],
+          }),
           Filters.aliases.unarchived.make(),
         ],
         sort: "date",
@@ -294,13 +298,6 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
         </Picker.Trigger>
         <Picker.Content>
           {(close) => {
-            const changeDate = RecordDatePicker.useChangeDate({
-              get recordId() {
-                return props.record.id;
-              },
-              onChanged: close,
-            });
-
             const [propertyMutation, editProperty] = useAtom(RecordProps.Edit, {
               mode: "promiseExit",
             });
@@ -323,12 +320,6 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
 
               setPage(MenuPage.Property({ selection: action.selection }));
             };
-
-            const dates = QueryEngine.map(DateSuggestions.query, (date): RecordMenuChoice => ({
-              ...RecordMenuAction.SetDate({ date: date.id }),
-              value: date.id,
-              label: date.title,
-            }));
 
             const actions: readonly RecordMenuChoice[] = [
               {
@@ -374,21 +365,11 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
                 shortcut: "D",
                 group: "date",
               },
-              {
-                ...RecordMenuAction.OpenDatePicker(),
-                value: "change-date",
-                keywords: ["calendar"],
-                label: "Change date",
-                suffix: <Picker.Caret />,
-                icon: <CalendarCogIcon />,
-                group: "date",
-              },
             ];
 
             const query = createMemo(() => {
               return QueryEngine.combine([
                 MenuQuery.choices(() => actions),
-                MenuQuery.nested({ label: "Change date", query: dates }),
                 RecordProps.query({ groups: propGroups() }),
               ]);
             });
@@ -405,8 +386,6 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
                         onSelect={(choice) => {
                           return RecordMenuAction.$match(choice, {
                             Navigate: ({ run }) => close(run),
-                            OpenDatePicker: () => setPage(MenuPage.ChangeDate()),
-                            SetDate: ({ date }) => void changeDate(date),
                             OpenProperty: ({ selection }) => {
                               if (doc()) setPage(MenuPage.Property({ selection }));
                             },
@@ -449,13 +428,6 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
                       )}
                     </Show>
                   ),
-                  ChangeDate: () => (
-                    <RecordDatePicker.Menu
-                      date={props.record.date}
-                      onChange={(date) => void changeDate(date)}
-                      onBack={() => setPage(MenuPage.Actions())}
-                    />
-                  ),
                 }}
               />
             );
@@ -468,7 +440,6 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
 
 type MenuPage = Data.TaggedEnum<{
   Actions: {};
-  ChangeDate: {};
   Property: { readonly selection: RecordPropsEntries.Selection };
 }>;
 
@@ -477,8 +448,6 @@ const MenuPage = Data.taggedEnum<MenuPage>();
 type RecordMenuAction =
   | Data.TaggedEnum<{
       Navigate: { run: () => void };
-      OpenDatePicker: {};
-      SetDate: { date: string };
     }>
   | RecordProps.Action;
 

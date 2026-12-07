@@ -1,7 +1,6 @@
-import { Array, DateTime, Effect, Option, pipe } from "effect";
+import { Array, DateTime, Effect, Option } from "effect";
 import * as Y from "yjs";
 import type { EventRepo } from "../event.repo";
-import { EventSchema } from "../event.schema";
 import { MaterializerAttrs } from "../materializer/attrs.service";
 import { ProsemirrorMaterializer } from "../prosemirror-materializer.utils";
 import { toLocalDateString } from "../temporal/utils";
@@ -72,7 +71,7 @@ export const reconstruct = Effect.fn("RecordRevisions.reconstruct")(function* (
   const groups = groupEvents(events, options);
   const empty: readonly RecordRevision[] = [];
 
-  if (groups.length === 0) return empty;
+  if (!Array.isReadonlyArrayNonEmpty(groups)) return empty;
 
   const replayed = yield* Effect.acquireUseRelease(
     Effect.sync(() => RecordDoc.make().doc),
@@ -85,16 +84,18 @@ export const reconstruct = Effect.fn("RecordRevisions.reconstruct")(function* (
 
 const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
   yDoc: Y.Doc,
-  groups: readonly EventGroup[],
+  groups: Array.NonEmptyReadonlyArray<EventGroup>,
 ) {
+  const createdDate = toLocalDateString(
+    Array.headNonEmpty(Array.headNonEmpty(groups).events).createdAt,
+  );
+
   type ReplayState = {
-    readonly date: Option.Option<string>;
     readonly previous: Option.Option<RecordSnapshot>;
     readonly revisions: readonly RecordRevision[];
   };
 
   const initial: ReplayState = {
-    date: Option.none(),
     previous: Option.none(),
     revisions: [],
   };
@@ -104,19 +105,17 @@ const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
     () => initial,
     (state, group) => {
       return Effect.gen(function* () {
-        const nextDate = yield* applyGroupEvents(yDoc, group.events);
-
-        const resolvedDate = pipe(
-          nextDate,
-          Option.orElse(() => state.date),
-          Option.getOrElse(() => toLocalDateString(Array.headNonEmpty(group.events).createdAt)),
+        yield* Effect.forEach(
+          group.events,
+          (event) => Effect.sync(() => Y.applyUpdate(yDoc, event.payload)),
+          { concurrency: 1, discard: true },
         );
 
         const projection = yield* MaterializerAttrs.project({ yDoc });
 
         const snapshot: RecordSnapshot = {
           doc: ProsemirrorMaterializer.yDocToProseMirrorNode({ yDoc }),
-          date: resolvedDate,
+          date: projection.date ?? createdDate,
           attrs: snapshotAttrsFromProjection(projection),
         };
 
@@ -125,7 +124,7 @@ const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
           onSome: (prev) => RecordDiffEngine.snapshotEquals(prev, snapshot),
         });
 
-        if (unchanged) return { ...state, date: Option.some(resolvedDate) };
+        if (unchanged) return state;
 
         const revision: RecordRevision = {
           id: String(group.firstLocalSeq),
@@ -139,34 +138,12 @@ const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
         };
 
         return {
-          date: Option.some(resolvedDate),
           previous: Option.some(snapshot),
           revisions: Array.append(state.revisions, revision),
         };
       });
     },
   );
-});
-
-const applyGroupEvents = Effect.fn("RecordRevisions.applyGroupEvents")(function* (
-  yDoc: Y.Doc,
-  events: Array.NonEmptyReadonlyArray<EventRepo.Record>,
-) {
-  yield* Effect.forEach(
-    Array.filter(events, (event) => event.type === "update"),
-    (event) => Effect.sync(() => Y.applyUpdate(yDoc, event.payload)),
-    { concurrency: 1, discard: true },
-  );
-
-  const latestDateEvent = Array.findLast(events, (event) => event.type === "date");
-
-  if (Option.isNone(latestDateEvent)) return Option.none<string>();
-
-  const decoded = yield* EventSchema.decodeDatePayload(
-    new Uint8Array(latestDateEvent.value.payload),
-  );
-
-  return Option.some(decoded.date);
 });
 
 function makeGroup(events: Array.NonEmptyReadonlyArray<EventRepo.Record>): EventGroup {

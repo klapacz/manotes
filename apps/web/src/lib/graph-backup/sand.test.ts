@@ -4,12 +4,20 @@ import { describe, expect, it } from "vite-plus/test";
 import * as Y from "yjs";
 import { yXmlFragmentToProseMirrorRootNode } from "y-prosemirror";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
-import { EventSchema } from "@manotes/shared/event.schema";
+import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
+import { Msgpack } from "@manotes/shared/msgpack";
 import { StreamRefSpec } from "@manotes/shared/editor/stream-ref/spec";
 import { Filters } from "@manotes/shared/record/filters";
 import { RECORD_SCHEMA } from "@manotes/shared/prosemirror/app-schema";
+import { TemporalSchema } from "@manotes/shared/temporal.schema";
 import { GraphBackupFile } from "./file";
+
+const encodeLegacyDatePayload = Schema.encodeSync(
+  Msgpack.schema(Schema.Struct({ date: TemporalSchema.PlainDateString })),
+);
+
+type LegacyEvent = GraphBackupSchema.Record & { readonly type: "update" | "date" };
 
 const exportedAt = Schema.decodeUnknownSync(Schema.DateTimeUtcFromString)(
   "2026-10-01T12:00:00.000Z",
@@ -112,7 +120,9 @@ describe("temporary sand backup import", () => {
         cmp({ val: ["_tag", "=", "note"] }),
         cmp({ val: ["title", "exists", true] }),
         cmp({ val: ["body", "contains", "hello"] }),
-        cmp({ val: ["date", "=", "2026-10-01"] }),
+        cmp({
+          val: [["prop", BuiltinAttrs.dateId], "=", { _tag: "date", val: "2026-10-01" }],
+        }),
         cmp({ val: [["link", "->", project], "exists", true] }),
         cmp({ val: [["link", "<-", AttrsSchema.RecordId.make("source")], "exists", true] }),
         cmp({
@@ -158,26 +168,23 @@ describe("temporary sand backup import", () => {
         });
       }
 
-      const dateEvent: GraphBackupSchema.Record = {
+      const dateEvent: LegacyEvent = {
         ...events[0]!,
         id: "date",
         type: "date",
-        payload: Effect.runSync(EventSchema.encodeDatePayload({ date: "2026-09-30" })),
+        payload: encodeLegacyDatePayload({ date: "2026-09-30" }),
       };
 
       events.splice(50, 0, dateEvent);
 
       const backup = await read(events);
       expect(backup.events.map(({ payload: _payload, ...event }) => event)).toEqual(
-        [events[0]!, events[1]!, dateEvent, events.at(-1)!].map(
-          ({ payload: _payload, ...event }) => event,
+        [events[0]!, events[1]!, events.at(-1)!].map(
+          ({ payload: _payload, type: _type, ...event }) => event,
         ),
       );
-      expect(backup.events[2]).toEqual(dateEvent);
 
       for (const event of backup.events) {
-        if (event.type === "date") continue;
-
         if (event.recordId === AttrsSchema.RecordId.make("other")) {
           Y.applyUpdate(otherReplay, event.payload);
           continue;
@@ -196,15 +203,18 @@ describe("temporary sand backup import", () => {
         cmp({ val: ["_tag", "=", "rule"] }),
         Filters.aliases.unarchived.make(),
       ]);
-      expect(replay.getMap("attrs").toJSON()).toEqual(source.getMap("attrs").toJSON());
+      expect(replay.getMap("attrs").toJSON()).toEqual({
+        props: {
+          status: { _tag: "enum", val: project },
+          [BuiltinAttrs.dateId]: { _tag: "date", val: "2026-09-30" },
+        },
+      });
 
       const encoded = await Effect.runPromise(GraphBackupSchema.encodeFile(backup));
       const decoded = await Effect.runPromise(GraphBackupSchema.decodeFile(encoded));
 
       for (const event of decoded.events) {
-        if (event.type === "update" && event.recordId === project) {
-          Y.applyUpdate(fresh, event.payload);
-        }
+        if (event.recordId === project) Y.applyUpdate(fresh, event.payload);
       }
 
       expect(settings(fresh)).toEqual(settings(replay));
@@ -237,7 +247,8 @@ describe("temporary sand backup import", () => {
     try {
       appendReference(source, []);
       const events = [update(source, "first")];
-      expect((await read(events, 2)).events).toEqual(events);
+      const v2Events = events.map(({ type: _type, ...event }) => event);
+      expect((await read(v2Events, 2)).events).toEqual(v2Events);
       const converted = await read(events);
       Y.applyUpdate(replay, converted.events[0]!.payload);
       expect(settings(replay).filter).toEqual([]);
@@ -254,18 +265,21 @@ describe("temporary sand backup import", () => {
     try {
       appendReference(source, { type: "pages", search: "hello", backlinksTo: "", linksFrom: "" });
 
+      const { type: _type, ...firstEvent } = update(source, "first");
+
       const encoded = Effect.runSync(
         GraphBackupSchema.encodeBundle({
           version: 2,
           exportedAt,
           sourceGraphDisplayName: "Friend's graph",
-          events: [update(source, "first")],
+          events: [firstEvent],
         }),
       );
 
       const noteIdEvents = encoded.events.map(({ recordId, ...rest }) => ({
         ...rest,
         noteId: recordId,
+        type: "update" as const,
       }));
 
       const v1File = new File(
@@ -329,7 +343,7 @@ function appendReference(doc: Y.Doc, filter: LegacyFilter | AttrsSchema.Filter) 
   return attributes;
 }
 
-function update(doc: Y.Doc, id: string, before?: Uint8Array): GraphBackupSchema.Record {
+function update(doc: Y.Doc, id: string, before?: Uint8Array): LegacyEvent {
   return {
     recordId: project,
     type: "update",
@@ -351,17 +365,31 @@ function settings(doc: Y.Doc) {
   return StreamRefSpec.decodeAttrs(reference.getAttributes());
 }
 
-function read(events: GraphBackupSchema.Bundle["events"], version = 1) {
+function read(events: readonly (GraphBackupSchema.Record | LegacyEvent)[], version = 1) {
   const encoded = Effect.runSync(
     GraphBackupSchema.encodeBundle({
       version: 2,
       exportedAt,
       sourceGraphDisplayName: "Friend's graph",
-      events,
+      events: events.map((event) => {
+        if (!("type" in event)) return event;
+        const { type: _type, ...rest } = event;
+
+        return rest;
+      }),
     }),
   );
 
-  const file = new File([JSON.stringify({ ...encoded, version })], "sand.manotes-events.json");
+  const wireEvents = encoded.events.map((event, index) => {
+    const source = events[index]!;
+
+    return "type" in source ? { ...event, type: source.type } : event;
+  });
+
+  const file = new File(
+    [JSON.stringify({ ...encoded, version, events: wireEvents })],
+    "sand.manotes-events.json",
+  );
 
   return Effect.runPromise(GraphBackupFile.readBackupFile(file));
 }

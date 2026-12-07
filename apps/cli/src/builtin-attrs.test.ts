@@ -98,7 +98,6 @@ describe("Archived builtin", () => {
 
             yield* events.create({
               recordId: RecordSchema.Id.make(input.id),
-              type: "update",
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
             });
@@ -163,7 +162,6 @@ describe("Archived builtin", () => {
           ProsemirrorEncode.initializeDocument({ doc, content: [{ type: "paragraph" }] });
           yield* events.create({
             recordId: RecordSchema.Id.make("untitled-prop"),
-            type: "update",
             createdAt,
             payload: Y.encodeStateAsUpdate(doc),
           });
@@ -220,7 +218,6 @@ describe("Archived builtin", () => {
             return events
               .create({
                 recordId: id,
-                type: "update",
                 createdAt,
                 payload: Y.encodeStateAsUpdate(doc),
               })
@@ -361,7 +358,6 @@ describe("Archived builtin", () => {
             return events
               .create({
                 recordId: id,
-                type: "update",
                 createdAt,
                 payload: Y.encodeStateAsUpdate(doc),
               })
@@ -555,7 +551,6 @@ describe("Archived builtin", () => {
           const save = (id: RecordSchema.Id, doc: Y.Doc) => {
             return events.create({
               recordId: id,
-              type: "update",
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
             });
@@ -686,7 +681,6 @@ describe("Archived builtin", () => {
             return events
               .create({
                 recordId: recordId,
-                type: "update",
                 createdAt,
                 payload: Y.encodeStateAsUpdate(doc),
               })
@@ -711,6 +705,7 @@ describe("Archived builtin", () => {
               prop_type: "bool",
               prop_default: AttrsSchema.PropVal.cases.bool.make({ val: false }),
             },
+            BuiltinAttrs.date,
           ]);
 
           const values = db.query(
@@ -796,7 +791,6 @@ describe("Archived builtin", () => {
 
             yield* events.create({
               recordId: AttrsSchema.RecordId.make(value._tag),
-              type: "update",
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
             });
@@ -837,7 +831,7 @@ describe("Archived builtin", () => {
     );
   });
 
-  it("provides Archived without creating a record or event", async () => {
+  it("provides builtin properties without creating a record or event", async () => {
     await run(
       Effect.gen(function* () {
         const device = yield* makeDevice();
@@ -847,10 +841,58 @@ describe("Archived builtin", () => {
           const records = yield* RecordRepo.Service;
           expect(yield* events.listAllForBackup()).toEqual([]);
           expect(yield* records.findById(BuiltinAttrs.archivedId)).toEqual(Option.none());
+          expect(yield* records.findById(BuiltinAttrs.dateId)).toEqual(Option.none());
           expect(
             Option.getOrThrow(yield* (yield* definitions.reactiveDefs()).pipe(Stream.runHead)),
-          ).toEqual([BuiltinAttrs.archived]);
+          ).toEqual([...BuiltinAttrs.defs]);
         }).pipe(Effect.provideContext(device));
+      }),
+    );
+  });
+
+  it("materializes builtin:date into records.date and falls back to createdAt when cleared", async () => {
+    await run(
+      Effect.gen(function* () {
+        const device = yield* makeDevice();
+        yield* Effect.gen(function* () {
+          const attrs = yield* Attrs.Service;
+          const events = yield* EventRepo.Service;
+          const materializer = yield* Materializer.Service;
+          const records = yield* RecordRepo.Service;
+          const recordId = RecordSchema.Id.make("dated-note");
+
+          const { doc } = yield* Effect.acquireRelease(
+            Effect.sync(() => RecordDoc.make()),
+            ({ doc }) => Effect.sync(() => doc.destroy()),
+          );
+
+          const save = () => {
+            return events
+              .create({
+                recordId,
+                createdAt,
+                payload: Y.encodeStateAsUpdate(doc),
+              })
+              .pipe(Effect.andThen(materializer.catchUp()));
+          };
+
+          ProsemirrorEncode.initializeDocument({ doc, content: [{ type: "paragraph" }] });
+          yield* save();
+          const initialDate = (yield* records.getById(recordId)).date;
+
+          yield* attrs.setProp({
+            doc,
+            recordId,
+            propId: BuiltinAttrs.dateId,
+            value: AttrsSchema.PropVal.cases.date.make({ val: "2024-02-29" }),
+          });
+          yield* save();
+          expect((yield* records.getById(recordId)).date).toBe("2024-02-29");
+
+          yield* attrs.clearProp({ doc, propId: BuiltinAttrs.dateId });
+          yield* save();
+          expect((yield* records.getById(recordId)).date).toBe(initialDate);
+        }).pipe(Effect.provide(Attrs.Service.layer), Effect.provideContext(device));
       }),
     );
   });
@@ -867,12 +909,12 @@ describe("Archived builtin", () => {
 
           for (const recordId of [
             BuiltinAttrs.archivedId,
+            BuiltinAttrs.dateId,
             RecordSchema.Id.make("builtin:anything"),
             RecordSchema.Id.make("builtin:"),
           ]) {
             const event = {
               recordId,
-              type: "update" as const,
               createdAt,
               payload: new Uint8Array([0, 0]),
             };
@@ -892,7 +934,6 @@ describe("Archived builtin", () => {
 
           yield* events.create({
             recordId: RecordSchema.Id.make("ordinary"),
-            type: "update",
             createdAt,
             payload: new Uint8Array([0, 0]),
           });

@@ -56,7 +56,6 @@ type Cmp =
   | ["_tag", "=", RecordTag] // "note" includes ordinary notes and pages.
   | ["title", "exists", boolean] // Pages have a title; ordinary notes do not.
   | ["body", "contains", string] // Literal text, including titles.
-  | ["date", "=", string] // Valid YYYY-MM-DD assigned date.
   | ["prop_type", "=", PropType]
   | ["owned_type", "=", "enum_option"]
   | ["owned_parent", "=", RecordId]
@@ -218,7 +217,6 @@ type CreateInit =
 type UpdateOp =
   | { kind: "body.replace"; text: string; with: string; occurrence?: number | "all" }
   | { kind: "body.append"; markdown: string }
-  | { kind: "date.set"; date: string } // Valid YYYY-MM-DD.
   | { kind: "prop.set"; propId: RecordId; ruleId?: RecordId; value: PropValue }
   | { kind: "prop.clear"; propId: RecordId; ruleId?: RecordId }
   | { kind: "preset_filter.set"; value: Filter }
@@ -233,7 +231,7 @@ type UpdateOp =
   | { kind: "rule_expects.set"; propId: RecordId; value: RuleExpectation }
   | { kind: "rule_expects.clear"; propId: RecordId };
 
-type CreateOp = Extract<UpdateOp, { kind: "body.append" | "date.set" | "prop.set" }>;
+type CreateOp = Extract<UpdateOp, { kind: "body.append" | "prop.set" }>;
 
 interface Api {
   list(options?: ListOpts): Promise<readonly ListItem[]>;
@@ -289,7 +287,7 @@ Default to an ordinary note without an H1 for capture. Use an H1 when creating a
 ```js
 const id = await api.createRecord({ _tag: "note" }, [
   { kind: "body.append", markdown: "First paragraph." },
-  { kind: "date.set", date: "2026-11-08" },
+  { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2026-11-08" } },
 ]);
 await api.editRecord(id, [
   { kind: "body.replace", text: "First", with: "Updated" },

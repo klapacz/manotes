@@ -2,6 +2,7 @@ import { Array, Match, Option, Record, Result, Schema } from "effect";
 import type { PaneSchema } from "./pane.schema";
 import { Filters } from "./filters";
 import { AttrsSchema } from "../attrs.schema";
+import { BuiltinAttrs } from "../builtin-attrs";
 
 export type Settings = PaneSchema.StreamSettings;
 
@@ -76,7 +77,10 @@ export function firstSearch(filter: Filter): Option.Option<string> {
 export function firstDate(filter: Filter): Option.Option<string> {
   return Array.findFirst(requiredComparisons(filter), (comparison) => {
     return Match.value(comparison).pipe(
-      Match.when(["date", "=", Match.string], ([, , date]) => Option.some(date)),
+      Match.when(
+        [["prop", BuiltinAttrs.dateId], "=", Schema.is(AttrsSchema.PropVal.cases.date)],
+        ([, , date]) => Option.some(date.val),
+      ),
       Match.orElse(() => Option.none()),
     );
   });

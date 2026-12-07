@@ -106,7 +106,6 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
 
                     yield* eventRepo.create({
                       recordId: decrypted.recordId,
-                      type: decrypted.type,
                       payload: decrypted.payload,
                       createdAt: event.createdAt,
                       id: event.id,
@@ -143,7 +142,6 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
             streamRef,
             createdAt: event.createdAt,
             recordId: event.recordId,
-            type: event.type,
             payload: event.payload,
           });
 

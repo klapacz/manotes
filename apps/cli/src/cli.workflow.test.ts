@@ -349,7 +349,6 @@ async function seedWorkspace(databasePath: string) {
 
       const event = yield* eventRepo.create({
         recordId: RECORD_ID,
-        type: "update",
         payload: update,
         createdAt: DateTime.makeUnsafe("2026-09-12T10:24:36.000Z"),
         commitSeq: 1,

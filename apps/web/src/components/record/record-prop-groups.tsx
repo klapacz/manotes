@@ -31,6 +31,12 @@ export function Root(props: { readonly recordId: RecordSchema.Id; readonly doc: 
   );
 }
 
+function visibleProps(group: RuleProps.EditorGroup) {
+  if (RuleProps.EditorGroup.$is("Rule")(group)) return group.props;
+
+  return Record.filter(group.props, (prop) => !BuiltinAttrs.isHiddenTopProp(prop.propId));
+}
+
 function Groups(props: {
   readonly groups: RuleProps.EditorGroups;
   readonly recordId: RecordSchema.Id;
@@ -39,7 +45,7 @@ function Groups(props: {
   return (
     <Show
       when={
-        !Record.isEmptyReadonlyRecord(props.groups.top.props) ||
+        !Record.isEmptyReadonlyRecord(visibleProps(props.groups.top)) ||
         Record.some(props.groups.groups, (group) => !Record.isEmptyReadonlyRecord(group.props))
       }
     >
@@ -65,7 +71,7 @@ function Group(props: {
   const focus = Focus.useNode();
 
   return (
-    <Show when={!Record.isEmptyReadonlyRecord(props.group.props)}>
+    <Show when={!Record.isEmptyReadonlyRecord(visibleProps(props.group))}>
       <Surface.Root highlighted={focus.highlightWithin()}>
         <MatchTag when={props.group} cases={{ Rule: (group) => <RuleHeading group={group()} /> }} />
         <Rows group={props.group} recordId={props.recordId} doc={props.doc} />
@@ -103,11 +109,13 @@ function Rows(props: {
   readonly recordId: RecordSchema.Id;
   readonly doc: Y.Doc;
 }) {
+  const entries = () => visibleProps(props.group);
+
   return (
     <DescriptionList.Root>
-      <For each={Record.keys(props.group.props)}>
+      <For each={Record.keys(entries())}>
         {(propId) => (
-          <Show when={props.group.props[propId]}>
+          <Show when={entries()[propId]}>
             {(prop) => (
               <Row prop={prop()} group={props.group} recordId={props.recordId} doc={props.doc} />
             )}

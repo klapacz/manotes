@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { Effect, Option, Result, Schema } from "effect";
 import * as Y from "yjs";
 import { AttrsSchema } from "./attrs.schema";
+import { BuiltinAttrs } from "./builtin-attrs";
 import { YSchema } from "./y-schema";
 import { RecordDoc } from "./record/doc";
 
@@ -205,12 +206,21 @@ describe("YSchema bound selections", () => {
       void target;
     }
 
-    const date = cmp.make({ val: ["date", "=", "2026-10-09"] });
+    const date = cmp.make({
+      val: [
+        ["prop", BuiltinAttrs.dateId],
+        "=",
+        AttrsSchema.PropVal.cases.date.make({ val: "2026-10-09" }),
+      ],
+    });
+
     expect(Schema.decodeUnknownSync(AttrsSchema.TargetFilter)([date])).toEqual([date]);
     expect(
       Result.isFailure(
         Schema.decodeUnknownResult(AttrsSchema.TargetFilter)([
-          { ...date, val: ["date", "=", "2026-02-30"] },
+          JSON.parse(
+            '{"_tag":"cmp","val":[["prop","builtin:date"],"=",{"_tag":"date","val":"2026-02-30"}]}',
+          ),
         ]),
       ),
     ).toBe(true);

@@ -1,6 +1,7 @@
 import { Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { AttrsSchema } from "../attrs.schema";
+import { BuiltinAttrs } from "../builtin-attrs";
 import { PaneSchema } from "./pane.schema";
 import { StreamSettings } from "./stream-settings";
 import { Filters } from "./filters";
@@ -73,7 +74,17 @@ describe("canonical stream settings", () => {
       StreamSettings.requiredComparisons([
         expr.cmp({ val: ["_tag", "=", "note"] }),
         expr.cmp({ val: ["title", "exists", false] }),
-        expr.or({ val: [expr.cmp({ val: ["date", "=", "2026-10-15"] })] }),
+        expr.or({
+          val: [
+            expr.cmp({
+              val: [
+                ["prop", BuiltinAttrs.dateId],
+                "=",
+                AttrsSchema.PropVal.cases.date.make({ val: "2026-10-15" }),
+              ],
+            }),
+          ],
+        }),
       ]),
     ).toEqual([
       ["_tag", "=", "note"],
@@ -97,7 +108,13 @@ describe("canonical stream settings", () => {
     const optional = expr.or({
       val: [
         expr.cmp({ val: ["body", "contains", "optional"] }),
-        expr.cmp({ val: ["date", "=", "2026-10-14"] }),
+        expr.cmp({
+          val: [
+            ["prop", BuiltinAttrs.dateId],
+            "=",
+            AttrsSchema.PropVal.cases.date.make({ val: "2026-10-14" }),
+          ],
+        }),
         expr.cmp({ val: ["_tag", "=", "prop"] }),
       ],
     });
@@ -108,7 +125,13 @@ describe("canonical stream settings", () => {
         val: [
           expr.cmp({ val: ["_tag", "=", "note"] }),
           expr.cmp({ val: ["body", "contains", "alpha"] }),
-          expr.cmp({ val: ["date", "=", "2026-10-15"] }),
+          expr.cmp({
+            val: [
+              ["prop", BuiltinAttrs.dateId],
+              "=",
+              AttrsSchema.PropVal.cases.date.make({ val: "2026-10-15" }),
+            ],
+          }),
         ],
       }),
       expr.cmp({ val: ["body", "contains", "beta"] }),

@@ -1,10 +1,8 @@
 import { RecordSchema } from "../record.schema";
 import { Schema } from "effect";
-import { EventSchema } from "../event.schema";
 
 export const Record = Schema.Struct({
   recordId: RecordSchema.Id,
-  type: EventSchema.Type,
   payload: Schema.Uint8ArrayFromBase64,
   createdAt: Schema.DateTimeUtcFromString,
   id: Schema.NonEmptyString,
