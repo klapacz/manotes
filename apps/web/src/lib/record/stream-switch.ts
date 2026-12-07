@@ -10,6 +10,7 @@ export type Choice = Data.TaggedEnum<{
     readonly value: string;
     readonly label: string;
     readonly filter: AttrsSchema.Filter;
+    readonly isDefault: boolean;
   };
   system: {
     readonly value: string;
@@ -48,6 +49,7 @@ export function presetChoice(preset: PresetRecordRepo.Def) {
     value: `preset:${preset.id}`,
     label: preset.title || "Untitled",
     filter: preset.preset_filter,
+    isDefault: preset.preset_default,
   });
 }
 

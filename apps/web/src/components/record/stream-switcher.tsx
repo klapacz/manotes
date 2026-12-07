@@ -3,9 +3,10 @@ import { createMemo, Show } from "solid-js";
 import { MenuQuery } from "../../lib/menu-query";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { useIsMobile } from "../../lib/use-mobile";
-import { ChevronsUpDownIcon } from "../icons";
+import { ChevronsUpDownIcon, PinIcon } from "../icons";
 import { CommandList, CommandScroll } from "../ui/command";
 import { Picker } from "../ui/picker";
+import { Array, flow, Match, Order, pipe } from "effect";
 
 const isApple =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
@@ -74,23 +75,28 @@ function StreamSwitcherCommands(props: {
   const mobile = useIsMobile();
 
   const query = createMemo(() => {
-    const toChoice = (
-      stream: StreamSwitch.Choice,
-      group: string,
-      groupLabel: string,
-    ): SwitcherChoice => ({
-      value: stream.value,
-      label: stream.label,
-      group,
-      groupLabel: () => groupLabel,
-      stream,
-    });
+    const toChoice = (group: string, groupLabel: string) => {
+      return (stream: StreamSwitch.Choice): SwitcherChoice => ({
+        icon: Match.value(stream).pipe(
+          Match.when({ _tag: "preset", isDefault: true }, () => <PinIcon />),
+          Match.orElse(() => undefined),
+        ),
+        value: stream.value,
+        label: stream.label,
+        group,
+        groupLabel: () => groupLabel,
+        stream,
+      });
+    };
+
+    const presets = pipe(
+      Array.sort(props.presets, byDefaultAndTitle),
+      Array.map(flow(StreamSwitch.presetChoice, toChoice("presets", "Presets"))),
+    );
 
     const choices: readonly SwitcherChoice[] = [
-      ...props.presets.map((preset) => {
-        return toChoice(StreamSwitch.presetChoice(preset), "presets", "Presets");
-      }),
-      ...StreamSwitch.systemStreams.map((stream) => toChoice(stream, "system", "System")),
+      ...presets,
+      ...StreamSwitch.systemStreams.map(toChoice("system", "System")),
     ];
 
     return MenuQuery.choices(() => choices);
@@ -118,6 +124,14 @@ function StreamSwitcherCommands(props: {
     </Picker.Query>
   );
 }
+
+const byDefaultAndTitle = Order.combine(
+  Order.mapInput(
+    Order.flip(Order.Boolean), // Default first
+    (preset: PresetRecordRepo.Def) => preset.preset_default,
+  ),
+  Order.mapInput(Order.String, (preset: PresetRecordRepo.Def) => preset.title || "Untitled"),
+);
 
 function isNextPane(event: Event): boolean {
   return (

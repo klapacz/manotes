@@ -34,4 +34,5 @@ export {
   Search as SearchIcon,
   Terminal as TerminalIcon,
   X as XIcon,
+  PinIcon,
 } from "@lucide/solid";

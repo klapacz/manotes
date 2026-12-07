@@ -46,6 +46,7 @@ describe("StreamSwitch.matchStream", () => {
         value: "preset:preset-untitled",
         label: "Untitled",
         filter: untitledPreset.preset_filter,
+        isDefault: false,
       }),
     );
   });
