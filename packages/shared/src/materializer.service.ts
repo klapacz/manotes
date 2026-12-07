@@ -1,5 +1,16 @@
 import { RecordSchema } from "./record.schema";
-import { Array, Effect, Layer, Option, Order, pipe, Record, Context, Stream } from "effect";
+import {
+  Array,
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Order,
+  pipe,
+  Record,
+  Context,
+  Stream,
+} from "effect";
 import * as Y from "yjs";
 import { DB } from "./db.service";
 import { EventRepo } from "./event.repo";
@@ -45,13 +56,15 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
           const yDoc = yield* applyMaterializationUpdates(record.materializedYUpdate, events);
           const materialized = buildMaterializedRecordFields({ yDoc });
+          const timestamps = timestampBounds(events, record);
 
           yield* recordRepo.updateById(recordId, {
             title: materialized.title,
             content: materialized.content,
             text: materialized.text,
             materializedYUpdate: materialized.materializedYUpdate,
-            updatedAt: Array.lastNonEmpty(events).createdAt,
+            createdAt: timestamps.createdAt,
+            updatedAt: timestamps.updatedAt,
             lastEventLocalSeq: upToLocalSeq,
           });
 
@@ -75,10 +88,9 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
         if (!Array.isReadonlyArrayNonEmpty(events)) return;
 
-        const first = Array.headNonEmpty(events);
-        const last = Array.lastNonEmpty(events);
         const yDoc = yield* applyMaterializationUpdates(null, events);
         const materialized = buildMaterializedRecordFields({ yDoc });
+        const timestamps = timestampBounds(events);
 
         const record = yield* recordRepo.create({
           id: recordId,
@@ -86,8 +98,8 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
           content: materialized.content,
           text: materialized.text,
           materializedYUpdate: materialized.materializedYUpdate,
-          createdAt: first.createdAt,
-          updatedAt: last.createdAt,
+          createdAt: timestamps.createdAt,
+          updatedAt: timestamps.updatedAt,
           lastEventLocalSeq: upToLocalSeq,
         });
 
@@ -224,6 +236,19 @@ function buildMaterializedRecordFields({ yDoc }: { yDoc: Y.Doc }) {
     text: ProsemirrorMaterializer.extractText(content),
     materializedYUpdate,
   };
+}
+
+function timestampBounds(
+  events: Array.NonEmptyReadonlyArray<{ readonly createdAt: DateTime.Utc }>,
+  existing?: { readonly createdAt: DateTime.Utc; readonly updatedAt: DateTime.Utc },
+) {
+  const first = Array.headNonEmpty(events).createdAt;
+  const initial = existing ?? { createdAt: first, updatedAt: first };
+
+  return Array.reduce(events, initial, (bounds, event) => ({
+    createdAt: DateTime.min(bounds.createdAt, event.createdAt),
+    updatedAt: DateTime.max(bounds.updatedAt, event.createdAt),
+  }));
 }
 
 type MaterializationTarget = {

@@ -361,6 +361,51 @@ describe("attrs materialization", () => {
   });
 });
 
+describe("timestamp materialization", () => {
+  it("computes createdAt as min and updatedAt as max regardless of event localSeq order", async () => {
+    await runIntegration(
+      Effect.gen(function* () {
+        const doc = yield* makeDoc();
+        const materializer = yield* Materializer.Service;
+        const recordRepo = yield* RecordRepo.Service;
+
+        const t1 = DateTime.makeUnsafe("2026-01-10T10:00:00.000Z");
+        const t2 = DateTime.makeUnsafe("2026-02-15T10:00:00.000Z");
+        const t3 = DateTime.makeUnsafe("2026-03-20T10:00:00.000Z");
+
+        // Single-batch creation with out-of-order timestamps: [t2, t3, t1]
+        const batchId = RecordSchema.Id.make("batch-out-of-order");
+        yield* appendEvent(doc, batchId, t2);
+        yield* appendEvent(doc, batchId, t3);
+        yield* appendEvent(doc, batchId, t1);
+        yield* materializer.catchUp();
+
+        const batchRecord = yield* recordRepo.getById(batchId);
+        expect(DateTime.formatIso(batchRecord.createdAt)).toBe(DateTime.formatIso(t1));
+        expect(DateTime.formatIso(batchRecord.updatedAt)).toBe(DateTime.formatIso(t3));
+
+        // Incremental catch-up with backdated and intermediate timestamps
+        const incId = RecordSchema.Id.make("incremental-out-of-order");
+        yield* appendEvent(doc, incId, t2);
+        yield* materializer.catchUp();
+
+        const t2_5 = DateTime.makeUnsafe("2026-03-01T10:00:00.000Z");
+        yield* appendEvent(doc, incId, t3);
+        yield* materializer.catchUp();
+        yield* appendEvent(doc, incId, t1);
+        yield* materializer.catchUp();
+        yield* appendEvent(doc, incId, t2_5);
+        yield* materializer.catchUp();
+
+        const incRecord = yield* recordRepo.getById(incId);
+        expect(DateTime.formatIso(incRecord.createdAt)).toBe(DateTime.formatIso(t1));
+        expect(DateTime.formatIso(incRecord.updatedAt)).toBe(DateTime.formatIso(t3));
+        expect(incRecord.date).toBe(batchRecord.date);
+      }),
+    );
+  });
+});
+
 function makeDoc() {
   return Effect.acquireRelease(
     Effect.sync(() => new Y.Doc()),
@@ -368,14 +413,14 @@ function makeDoc() {
   );
 }
 
-function appendEvent(doc: Y.Doc, recordId: RecordSchema.Id) {
+function appendEvent(doc: Y.Doc, recordId: RecordSchema.Id, createdAt?: DateTime.Utc) {
   return Effect.gen(function* () {
     const repo = yield* EventRepo.Service;
 
     return yield* repo.create({
       recordId,
       payload: Y.encodeStateAsUpdate(doc),
-      createdAt: yield* DateTime.now,
+      createdAt: createdAt ?? (yield* DateTime.now),
     });
   });
 }
