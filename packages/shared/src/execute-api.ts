@@ -37,6 +37,7 @@ const CreatePropInit = Schema.Union([
   createPropInit(AttrsSchema.PropVal.cases.text),
   createPropInit(AttrsSchema.PropVal.cases.number),
   createPropInit(AttrsSchema.PropVal.cases.bool),
+  createPropInit(AttrsSchema.PropVal.cases.date),
   createPropInit(AttrsSchema.PropVal.cases.enum),
   createPropInit(AttrsSchema.PropVal.cases.link).mapFields((fields) => ({
     ...fields,

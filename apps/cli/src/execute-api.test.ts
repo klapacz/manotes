@@ -764,6 +764,15 @@ describe("ExecuteApi.createRecord", () => {
             [{ kind: "body.append", markdown: "# Done" }],
           );
           await api.createRecord(
+            {
+              _tag: "prop",
+              id: "p-date",
+              prop_type: "date",
+              prop_default: { _tag: "date", val: "2026-12-07" },
+            },
+            [{ kind: "body.append", markdown: "# Due" }],
+          );
+          await api.createRecord(
             { _tag: "prop", id: "p-enum", prop_type: "enum" },
             [{ kind: "body.append", markdown: "# Status" }],
           );
@@ -814,6 +823,16 @@ describe("ExecuteApi.createRecord", () => {
             state: Attrs.ValueState.Valid({
               value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
             }),
+          },
+        });
+        expect(byId("p-date")?._tag).toBe("prop");
+        expect(byId("p-date")).toMatchObject({
+          prop_type: "date",
+          prop_default: {
+            state: Attrs.ValueState.Valid({
+              value: AttrsSchema.PropVal.cases.date.make({ val: "2026-12-07" }),
+            }),
+            label: "2026-12-07",
           },
         });
         expect(byId("p-text")?._tag).toBe("prop");

@@ -177,6 +177,18 @@ export function property(definition: PropRecordRepo.Def): Group {
         },
       });
     }),
+    Match.when({ prop_type: "date" }, () => {
+      return Picker.Date({
+        ...pickerOptions,
+        map: (val: typeof PlainDateString.Type) => AttrsSchema.PropVal.cases.date.make({ val }),
+        unmap: (value) => {
+          return Option.map(
+            Schema.decodeUnknownOption(AttrsSchema.PropVal.cases.date)(value),
+            (value) => value.val,
+          );
+        },
+      });
+    }),
     Match.when({ prop_type: "link" }, (def) => {
       return Picker.Record({
         ...pickerOptions,

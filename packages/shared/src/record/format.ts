@@ -36,6 +36,7 @@ export function propValueLabel(value: AttrsSchema.PropVal): string {
 
       return val;
     }),
+    Match.tag("date", ({ val }) => val),
     Match.tag("enum", () => "Enum option"),
     // Reference labels are resolved reactively by PropPicker.ValueLabel.
     Match.tag("link", () => "Reference"),
@@ -60,6 +61,7 @@ export function propTypeLabel(type: AttrsSchema.PropValTag): string {
     Match.when("text", () => "Text"),
     Match.when("number", () => "Number"),
     Match.when("bool", () => "Boolean"),
+    Match.when("date", () => "Date"),
     Match.when("enum", () => "Enum"),
     Match.when("link", () => "Reference"),
     Match.exhaustive,

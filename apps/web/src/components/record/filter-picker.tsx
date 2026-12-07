@@ -517,7 +517,11 @@ function pickerCandidates(
       };
     }),
     Match.tag("Date", () => {
-      return QueryEngine.map(DateSuggestions.query, (date) => makeCandidate(date.id, date.title));
+      const fallback = Predicate.isString(picker.defaultValue) ? picker.defaultValue : undefined;
+
+      return QueryEngine.map(DateSuggestions.withDefault(fallback), (date) => {
+        return makeCandidate(date.id, date.title);
+      });
     }),
     Match.exhaustive,
   );

@@ -9,6 +9,7 @@ export const Defs = Struct.evolve(AttrsSchema.PropVal.cases, {
   text: (schema) => defSchema(schema),
   number: (schema) => defSchema(schema),
   bool: (schema) => defSchema(schema),
+  date: (schema) => defSchema(schema),
   enum: (schema) => defSchema(schema),
   link: (schema) => {
     return defSchema(schema).mapFields((fields) => ({

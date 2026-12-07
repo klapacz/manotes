@@ -244,6 +244,7 @@ describe("Filters definitions and Outline operations", () => {
       BuiltinAttrs.archived,
       { id, title: "Text", prop_type: "text" as const, prop_default: null },
       { id, title: "Number", prop_type: "number" as const, prop_default: null },
+      { id, title: "Date", prop_type: "date" as const, prop_default: null },
       { id, title: "Link", prop_type: "link" as const, prop_default: null, prop_targets: [] },
       { id, title: "Enum", prop_type: "enum" as const, prop_default: null },
     ];
@@ -365,6 +366,12 @@ describe("Filters definitions and Outline operations", () => {
       },
       {
         id,
+        title: "Date",
+        prop_type: "date" as const,
+        prop_default: AttrsSchema.PropVal.cases.date.make({ val: "2026-12-07" }),
+      },
+      {
+        id,
         title: "Link",
         prop_type: "link" as const,
         prop_default: AttrsSchema.PropVal.cases.link.make({ val: other }),
@@ -377,6 +384,20 @@ describe("Filters definitions and Outline operations", () => {
         Option.some(def.prop_default.val),
       );
     }
+
+    const dateEntry = Filters.property({
+      id,
+      title: "Due",
+      prop_type: "date",
+      prop_default: null,
+    }).entries[0]!;
+
+    const due = Option.getOrThrow(dateEntry.select("2026-12-07"));
+    expect(Filters.renderLabel(Option.getOrThrow(dateEntry.getLabel(due)), () => "Due")).toBe(
+      "Due is 2026-12-07",
+    );
+    expect(dateEntry.select("2026-12-07T10:00:00")).toEqual(Option.none());
+    expect(dateEntry.select("2025-02-29")).toEqual(Option.none());
 
     const outgoing = AttrsSchema.makeTargetFilterExpr.cmp({
       val: [["link", "->", id], "exists", true],

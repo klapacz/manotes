@@ -167,3 +167,76 @@ it("uses boolean labels as choice identities and marks the matching default", as
     { id: "False", label: "False", detail: "Default" },
   ]);
 });
+
+describe("date property choices", () => {
+  it("accepts ISO and natural-language dates and rejects invalid input", async () => {
+    const exact = Option.getOrThrow(
+      await Effect.runPromise(
+        PropQuery.dateQuery({ defaultValue: Option.none() })({ text: "2026-12-07" }).pipe(
+          Stream.runHead,
+          Effect.scoped,
+        ),
+      ),
+    );
+
+    expect(exact).toHaveLength(1);
+    expect(exact[0]?.value.propVal).toEqual(
+      AttrsSchema.PropVal.cases.date.make({ val: "2026-12-07" }),
+    );
+
+    const invalid = Option.getOrThrow(
+      await Effect.runPromise(
+        PropQuery.dateQuery({ defaultValue: Option.none() })({ text: "not a date" }).pipe(
+          Stream.runHead,
+          Effect.scoped,
+        ),
+      ),
+    );
+
+    expect(invalid).toEqual([]);
+  });
+
+  it("surfaces a non-relative default on empty search and marks matching defaults", async () => {
+    const fallback = AttrsSchema.PropVal.cases.date.make({ val: "2024-02-29" });
+
+    const empty = Option.getOrThrow(
+      await Effect.runPromise(
+        PropQuery.dateQuery({ defaultValue: Option.some(fallback) })({ text: "" }).pipe(
+          Stream.runHead,
+          Effect.scoped,
+        ),
+      ),
+    );
+
+    expect(empty[0]?.value.propVal).toEqual(fallback);
+    expect(empty[0]?.value.detail?.()).toBe("Default");
+
+    const searched = Option.getOrThrow(
+      await Effect.runPromise(
+        PropQuery.dateQuery({ defaultValue: Option.some(fallback) })({ text: "2024-02-29" }).pipe(
+          Stream.runHead,
+          Effect.scoped,
+        ),
+      ),
+    );
+
+    expect(searched).toHaveLength(1);
+    expect(searched[0]?.value.propVal).toEqual(fallback);
+    expect(searched[0]?.value.detail?.()).toBe("Default");
+  });
+
+  it("formats valid and invalid date states", () => {
+    const value = AttrsSchema.PropVal.cases.date.make({ val: "2026-12-07" });
+
+    expect(
+      PropQuery.stateLabel(
+        PropValidation.valueState({ type: Option.some("date"), value: Option.some(value) }),
+      ),
+    ).toBe("2026-12-07");
+    expect(
+      PropQuery.stateLabel(
+        PropValidation.valueState({ type: Option.some("number"), value: Option.some(value) }),
+      ),
+    ).toBe("Invalid: 2026-12-07");
+  });
+});

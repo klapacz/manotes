@@ -9,6 +9,7 @@ import { PropQuery } from "./prop-query";
 import { Command, CommandItem, CommandList } from "../ui/command";
 import { UseDefaultIcon, ArrowUpRightIcon } from "../icons";
 import { Picker } from "../ui/picker";
+import { DateCommand } from "./date-command";
 import { RecordLabel } from "./record-label";
 import { MatchTag } from "../../lib";
 
@@ -54,6 +55,9 @@ export function Value(props: ValueProps) {
       </Case>
       <Case when={props.type === "text"}>
         <TextInput {...props} />
+      </Case>
+      <Case when={props.type === "date"}>
+        <DateValueInput {...props} />
       </Case>
       <Case when={props.type === "link" || props.type === "enum"}>
         <RecordInput {...props} />
@@ -212,6 +216,47 @@ function TextInput(props: ValueProps) {
   );
 }
 
+function DateValueInput(props: ValueProps) {
+  const selected = () => {
+    return Match.value(props.state).pipe(
+      Match.when({ _tag: "Valid", value: AttrsSchema.PropVal.guards.date }, ({ value }) => {
+        return value.val;
+      }),
+      Match.orElse(() => undefined),
+    );
+  };
+
+  return (
+    <div style={DateCommand.listStyle}>
+      <Picker.Query
+        label={props.label}
+        placeholder='Try "next Friday" or a date…'
+        query={PropQuery.values({
+          propId: props.propId,
+          type: "date",
+          targets: undefined,
+          defaultValue: props.defaultValue,
+        })}
+        initialSearch={props.search}
+        selected={selected()}
+        disabled={props.disabled}
+        onSelect={(choice) => props.onChange(choice.propVal)}
+      >
+        {(items) => {
+          return props.children(
+            <DateCommand.Editor
+              value={selected()}
+              disabled={props.disabled}
+              onChange={(val) => props.onChange(AttrsSchema.PropVal.cases.date.make({ val }))}
+              suggestions={items}
+            />,
+          );
+        }}
+      </Picker.Query>
+    </div>
+  );
+}
+
 function UseDefault(props: {
   value: AttrsSchema.PropVal;
   disabled: boolean | undefined;
@@ -244,16 +289,19 @@ export function Invalid(props: { state: Attrs.ValueState<AttrsSchema.PropVal> })
 
 export function ValueLabel(props: { value: AttrsSchema.PropVal }) {
   return (
-    <Show
-      when={
-        (AttrsSchema.PropVal.guards.link(props.value) ||
-          AttrsSchema.PropVal.guards.enum(props.value)) &&
-        props.value.val
-      }
-      fallback={RecordFormat.propValueLabel(props.value)}
-    >
-      {(id) => <RecordLabel.Root id={id()} />}
-    </Show>
+    <MatchTag
+      when={props.value}
+      cases={{
+        link: (value) => <RecordLabel.Root id={value().val} />,
+        enum: (value) => <RecordLabel.Root id={value().val} />,
+        date: (value) => (
+          <time datetime={value().val}>{RecordFormat.formatShortDate(value().val)}</time>
+        ),
+        text: (value) => RecordFormat.propValueLabel(value()),
+        number: (value) => RecordFormat.propValueLabel(value()),
+        bool: (value) => RecordFormat.propValueLabel(value()),
+      }}
+    />
   );
 }
 

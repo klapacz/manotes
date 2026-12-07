@@ -47,6 +47,7 @@ export function renderLabel(
         Match.tag("bool", ({ val }) => (val ? "True" : "False")),
         Match.tag("text", ({ val }) => (val === "" ? '""' : val)),
         Match.tag("number", ({ val }) => String(val)),
+        Match.tag("date", ({ val }) => val),
         Match.exhaustive,
       );
     }),

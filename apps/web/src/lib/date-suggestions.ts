@@ -61,6 +61,25 @@ export const query: QueryEngine.Query<DateSuggestion> = (request) => {
   });
 };
 
+export function withDefault(defaultDate: string | undefined): QueryEngine.Query<DateSuggestion> {
+  if (!defaultDate) return query;
+
+  return (request) => {
+    return query(request).pipe(
+      Stream.map((matches) => {
+        if (request.text.trim() !== "" || matches.some((match) => match.value.id === defaultDate)) {
+          return matches;
+        }
+
+        return [
+          { value: { id: defaultDate, title: formatDate(defaultDate) }, score: 1 },
+          ...matches,
+        ];
+      }),
+    );
+  };
+}
+
 export function suggestDates(
   query: string,
   referenceDate: Temporal.PlainDate = Temporal.Now.plainDateISO(),

@@ -21,6 +21,7 @@ export const PropVal = Schema.TaggedUnion({
   text: { val: Schema.String },
   number: { val: Schema.Finite },
   bool: { val: Schema.Boolean },
+  date: { val: PlainDateString },
   enum: { val: RecordId },
   link: { val: RecordId },
 });
@@ -182,6 +183,7 @@ export const PropAttrs = Schema.Union([
   propAttrs(PropVal.cases.text),
   propAttrs(PropVal.cases.number),
   propAttrs(PropVal.cases.bool),
+  propAttrs(PropVal.cases.date),
   propAttrs(PropVal.cases.enum),
   propAttrs(PropVal.cases.link).mapFields((fields) => ({
     ...fields,
@@ -212,6 +214,7 @@ function propAttrs<const Tag extends PropValTag, const Value extends Schema.Cons
  *   | { readonly _tag: "text"; readonly val: string }
  *   | { readonly _tag: "number"; readonly val: number }
  *   | { readonly _tag: "bool"; readonly val: boolean }
+ *   | { readonly _tag: "date"; readonly val: string }
  *   | { readonly _tag: "enum"; readonly val: RecordId }
  *   | { readonly _tag: "link"; readonly val: RecordId };
  *
@@ -245,6 +248,13 @@ function propAttrs<const Tag extends PropValTag, const Value extends Schema.Cons
  *       readonly _tag: "prop";
  *       readonly prop_type: "bool";
  *       readonly prop_default?: { readonly _tag: "bool"; readonly val: boolean };
+ *       // Shared
+ *       readonly props: Props; // Y.Map; scalar entries are atomic JSON, groups are nested Y.Maps.
+ *     }
+ *   | {
+ *       readonly _tag: "prop";
+ *       readonly prop_type: "date";
+ *       readonly prop_default?: { readonly _tag: "date"; readonly val: string };
  *       // Shared
  *       readonly props: Props; // Y.Map; scalar entries are atomic JSON, groups are nested Y.Maps.
  *     }

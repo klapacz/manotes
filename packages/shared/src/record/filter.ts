@@ -83,7 +83,7 @@ export function propertyPredicate(
       stored: Query.eq(Cast.to(Tables.props.value.val.pipe(Json.text), Type.int()), val ? 1 : 0),
       fallback: Query.eq(Cast.to(def.prop_default.val.pipe(Json.text), Type.int()), val ? 1 : 0),
     })),
-    Match.tag("text", "enum", "link", ({ val }) => ({
+    Match.tag("text", "date", "enum", "link", ({ val }) => ({
       stored: Query.eq(Tables.props.value.val.pipe(Json.text), val),
       fallback: Query.eq(def.prop_default.val.pipe(Json.text), val),
     })),
@@ -301,7 +301,7 @@ function savedValueIsInvalid(def: PropRecordRepo.Def) {
     Match.when({ prop_type: "enum" }, (def) => {
       return Option.some([Filters.enumOptions.make(def.id), Filters.aliases.unarchived.make()]);
     }),
-    Match.when({ prop_type: Match.is("text", "number", "bool") }, () => Option.none()),
+    Match.when({ prop_type: Match.is("text", "number", "bool", "date") }, () => Option.none()),
     Match.exhaustive,
   );
 

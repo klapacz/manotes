@@ -92,6 +92,8 @@ describe("ExecuteScript.run", () => {
     'await api.editRecord("note", [{ kind: "prop.set", propId: "flag" }]);',
     'await api.editRecord("note", [{ kind: "prop.set", propId: "flag", value: { _tag: "bool", val: "true" } }]);',
     'await api.editRecord("note", [{ kind: "prop.set", propId: "number", value: { _tag: "number", val: NaN } }]);',
+    'await api.editRecord("note", [{ kind: "prop.set", propId: "due", value: { _tag: "date", val: "2026-12-07T10:00:00" } }]);',
+    'await api.editRecord("note", [{ kind: "prop.set", propId: "due", value: { _tag: "date", val: "2025-02-29" } }]);',
     'await api.editRecord("note", [{ kind: "prop.clear", propId: "" }]);',
     'await api.editRecord("note", [{ kind: "preset_default.set", value: "true" }]);',
     'await api.editRecord("note", [{ kind: "prop_type.set", value: "invalid" }]);',

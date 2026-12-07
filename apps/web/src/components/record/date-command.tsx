@@ -23,6 +23,9 @@ import { DateSuggestions } from "../../lib/date-suggestions";
 import { CommandList, CommandScroll } from "../ui/command";
 import { Picker } from "../ui/picker";
 
+// Fit suggestions and the calendar; cap height on short screens.
+export const listStyle = { "--command-list-height": "min(36rem,70dvh)" } as const;
+
 export function Root(props: {
   label: string;
   value: string | undefined;
@@ -46,14 +49,9 @@ export function Root(props: {
       onSelect={(date) => props.onChange(date.value)}
     >
       {(items) => (
-        <CommandList
-          style={{
-            // Fit suggestions and the calendar; cap height on short screens.
-            "--command-list-height": "min(36rem,70dvh)",
-          }}
-        >
+        <CommandList style={listStyle}>
           <CommandScroll>
-            <DateEditor value={props.value} onChange={props.onChange} suggestions={items} />
+            <Editor value={props.value} onChange={props.onChange} suggestions={items} />
           </CommandScroll>
           <Picker.Footer>
             {/* Let Tab reach Back from the date controls as well as command navigation. */}
@@ -72,13 +70,20 @@ function normalizeDate(value: string | undefined) {
   return value ? Temporal.PlainDate.from(value).toString() : null;
 }
 
-function DateEditor(props: {
+export function Editor(props: {
   value: string | undefined;
+  disabled?: boolean;
   onChange: (value: string) => void;
   suggestions?: JSX.Element;
 }) {
-  const [draft, setDraft] = createSignal(normalizeDate(props.value));
-  const [touched, setTouched] = createSignal(false);
+  const [draft, setDraft] = createSignal(() => normalizeDate(props.value));
+
+  const [touched, setTouched] = createSignal<boolean>(() => {
+    void props.value;
+
+    return false;
+  });
+
   const calendar = createCalendarController();
 
   createEffect(draft, (date) => {
@@ -87,6 +92,7 @@ function DateEditor(props: {
   const dirty = () => draft() !== normalizeDate(props.value) || (!draft() && touched());
 
   const apply = () => {
+    if (props.disabled) return;
     const date = draft();
 
     if (date) props.onChange(date);
@@ -111,6 +117,7 @@ function DateEditor(props: {
             <DateInput
               aria-label="Date"
               value={draft()}
+              disabled={props.disabled}
               onValueChange={(value) => {
                 setTouched(true);
                 setDraft(value);
@@ -140,7 +147,7 @@ function DateEditor(props: {
             variant="ghost"
             size="icon-xs"
             aria-label="Apply date"
-            disabled={!draft()}
+            disabled={props.disabled || !draft()}
             onClick={apply}
           >
             <Check />
@@ -157,13 +164,14 @@ function DateEditor(props: {
           aria-label="Choose date"
           controller={calendar}
           value={draft()}
+          disabled={props.disabled}
           defaultMonth={Temporal.Now.plainDateISO().toString().slice(0, 7)}
           today={Temporal.Now.plainDateISO().toString()}
           locale="en-US"
           weekdayFormat="narrow"
           fixedWeeks
           onValueChange={(value) => {
-            if (value && !Array.isArray(value)) props.onChange(value);
+            if (!props.disabled && value && !Array.isArray(value)) props.onChange(value);
           }}
           class="mx-auto w-full max-w-66 text-sm"
         >

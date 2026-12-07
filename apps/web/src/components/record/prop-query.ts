@@ -5,12 +5,13 @@ import type { PropRecordRepo } from "@manotes/shared/prop-record.repo";
 import type { RecordRepo } from "@manotes/shared/record.repo";
 import { EnumOptionRepo } from "@manotes/shared/enum-option.repo";
 import { Match, Option, pipe, Schema, Stream, String, Types } from "effect";
+import { DateSuggestions } from "../../lib/date-suggestions";
 import { MenuQuery } from "../../lib/menu-query";
 import { QueryEngine } from "../../lib/query-engine";
 import type { Picker } from "../ui/picker";
 import { RecordQuery } from "./record-query";
 
-export const editableTypes = ["bool", "number", "text", "link", "enum"] as const;
+export const editableTypes = ["bool", "number", "text", "date", "link", "enum"] as const;
 
 export type EditableType = (typeof editableTypes)[number];
 
@@ -43,6 +44,11 @@ export function values(opts: {
     Match.when("text", () => {
       return textQuery({
         defaultValue: opts.defaultValue.pipe(Option.filter(AttrsSchema.PropVal.guards.text)),
+      });
+    }),
+    Match.when("date", () => {
+      return dateQuery({
+        defaultValue: opts.defaultValue.pipe(Option.filter(AttrsSchema.PropVal.guards.date)),
       });
     }),
     Match.when("link", () => {
@@ -203,6 +209,23 @@ export function textQuery(opts: {
       );
     });
   };
+}
+
+export function dateQuery(opts: {
+  defaultValue: Option.Option<Types.ExtractTag<AttrsSchema.PropVal, "date">>;
+}): QueryEngine.Query<Choice> {
+  const fallback = Option.getOrUndefined(Option.map(opts.defaultValue, ({ val }) => val));
+
+  return QueryEngine.map(DateSuggestions.withDefault(fallback), (date) => {
+    const propVal = AttrsSchema.PropVal.cases.date.make({ val: date.id });
+
+    return {
+      value: date.id,
+      label: date.title,
+      propVal,
+      detail: Option.contains(opts.defaultValue, propVal) ? () => "Default" : undefined,
+    };
+  });
 }
 
 export function parseNumber(text: string) {

@@ -176,6 +176,7 @@ it.each([false, true])(
     if (later) {
       await api.exec(main, "UPDATE item SET tag='newer', body=randomblob(16384) WHERE id=1");
     }
+
     const expected = await rows(api, main, "SELECT id, tag, hex(body) FROM item ORDER BY id");
     const before = await vfs.stats();
     const headsBefore = disk.size("heads");

@@ -1,7 +1,11 @@
 import { Temporal } from "temporal-polyfill";
 import { Schema } from "effect";
 
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 const isValidPlainDateString = (s: string): boolean => {
+  if (!ISO_DATE_RE.test(s)) return false;
+
   try {
     Temporal.PlainDate.from(s, { overflow: "reject" });
 

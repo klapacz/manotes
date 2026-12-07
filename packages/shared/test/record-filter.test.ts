@@ -188,6 +188,75 @@ describe("record filter expressions", () => {
       expect(rows.map(({ id }) => id)).toEqual(["alpha", "body"]);
     });
   });
+
+  it("filters date properties using stored values, defaults, and violations", async () => {
+    await withRecords(async (executor, database) => {
+      const dueId = id("due");
+      const defaultDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-12-07" });
+      const otherDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-12-20" });
+
+      await Effect.runPromise(
+        executor.execute(
+          Query.insert(Tables.records).pipe(
+            Query.from(
+              DB.values(Tables.records, {
+                id: dueId,
+                title: "Due",
+                text: "Due",
+                _tag: Schema.Literal("prop").make("prop"),
+                prop_type: Schema.Literal("date").make("date"),
+                prop_default: defaultDate,
+                attrs_valid: true,
+                content: { type: "doc" },
+                date: "2026-10-15",
+                createdAt,
+                updatedAt: createdAt,
+                lastEventLocalSeq: 0,
+              }),
+            ),
+          ),
+        ),
+      );
+
+      const insertProp = database.prepare(
+        "INSERT INTO props (recordId, path, propId, value) VALUES (?, ?, ?, ?)",
+      );
+
+      insertProp.run("alpha", "[]", dueId, JSON.stringify(otherDate));
+      insertProp.run(
+        "body",
+        "[]",
+        dueId,
+        JSON.stringify(AttrsSchema.PropVal.cases.text.make({ val: "2026-12-07" })),
+      );
+
+      const metadata: RecordFilter.Metadata = {
+        defs: {
+          [dueId]: {
+            id: dueId,
+            title: "Due",
+            prop_type: "date",
+            prop_default: defaultDate,
+          },
+        },
+      };
+
+      expect(
+        await findIds(executor, [expr.cmp({ val: [["prop", dueId], "=", otherDate] })], metadata),
+      ).toEqual(["alpha"]);
+      // Default fallback matches unset records ("prop" and "due"), not the wrong-type row ("body").
+      expect(
+        await findIds(executor, [expr.cmp({ val: [["prop", dueId], "=", defaultDate] })], metadata),
+      ).toEqual(["due", "prop"]);
+      expect(
+        await findIds(
+          executor,
+          [expr.cmp({ val: [["prop", dueId], "violation", true] })],
+          metadata,
+        ),
+      ).toEqual(["body"]);
+    });
+  });
 });
 
 async function findIds(

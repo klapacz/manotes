@@ -22,12 +22,13 @@ The following TypeScript describes the API; scripts themselves must be JavaScrip
 ```ts
 type RecordId = string; // Non-empty, without the .md suffix.
 type RecordTag = "note" | "prop" | "owned" | "rule" | "preset";
-type PropType = "text" | "number" | "bool" | "enum" | "link";
+type PropType = "text" | "number" | "bool" | "date" | "enum" | "link";
 
 type PropValue =
   | { _tag: "text"; val: string }
   | { _tag: "number"; val: number } // Finite.
   | { _tag: "bool"; val: boolean }
+  | { _tag: "date"; val: string } // Valid YYYY-MM-DD calendar date.
   | { _tag: "enum"; val: RecordId }
   | { _tag: "link"; val: RecordId };
 
@@ -70,6 +71,7 @@ type PropDef = { id: RecordId; title: string | null } & (
   | { prop_type: "text"; prop_default: { _tag: "text"; val: string } | null }
   | { prop_type: "number"; prop_default: { _tag: "number"; val: number } | null }
   | { prop_type: "bool"; prop_default: { _tag: "bool"; val: boolean } | null }
+  | { prop_type: "date"; prop_default: { _tag: "date"; val: string } | null }
   | { prop_type: "enum"; prop_default: { _tag: "enum"; val: RecordId } | null }
   | {
       prop_type: "link";
@@ -154,6 +156,7 @@ type CreateInit =
   | { _tag: "prop"; id?: RecordId; prop_type: "text"; prop_default?: { _tag: "text"; val: string } }
   | { _tag: "prop"; id?: RecordId; prop_type: "number"; prop_default?: { _tag: "number"; val: number } }
   | { _tag: "prop"; id?: RecordId; prop_type: "bool"; prop_default?: { _tag: "bool"; val: boolean } }
+  | { _tag: "prop"; id?: RecordId; prop_type: "date"; prop_default?: { _tag: "date"; val: string } }
   | { _tag: "prop"; id?: RecordId; prop_type: "enum"; prop_default?: { _tag: "enum"; val: RecordId } }
   | {
       _tag: "prop";
