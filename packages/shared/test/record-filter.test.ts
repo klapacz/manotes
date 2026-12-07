@@ -208,7 +208,6 @@ describe("record filter expressions", () => {
                 prop_default: defaultDate,
                 attrs_valid: true,
                 content: { type: "doc" },
-                date: "2026-10-15",
                 createdAt,
                 updatedAt: createdAt,
                 lastEventLocalSeq: 0,
@@ -258,7 +257,7 @@ describe("record filter expressions", () => {
     });
   });
 
-  it("filters builtin:date using stored values, records.date fallback, and violations", async () => {
+  it("filters builtin:date using stored values, createdAt fallback, and violations", async () => {
     await withRecords(async (executor, database) => {
       const createdDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-10-15" });
       const customDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-12-20" });
@@ -280,7 +279,7 @@ describe("record filter expressions", () => {
           expr.cmp({ val: [["prop", BuiltinAttrs.dateId], "=", customDate] }),
         ]),
       ).toEqual(["alpha"]);
-      // Fallback matches unset "prop" via records.date, not explicit "alpha" or wrong-type "body".
+      // Fallback matches unset "prop" via createdAt, not explicit "alpha" or wrong-type "body".
       expect(
         await findIds(executor, [
           expr.cmp({ val: [["prop", BuiltinAttrs.dateId], "=", createdDate] }),
@@ -344,7 +343,6 @@ async function withRecords(
               DB.values(Tables.records, {
                 ...row,
                 content: { type: "doc" },
-                date: "2026-10-15",
                 createdAt,
                 updatedAt: createdAt,
                 lastEventLocalSeq: 0,
@@ -368,7 +366,6 @@ async function withRecords(
               title: "Flag",
               text: "flag",
               content: { type: "doc" },
-              date: "2026-10-15",
               createdAt,
               updatedAt: createdAt,
               lastEventLocalSeq: 0,

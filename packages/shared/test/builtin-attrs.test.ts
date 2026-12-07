@@ -850,7 +850,7 @@ describe("Archived builtin", () => {
     );
   });
 
-  it("materializes builtin:date into records.date and falls back to createdAt when cleared", async () => {
+  it("computes effective date from top-level builtin:date and falls back to createdAt when unset", async () => {
     await run(
       Effect.gen(function* () {
         const device = yield* makeDevice();
@@ -876,9 +876,31 @@ describe("Archived builtin", () => {
               .pipe(Effect.andThen(materializer.catchUp()));
           };
 
+          const streamDate = () => {
+            return records.reactiveStreamList({ filter: [], sort: "date" }).pipe(
+              Effect.flatMap(Stream.runHead),
+              Effect.map(
+                (rows) => Option.getOrThrow(rows).find((row) => row.id === recordId)?.date,
+              ),
+            );
+          };
+
           ProsemirrorEncode.initializeDocument({ doc, content: [{ type: "paragraph" }] });
           yield* save();
           const initialDate = (yield* records.getById(recordId)).date;
+          expect(yield* streamDate()).toBe(initialDate);
+
+          // A grouped builtin:date does not override the record's top-level effective date.
+          yield* attrs.setGroupProp({
+            doc,
+            recordId,
+            ruleId: RecordSchema.Id.make("rule-1"),
+            propId: BuiltinAttrs.dateId,
+            value: AttrsSchema.PropVal.cases.date.make({ val: "2020-01-01" }),
+          });
+          yield* save();
+          expect((yield* records.getById(recordId)).date).toBe(initialDate);
+          expect(yield* streamDate()).toBe(initialDate);
 
           yield* attrs.setProp({
             doc,
@@ -888,10 +910,12 @@ describe("Archived builtin", () => {
           });
           yield* save();
           expect((yield* records.getById(recordId)).date).toBe("2024-02-29");
+          expect(yield* streamDate()).toBe("2024-02-29");
 
           yield* attrs.clearProp({ doc, propId: BuiltinAttrs.dateId });
           yield* save();
           expect((yield* records.getById(recordId)).date).toBe(initialDate);
+          expect(yield* streamDate()).toBe(initialDate);
         }).pipe(Effect.provide(Attrs.Service.layer), Effect.provideContext(device));
       }),
     );

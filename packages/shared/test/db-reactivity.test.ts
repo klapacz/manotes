@@ -29,8 +29,8 @@ describe("automatic reactive query dependencies", () => {
         yield* Effect.yieldNow;
         const sql = yield* SqlClient.SqlClient;
         const db = yield* DB.Service;
-        yield* sql`INSERT INTO records (id, content, text, date, createdAt, updatedAt, lastEventLocalSeq)
-          VALUES ('note', '{}', 'body', '2026-10-13', '2026-10-13', '2026-10-13', 0)`;
+        yield* sql`INSERT INTO records (id, content, text, createdAt, updatedAt, lastEventLocalSeq)
+          VALUES ('note', '{}', 'body', '2026-10-13', '2026-10-13', 0)`;
 
         const stream = yield* db.reactiveQuery(
           Query.select({ id: Tables.records.id }).pipe(

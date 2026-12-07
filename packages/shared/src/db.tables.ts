@@ -7,7 +7,6 @@ import { ddlType } from "effect-qb/internal/column";
 import type { StoredShape as StoredJson } from "effect-qb/internal/json/storage";
 import { AttrsSchema } from "./attrs.schema";
 import { RecordSchema } from "./record.schema";
-import { TemporalSchema } from "./temporal.schema";
 
 export const records = Table.make("records", {
   id: Column.text().pipe(Column.schema(RecordSchema.Id), Column.primaryKey),
@@ -31,7 +30,6 @@ export const records = Table.make("records", {
   title: Column.text().pipe(Column.nullable),
   content: jsonText(RecordSchema.Content),
   text: Column.text(),
-  date: Column.text().pipe(Column.schema(TemporalSchema.PlainDateString)),
   materializedYUpdate: Column.blob().pipe(Column.nullable),
   createdAt: Column.text().pipe(Column.schema(Schema.DateTimeUtcFromString)),
   updatedAt: Column.text().pipe(Column.schema(Schema.DateTimeUtcFromString)),

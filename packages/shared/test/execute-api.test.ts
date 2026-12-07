@@ -1271,7 +1271,6 @@ describe("ExecuteApi.list", () => {
         for (const [index, id] of ids.entries()) {
           yield* seedRecord(id, `# ${id}`, index + 1);
           yield* records.updateById(id, {
-            date: "2026-11-08",
             createdAt: DateTime.makeUnsafe("2026-11-08T10:00:00.000Z"),
             updatedAt: DateTime.makeUnsafe("2026-11-09T10:00:00.000Z"),
           });
@@ -1280,8 +1279,12 @@ describe("ExecuteApi.list", () => {
         yield* records.updateById(RecordSchema.Id.make("c"), {
           createdAt: DateTime.makeUnsafe("2026-11-08T11:00:00.000Z"),
         });
+        yield* runTestScript(`
+          await api.editRecord("d", [
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2026-11-07" } },
+          ]);
+        `);
         yield* records.updateById(RecordSchema.Id.make("d"), {
-          date: "2026-11-07",
           updatedAt: DateTime.makeUnsafe("2026-11-10T10:00:00.000Z"),
         });
 

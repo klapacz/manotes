@@ -8,6 +8,7 @@ import { DBPredicates } from "../db.predicates.internal";
 import type { RuleRecord } from "../rule-record.service";
 import type { Attrs } from "../attrs.service";
 import type { PropRecordRepo } from "../prop-record.repo";
+import { RecordDateExpr } from "./date-expr.internal";
 import { Filters } from "./filters";
 
 export type Metadata = {
@@ -408,7 +409,7 @@ function builtinFallbackPredicate(
   value: AttrsSchema.PropVal,
 ): RecordPredicate {
   if (definition.id === BuiltinAttrs.dateId && AttrsSchema.PropVal.guards.date(value)) {
-    return Query.eq(Tables.records.date, value.val);
+    return Query.eq(RecordDateExpr.createdDate, value.val);
   }
 
   return Query.literal(Equal.equals(definition.prop_default, value));

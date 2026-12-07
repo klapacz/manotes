@@ -1,4 +1,5 @@
 import { Query, Table } from "effect-qb";
+import { RecordDateExpr } from "./record/date-expr.internal";
 import { RecordFilter } from "./record/filter";
 import {
   Array,
@@ -36,6 +37,7 @@ export type ListOpts = typeof ListOpts.Type;
 export type ListRecord = Types.MergeRight<
   Omit<Tables.Record, "materializedYUpdate" | "lastEventLocalSeq" | "attrs_valid">,
   {
+    readonly date: string;
     readonly props: readonly Pick<Tables.Prop, "path" | "propId" | "value">[];
     readonly rule_expects: readonly Pick<Tables.RuleExpect, "propId" | "value">[];
     readonly rulesMatched: readonly { readonly id: RecordSchema.Id }[];
@@ -48,7 +50,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
 
     const create = Effect.fn("RecordRepo.create")(function* (
       values: Create,
-    ): Effect.fn.Return<Record, QueryError | Schema.SchemaError | DB.NotFoundError> {
+    ): Effect.fn.Return<StoredRecord, QueryError | Schema.SchemaError | DB.NotFoundError> {
       const id = yield* Schema.decodeEffect(RecordSchema.Id)(values.id ?? nanoid());
 
       return yield* db
@@ -60,7 +62,6 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
                 title: values.title,
                 content: values.content,
                 text: values.text,
-                date: values.date,
                 materializedYUpdate: values.materializedYUpdate ?? null,
                 createdAt: values.createdAt,
                 updatedAt: values.updatedAt,
@@ -76,7 +77,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     const updateById = Effect.fn("RecordRepo.updateById")(function* (
       id: RecordSchema.Id,
       values: Update,
-    ): Effect.fn.Return<Record, QueryError | Schema.SchemaError | DB.NotFoundError> {
+    ): Effect.fn.Return<StoredRecord, QueryError | Schema.SchemaError | DB.NotFoundError> {
       return yield* db
         .find(
           Query.update(Tables.records, values).pipe(
@@ -207,7 +208,6 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
           "title",
           "content",
           "text",
-          "date",
           "createdAt",
           "updatedAt",
           "prop_type",
@@ -220,6 +220,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
           "preset_filter",
           "preset_default",
         ]),
+        date: RecordDateExpr.effectiveDate,
         props: db.jsonArrayFrom(
           Query.select(Struct.pick(Tables.props, ["path", "propId", "value"])).pipe(
             Query.from(Tables.props),
@@ -246,7 +247,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
         opts.sort === "updated"
           ? Query.orderBy(Tables.records.updatedAt, "desc")
           : flow(
-              Query.orderBy(Tables.records.date, "desc"),
+              Query.orderBy(RecordDateExpr.effectiveDate, "desc"),
               Query.orderBy(Tables.records.createdAt, "desc"),
             ),
         Query.orderBy(Tables.records.id, "asc"),
@@ -299,7 +300,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       const ordered =
         query.sort === "date"
           ? plan.pipe(
-              Query.orderBy(Tables.records.date, "desc"),
+              Query.orderBy(RecordDateExpr.effectiveDate, "desc"),
               Query.orderBy(Tables.records.createdAt, "desc"),
             )
           : plan.pipe(Query.orderBy(Tables.records.updatedAt, "desc"));
@@ -366,16 +367,18 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
 
 const matchingRule = Table.alias(Tables.records, "matching_rule");
 
+export type StoredRecord = Pick<Tables.Record, (typeof recordFields)[number]>;
+
 export type Create = Types.MergeRight<
-  Record,
+  StoredRecord,
   {
     readonly id?: RecordSchema.Id;
     readonly materializedYUpdate?: MaterializedYUpdate;
-    readonly lastEventLocalSeq?: Record["lastEventLocalSeq"];
+    readonly lastEventLocalSeq?: StoredRecord["lastEventLocalSeq"];
   }
 >;
 
-export type Update = Partial<Omit<Record, "id">>;
+export type Update = Partial<Omit<StoredRecord, "id">>;
 
 export type AttrsColumns = Pick<
   Tables.Record,
@@ -422,7 +425,6 @@ const recordFields = [
   "title",
   "content",
   "text",
-  "date",
   "materializedYUpdate",
   "createdAt",
   "updatedAt",
@@ -435,8 +437,15 @@ const recordColumns: Pick<typeof Tables.records, (typeof recordFields)[number]> 
   recordFields,
 );
 
-const recordSelect: ReturnType<typeof Query.select<typeof recordColumns>> =
-  Query.select(recordColumns);
+const recordProjection: typeof recordColumns & {
+  readonly date: typeof RecordDateExpr.effectiveDate;
+} = {
+  ...recordColumns,
+  date: RecordDateExpr.effectiveDate,
+};
+
+const recordSelect: ReturnType<typeof Query.select<typeof recordProjection>> =
+  Query.select(recordProjection);
 
 export type Record = Query.ResultRow<typeof recordSelect>;
 
@@ -446,7 +455,7 @@ export type MaterializedYUpdate = Record["materializedYUpdate"];
 // reactive re-query heavy and are served per record instead.
 const streamSelect = Query.select({
   id: Tables.records.id,
-  date: Tables.records.date,
+  date: RecordDateExpr.effectiveDate,
   createdAt: Tables.records.createdAt,
   updatedAt: Tables.records.updatedAt,
 });
@@ -459,7 +468,7 @@ const previewSelect = Query.select({
   _tag: Tables.records._tag,
   title: Tables.records.title,
   text: Tables.records.text,
-  date: Tables.records.date,
+  date: RecordDateExpr.effectiveDate,
   createdAt: Tables.records.createdAt,
   updatedAt: Tables.records.updatedAt,
 });

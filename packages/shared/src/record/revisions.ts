@@ -4,6 +4,7 @@ import type { EventRepo } from "../event.repo";
 import { MaterializerAttrs } from "../materializer/attrs.service";
 import { ProsemirrorMaterializer } from "../prosemirror-materializer.utils";
 import { toLocalDateString } from "../temporal/utils";
+import { RecordDateExpr } from "./date-expr.internal";
 import { RecordDiffEngine, type RecordSnapshot, type RecordSnapshotAttrs } from "./diff";
 import { RecordDoc } from "./doc";
 
@@ -115,7 +116,7 @@ const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
 
         const snapshot: RecordSnapshot = {
           doc: ProsemirrorMaterializer.yDocToProseMirrorNode({ yDoc }),
-          date: projection.date ?? createdDate,
+          date: RecordDateExpr.resolveEffectiveDate(projection.props, createdDate),
           attrs: snapshotAttrsFromProjection(projection),
         };
 

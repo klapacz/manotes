@@ -9,7 +9,6 @@ import { MaterializerAttrs } from "./materializer/attrs.service";
 import { RecordRepo } from "./record.repo";
 import { RecordDoc } from "./record/doc";
 import { ProsemirrorMaterializer } from "./prosemirror-materializer.utils";
-import { toLocalDateString } from "./temporal/utils";
 
 const MAX_FETCHED_UNDONE_EVENTS = 100;
 
@@ -46,13 +45,11 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
           const yDoc = yield* applyMaterializationUpdates(record.materializedYUpdate, events);
           const materialized = buildMaterializedRecordFields({ yDoc });
-          const projection = yield* MaterializerAttrs.project({ yDoc });
 
           yield* recordRepo.updateById(recordId, {
             title: materialized.title,
             content: materialized.content,
             text: materialized.text,
-            date: projection.date ?? toLocalDateString(record.createdAt),
             materializedYUpdate: materialized.materializedYUpdate,
             updatedAt: Array.lastNonEmpty(events).createdAt,
             lastEventLocalSeq: upToLocalSeq,
@@ -63,7 +60,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
             content: materialized.content,
           });
 
-          yield* attrsService.applyProjection({ recordId: record.id, projection });
+          yield* attrsService.materialize({ recordId: record.id, yDoc });
 
           yield* Effect.logInfo(`Materialized record up to event ${upToLocalSeq}`);
 
@@ -82,14 +79,12 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
         const last = Array.lastNonEmpty(events);
         const yDoc = yield* applyMaterializationUpdates(null, events);
         const materialized = buildMaterializedRecordFields({ yDoc });
-        const projection = yield* MaterializerAttrs.project({ yDoc });
 
         const record = yield* recordRepo.create({
           id: recordId,
           title: materialized.title,
           content: materialized.content,
           text: materialized.text,
-          date: projection.date ?? toLocalDateString(first.createdAt),
           materializedYUpdate: materialized.materializedYUpdate,
           createdAt: first.createdAt,
           updatedAt: last.createdAt,
@@ -101,7 +96,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
           content: materialized.content,
         });
 
-        yield* attrsService.applyProjection({ recordId: record.id, projection });
+        yield* attrsService.materialize({ recordId: record.id, yDoc });
 
         yield* Effect.logInfo(`Materialized record up to event ${upToLocalSeq}`);
       },

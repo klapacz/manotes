@@ -61,7 +61,6 @@ describe("application column codecs", () => {
             title: null,
             content,
             text: "body",
-            date: "2026-10-15",
             createdAt,
             updatedAt: createdAt,
             lastEventLocalSeq: 0,
@@ -108,8 +107,8 @@ describe("application column codecs", () => {
   it("parses content JSON without enforcing an editor document structure", async () => {
     await withDatabase(async (database, executor) => {
       const insert = database.prepare(`INSERT INTO records
-        (id, content, text, date, createdAt, updatedAt, lastEventLocalSeq)
-        VALUES (?, ?, '', '2026-10-15', '2026-10-15', '2026-10-15', 0)`);
+        (id, content, text, createdAt, updatedAt, lastEventLocalSeq)
+        VALUES (?, ?, '', '2026-10-15', '2026-10-15', 0)`);
 
       const values = [{ arbitrary: true }, [], "text", null];
 
@@ -142,8 +141,8 @@ describe("application column codecs", () => {
   it("keeps BooleanFromBit storage and the existing integer filter", async () => {
     await withDatabase(async (database, executor) => {
       database.exec(`INSERT INTO records
-        (id, content, text, date, createdAt, updatedAt, lastEventLocalSeq)
-        VALUES ('note', '{}', '', '2026-10-15', '2026-10-15', '2026-10-15', 0)`);
+        (id, content, text, createdAt, updatedAt, lastEventLocalSeq)
+        VALUES ('note', '{}', '', '2026-10-15', '2026-10-15', 0)`);
       await Effect.runPromise(
         executor.execute(Query.update(Tables.records, { attrs_valid: true })),
       );
