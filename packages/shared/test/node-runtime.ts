@@ -73,7 +73,7 @@ export const dbLayer = Layer.effectContext(
         yield* Migrator.migrate(migrations).pipe(
           Effect.provideService(SqlClient.SqlClient, oplogSql),
         );
-        yield* installReactivityHooks(["events", "recordings"]).pipe(
+        yield* installReactivityHooks(["ops", "op_parents", "branch_heads", "recordings"]).pipe(
           Effect.provideService(SqlClient.SqlClient, oplogSql),
           Effect.catchCause((cause) => Effect.logError("Oplog reactivity failed", cause)),
           Effect.forkScoped,

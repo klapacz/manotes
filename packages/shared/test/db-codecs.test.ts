@@ -18,17 +18,19 @@ describe("application column codecs", () => {
 
       const [event] = await Effect.runPromise(
         executor.execute(
-          Query.insert(OplogTables.events).pipe(
+          Query.insert(OplogTables.ops).pipe(
             Query.from(
-              DB.values(OplogTables.events, {
+              DB.values(OplogTables.ops, {
                 id: "single",
+                branchId: OplogTables.MAIN_BRANCH,
+                _tag: OplogTables.OpTag.make("event"),
                 recordId: RecordSchema.Id.make("note"),
                 payload: new Uint8Array([1, 2]),
                 createdAt,
                 commitSeq: undefined,
               }),
             ),
-            Query.returning(OplogTables.events.columns),
+            Query.returning(OplogTables.ops.columns),
           ),
         ),
       );
@@ -36,7 +38,7 @@ describe("application column codecs", () => {
       expect(event!.localSeq).toBe(1);
       expect(event!.commitSeq).toBeNull();
       expect(DateTime.formatIso(event!.createdAt)).toBe(DateTime.formatIso(createdAt));
-      expect(database.prepare("SELECT createdAt FROM events").get()).toEqual({
+      expect(database.prepare("SELECT createdAt FROM ops").get()).toEqual({
         createdAt: DateTime.formatIso(createdAt),
       });
     });
@@ -44,9 +46,9 @@ describe("application column codecs", () => {
 
   it("rejects empty batches and inconsistent columns before building SQL", () => {
     // @ts-expect-error Empty batches have no insertable rows.
-    expect(() => DB.values(OplogTables.events, [])).toThrow("at least one row");
+    expect(() => DB.values(OplogTables.ops, [])).toThrow("at least one row");
     expect(() => {
-      return DB.values(OplogTables.events, [eventInput(), { ...eventInput(), commitSeq: 1 }]);
+      return DB.values(OplogTables.ops, [eventInput(), { ...eventInput(), commitSeq: 1 }]);
     }).toThrow("same columns");
   });
 
@@ -168,6 +170,8 @@ describe("application column codecs", () => {
 
       const rows = ["one", "two"].map((id) => ({
         id,
+        branchId: OplogTables.MAIN_BRANCH,
+        _tag: OplogTables.OpTag.make("event"),
         recordId: RecordSchema.Id.make("note"),
         payload,
         createdAt,
@@ -177,9 +181,9 @@ describe("application column codecs", () => {
 
       const events = await Effect.runPromise(
         executor.execute(
-          Query.insert(OplogTables.events).pipe(
-            Query.from(DB.values(OplogTables.events, [rows[0], ...rows.slice(1)])),
-            Query.returning(OplogTables.events.columns),
+          Query.insert(OplogTables.ops).pipe(
+            Query.from(DB.values(OplogTables.ops, [rows[0], ...rows.slice(1)])),
+            Query.returning(OplogTables.ops.columns),
           ),
         ),
       );
@@ -188,7 +192,7 @@ describe("application column codecs", () => {
       expect(events[0]!.payload).toEqual(payload);
       expect(DateTime.formatIso(events[1]!.createdAt)).toBe(DateTime.formatIso(createdAt));
       expect(
-        database.prepare("SELECT createdAt, hex(payload) AS bytes FROM events LIMIT 1").get(),
+        database.prepare("SELECT createdAt, hex(payload) AS bytes FROM ops LIMIT 1").get(),
       ).toEqual({
         createdAt: DateTime.formatIso(createdAt),
         bytes: "0001FF",
@@ -292,13 +296,13 @@ describe("application column codecs", () => {
           .get(),
       ).toEqual({ type: "TEXT" });
       database.exec(
-        "INSERT INTO events (recordId, payload, createdAt, id) VALUES ('note', x'00', 'bad date', 'bad')",
+        "INSERT INTO ops (branchId, _tag, recordId, payload, createdAt, id) VALUES ('main', 'event', 'note', x'00', 'bad date', 'bad')",
       );
       expect(
         Exit.isFailure(
           await Effect.runPromiseExit(
             executor.execute(
-              Query.select(OplogTables.events.columns).pipe(Query.from(OplogTables.events)),
+              Query.select(OplogTables.ops.columns).pipe(Query.from(OplogTables.ops)),
             ),
           ),
         ),
@@ -309,13 +313,13 @@ describe("application column codecs", () => {
 
 function checkValueTypes() {
   // @ts-expect-error Dates must be domain DateTime values.
-  DB.values(OplogTables.events, { ...eventInput(), createdAt: "2026-10-15" });
+  DB.values(OplogTables.ops, { ...eventInput(), createdAt: "2026-10-15" });
   // @ts-expect-error Binary payloads must be Uint8Array values.
-  DB.values(OplogTables.events, { ...eventInput(), payload: "bytes" });
+  DB.values(OplogTables.ops, { ...eventInput(), payload: "bytes" });
   // @ts-expect-error Required event fields cannot be omitted.
-  DB.values(OplogTables.events, { id: "incomplete" });
+  DB.values(OplogTables.ops, { id: "incomplete" });
   // @ts-expect-error Unknown columns are rejected.
-  DB.values(OplogTables.events, { ...eventInput(), typo: "unknown" });
+  DB.values(OplogTables.ops, { ...eventInput(), typo: "unknown" });
   DB.values(Tables.props, {
     recordId: RecordSchema.Id.make("note"),
     path: [],
@@ -333,6 +337,8 @@ void checkValueTypes;
 function eventInput() {
   return {
     id: "event",
+    branchId: OplogTables.MAIN_BRANCH,
+    _tag: OplogTables.OpTag.make("event"),
     recordId: RecordSchema.Id.make("note"),
     payload: new Uint8Array([1, 2]),
     createdAt: DateTime.makeUnsafe("2026-10-15T12:00:00.000Z"),
@@ -346,7 +352,7 @@ async function withDatabase(
   const executor = makeExecutor(database);
 
   try {
-    for (const table of [Tables.records, OplogTables.events, Tables.props, Tables.ruleExpects])
+    for (const table of [Tables.records, OplogTables.ops, Tables.props, Tables.ruleExpects])
       await Effect.runPromise(executor.execute(Query.createTable(table)));
     await run(database, executor);
   } finally {

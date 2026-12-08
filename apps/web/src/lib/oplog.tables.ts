@@ -2,7 +2,16 @@ import { RecordSchema } from "@manotes/shared/record.schema";
 import { Column, Table, Type } from "effect-qb";
 import { Schema } from "effect";
 
-export { events, type Event } from "@manotes/shared/oplog.tables";
+export {
+  MAIN_BRANCH,
+  OpTag,
+  ops,
+  opParents,
+  branchHeads,
+  type Op,
+  type OpParent,
+  type BranchHead,
+} from "@manotes/shared/oplog.tables";
 
 export const recordings = Table.make("recordings", {
   path: Column.text().pipe(Column.primaryKey),
