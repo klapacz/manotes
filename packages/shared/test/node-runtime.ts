@@ -10,6 +10,7 @@ import { ExecuteScript } from "@manotes/shared/execute-script";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { Migrator } from "@manotes/shared/migrator";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
+import { Oplog } from "@manotes/shared/oplog.service";
 import { PropDef } from "@manotes/shared/prop-def.service";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
@@ -89,6 +90,7 @@ export const dbLayer = Layer.effectContext(
 );
 
 export const runtimeLayer = Layer.mergeAll(
+  Oplog.Service.layer,
   EventRepo.Service.layer,
   RecordRepo.Service.layer,
   Materializer.Service.layer,

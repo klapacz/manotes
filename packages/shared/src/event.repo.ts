@@ -5,9 +5,7 @@ import {
   Equivalence,
   Layer,
   Option,
-  pipe,
   Result,
-  Schema,
   Context,
   Stream,
   type DateTime,
@@ -15,12 +13,11 @@ import {
 } from "effect";
 import { DB } from "./db.service";
 import { OplogDB } from "./oplog-db.service";
+import { Oplog } from "./oplog.service";
 import { OplogTables } from "./oplog.tables";
 import { RecordSchema } from "./record.schema";
 import { nanoid } from "nanoid";
 import { EffectOption } from "./effect/effect-option";
-
-const IMPORT_BACKUP_BATCH_SIZE = 180;
 
 const isMainEvent = Query.and(
   Query.eq(OplogTables.ops.branchId, OplogTables.MAIN_BRANCH),
@@ -30,6 +27,7 @@ const isMainEvent = Query.and(
 export class Service extends Context.Service<Service>()("EventRepo.Service", {
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
+    const oplog = yield* Oplog.Service;
 
     const countPending = Effect.fn("EventRepo.countPending")(function* () {
       // Acknowledgements update these rows in place; no separate status is stored.
@@ -44,23 +42,18 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     });
 
     const create = Effect.fn("EventRepo.create")(function* (event: Create) {
-      yield* Schema.decodeEffect(RecordSchema.CreateId)(event.recordId);
+      const op = yield* oplog.appendOp(
+        Oplog.AppendOpInput.event({
+          id: event.id,
+          commitSeq: event.commitSeq,
+          branchId: OplogTables.MAIN_BRANCH,
+          recordId: event.recordId,
+          payload: event.payload,
+          createdAt: event.createdAt,
+        }),
+      );
 
-      const row = yield* db
-        .find(
-          Query.insert(OplogTables.ops, {
-            id: event.id ?? nanoid(),
-            commitSeq: event.commitSeq ?? null,
-            branchId: OplogTables.MAIN_BRANCH,
-            _tag: "event" as const,
-            recordId: event.recordId,
-            payload: event.payload,
-            createdAt: event.createdAt,
-          }).pipe(Query.returning(eventOpColumns)),
-        )
-        .pipe(EffectOption.getOrEffect(() => new DB.NotFoundError()));
-
-      return yield* requireEventRecord(row);
+      return yield* requireEventRecord(op);
     });
 
     const findByEventId = Effect.fn("EventRepo.findByEventId")(function* (eventId: string) {
@@ -102,52 +95,18 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     const importBackupEvents = Effect.fn("EventRepo.importBackupEvents")(function* (
       events: ReadonlyArray<Create>,
     ) {
-      if (events.length === 0) return;
-
-      // Reject reserved IDs across the whole backup before inserting any events.
-      for (const event of events) yield* Schema.decodeEffect(RecordSchema.CreateId)(event.recordId);
-
-      yield* db.transaction(
-        Effect.forEach(
-          // Large backups can exceed SQLite's bound-variable limit if we try to
-          // insert every row in a single VALUES statement.
-          Array.chunksOf(events, IMPORT_BACKUP_BATCH_SIZE),
-          (chunk) => {
-            return db.query(
-              Query.insert(OplogTables.ops).pipe(
-                Query.from(
-                  DB.values(
-                    OplogTables.ops,
-                    Array.map(chunk, (event) => ({
-                      id: event.id ?? nanoid(),
-                      branchId: OplogTables.MAIN_BRANCH,
-                      _tag: "event" as const,
-                      recordId: event.recordId,
-                      payload: event.payload,
-                      createdAt: event.createdAt,
-                    })),
-                  ),
-                ),
-                Query.returning(eventOpColumns),
-              ),
-            );
-          },
-          {
-            concurrency: 1,
-            discard: true,
-          },
-        ),
+      yield* oplog.importMainEvents(
+        Array.map(events, (event) => ({
+          id: event.id ?? nanoid(),
+          recordId: event.recordId,
+          payload: event.payload,
+          createdAt: event.createdAt,
+        })),
       );
     });
 
     const getLastCommitSeq = Effect.fn("EventRepo.getLastCommitSeq")(function* () {
-      const result = yield* db.find(lastCommitSelect.pipe(Query.from(OplogTables.ops)));
-
-      return pipe(
-        result,
-        Option.map((row) => row.commitSeq ?? 0),
-        Option.getOrElse(() => 0),
-      );
+      return yield* oplog.getLastCommitSeq();
     });
 
     const getMaxLocalSeq = Effect.fn("EventRepo.getMaxLocalSeq")(function* () {
@@ -333,7 +292,10 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     };
   }),
 }) {
-  static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(OplogDB.Service.layer));
+  static readonly layer = Layer.effect(this, this.make).pipe(
+    Layer.provide(OplogDB.Service.layer),
+    Layer.provide(Oplog.Service.layer),
+  );
 }
 
 export type Repo = (typeof Service)["Service"];
@@ -396,8 +358,6 @@ function filterEventRecords(rows: ReadonlyArray<RawEventRow>): ReadonlyArray<Rec
 const pendingCountSelect = Query.select({
   count: Cast.to(Query.count(OplogTables.ops.localSeq), Type.int()),
 });
-
-const lastCommitSelect = Query.select({ commitSeq: Query.max(OplogTables.ops.commitSeq) });
 
 const maxLocalSeqSelect = Query.select({ localSeq: Query.max(OplogTables.ops.localSeq) });
 
