@@ -85,6 +85,18 @@ export const generate = Effect.fn("EffectDbSqliteGenerate.generate")(function* (
         to: ["public", table, to],
       }));
     }),
+    ...(loaded.config.creates?.tables ?? []).map((table): Hint => ({
+      type: "create",
+      kind: "table",
+      entity: ["public", table],
+    })),
+    ...Object.entries(loaded.config.creates?.columns ?? {}).flatMap(([table, columns]) => {
+      return columns.map((column): Hint => ({
+        type: "create",
+        kind: "column",
+        entity: ["public", table, column],
+      }));
+    }),
   ];
 
   const out = path.resolve(loaded.cwd, loaded.config.migrations.dir);

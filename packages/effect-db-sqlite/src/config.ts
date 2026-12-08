@@ -17,6 +17,12 @@ export const Config = Schema.Struct({
       columns: Schema.optionalKey(Schema.Record(Schema.String, Renames)),
     }),
   ),
+  creates: Schema.optionalKey(
+    Schema.Struct({
+      tables: Schema.optionalKey(Schema.Array(Schema.String)),
+      columns: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
+    }),
+  ),
 });
 
 export type Config = typeof Config.Type;
