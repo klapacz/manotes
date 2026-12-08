@@ -1,4 +1,5 @@
 import { Data, Effect, Layer } from "effect";
+import { EventLog } from "@manotes/shared/event-log.service";
 import { EventRepo } from "@manotes/shared/event.repo";
 import type { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
 import { Materializer } from "@manotes/shared/materializer.service";
@@ -23,6 +24,7 @@ export const initialize = Effect.fn("GraphInitialize.initialize")(function* (opt
   }).pipe(
     Effect.provide(
       Layer.mergeAll(EventRepo.Service.layer, Materializer.Service.layer).pipe(
+        Layer.provideMerge(EventLog.Service.layer),
         Layer.provideMerge(GraphDatabase.layer({ localGraphId: opts.localGraphId })),
       ),
     ),

@@ -92,7 +92,11 @@ const seed = Effect.gen(function* () {
   }).pipe(
     Effect.provide(EventRepo.Service.layer),
     Effect.provide(NodeTestRuntime.dbLayer),
-    Effect.provideService(DB.Config, { localGraphId: graph.graphId, databasePath: ":memory:" }),
+    Effect.provideService(DB.Config, {
+      localGraphId: graph.graphId,
+      databasePath: ":memory:",
+      oplogDatabasePath: ":memory:",
+    }),
   );
 
   yield* DevEntry.write(id, {

@@ -4,6 +4,7 @@ import { Query } from "effect-qb";
 import * as Sqlite from "effect-qb/sqlite";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { Tables } from "../src/db.tables";
+import { OplogTables } from "../src/oplog.tables";
 import { DB } from "../src/db.service";
 import { RecordSchema } from "../src/record.schema";
 import { AttrsSchema } from "../src/attrs.schema";
@@ -17,9 +18,9 @@ describe("application column codecs", () => {
 
       const [event] = await Effect.runPromise(
         executor.execute(
-          Query.insert(Tables.events).pipe(
+          Query.insert(OplogTables.events).pipe(
             Query.from(
-              DB.values(Tables.events, {
+              DB.values(OplogTables.events, {
                 id: "single",
                 recordId: RecordSchema.Id.make("note"),
                 payload: new Uint8Array([1, 2]),
@@ -27,7 +28,7 @@ describe("application column codecs", () => {
                 commitSeq: undefined,
               }),
             ),
-            Query.returning(Tables.events.columns),
+            Query.returning(OplogTables.events.columns),
           ),
         ),
       );
@@ -43,9 +44,9 @@ describe("application column codecs", () => {
 
   it("rejects empty batches and inconsistent columns before building SQL", () => {
     // @ts-expect-error Empty batches have no insertable rows.
-    expect(() => DB.values(Tables.events, [])).toThrow("at least one row");
+    expect(() => DB.values(OplogTables.events, [])).toThrow("at least one row");
     expect(() => {
-      return DB.values(Tables.events, [eventInput(), { ...eventInput(), commitSeq: 1 }]);
+      return DB.values(OplogTables.events, [eventInput(), { ...eventInput(), commitSeq: 1 }]);
     }).toThrow("same columns");
   });
 
@@ -176,9 +177,9 @@ describe("application column codecs", () => {
 
       const events = await Effect.runPromise(
         executor.execute(
-          Query.insert(Tables.events).pipe(
-            Query.from(DB.values(Tables.events, [rows[0], ...rows.slice(1)])),
-            Query.returning(Tables.events.columns),
+          Query.insert(OplogTables.events).pipe(
+            Query.from(DB.values(OplogTables.events, [rows[0], ...rows.slice(1)])),
+            Query.returning(OplogTables.events.columns),
           ),
         ),
       );
@@ -296,7 +297,9 @@ describe("application column codecs", () => {
       expect(
         Exit.isFailure(
           await Effect.runPromiseExit(
-            executor.execute(Query.select(Tables.events.columns).pipe(Query.from(Tables.events))),
+            executor.execute(
+              Query.select(OplogTables.events.columns).pipe(Query.from(OplogTables.events)),
+            ),
           ),
         ),
       ).toBe(true);
@@ -306,13 +309,13 @@ describe("application column codecs", () => {
 
 function checkValueTypes() {
   // @ts-expect-error Dates must be domain DateTime values.
-  DB.values(Tables.events, { ...eventInput(), createdAt: "2026-10-15" });
+  DB.values(OplogTables.events, { ...eventInput(), createdAt: "2026-10-15" });
   // @ts-expect-error Binary payloads must be Uint8Array values.
-  DB.values(Tables.events, { ...eventInput(), payload: "bytes" });
+  DB.values(OplogTables.events, { ...eventInput(), payload: "bytes" });
   // @ts-expect-error Required event fields cannot be omitted.
-  DB.values(Tables.events, { id: "incomplete" });
+  DB.values(OplogTables.events, { id: "incomplete" });
   // @ts-expect-error Unknown columns are rejected.
-  DB.values(Tables.events, { ...eventInput(), typo: "unknown" });
+  DB.values(OplogTables.events, { ...eventInput(), typo: "unknown" });
   DB.values(Tables.props, {
     recordId: RecordSchema.Id.make("note"),
     path: [],
@@ -343,7 +346,7 @@ async function withDatabase(
   const executor = makeExecutor(database);
 
   try {
-    for (const table of [Tables.records, Tables.events, Tables.props, Tables.ruleExpects])
+    for (const table of [Tables.records, OplogTables.events, Tables.props, Tables.ruleExpects])
       await Effect.runPromise(executor.execute(Query.createTable(table)));
     await run(database, executor);
   } finally {

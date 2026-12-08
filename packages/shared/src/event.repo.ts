@@ -12,8 +12,9 @@ import {
   type Types,
 } from "effect";
 import { DB } from "./db.service";
+import { OplogDB } from "./oplog-db.service";
+import { OplogTables } from "./oplog.tables";
 import { RecordSchema } from "./record.schema";
-import { Tables } from "./db.tables";
 import { nanoid } from "nanoid";
 import { EffectOption } from "./effect/effect-option";
 
@@ -21,15 +22,15 @@ const IMPORT_BACKUP_BATCH_SIZE = 180;
 
 export class Service extends Context.Service<Service>()("EventRepo.Service", {
   make: Effect.gen(function* () {
-    const db = yield* DB.Service;
+    const db = yield* OplogDB.Service;
 
     const countPending = Effect.fn("EventRepo.countPending")(function* () {
       // Acknowledgements update these rows in place; no separate status is stored.
       return yield* db
         .find(
           pendingCountSelect.pipe(
-            Query.from(Tables.events),
-            Query.where(Query.isNull(Tables.events.commitSeq)),
+            Query.from(OplogTables.events),
+            Query.where(Query.isNull(OplogTables.events.commitSeq)),
           ),
         )
         .pipe(Effect.map(Option.match({ onNone: () => 0, onSome: (row) => row.count })));
@@ -40,13 +41,13 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
 
       return yield* db
         .find(
-          Query.insert(Tables.events, {
+          Query.insert(OplogTables.events, {
             recordId: event.recordId,
             payload: event.payload,
             createdAt: event.createdAt,
             id: event.id ?? nanoid(),
             commitSeq: event.commitSeq ?? null,
-          }).pipe(Query.returning(Tables.events.columns)),
+          }).pipe(Query.returning(OplogTables.events.columns)),
         )
         .pipe(EffectOption.getOrEffect(() => new DB.NotFoundError()));
     });
@@ -54,9 +55,9 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     const deleteByLocalSeq = Effect.fn("EventRepo.delete")(function* (localSeq: number) {
       return yield* db
         .find(
-          Query.delete(Tables.events).pipe(
-            Query.where(Query.eq(Tables.events.localSeq, localSeq)),
-            Query.returning(Tables.events.columns),
+          Query.delete(OplogTables.events).pipe(
+            Query.where(Query.eq(OplogTables.events.localSeq, localSeq)),
+            Query.returning(OplogTables.events.columns),
           ),
         )
         .pipe(EffectOption.getOrEffect(() => new DB.NotFoundError()));
@@ -65,8 +66,8 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     const findByEventId = Effect.fn("EventRepo.findByEventId")(function* (eventId: string) {
       return yield* db.find(
         eventSelect.pipe(
-          Query.from(Tables.events),
-          Query.where(Query.eq(Tables.events.id, eventId)),
+          Query.from(OplogTables.events),
+          Query.where(Query.eq(OplogTables.events.id, eventId)),
         ),
       );
     });
@@ -74,9 +75,9 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     const findPending = Effect.fn("EventRepo.findPending")(function* (limit: number) {
       const events = yield* db.query(
         eventSelect.pipe(
-          Query.from(Tables.events),
-          Query.where(Query.isNull(Tables.events.commitSeq)),
-          Query.orderBy(Tables.events.localSeq, "asc"),
+          Query.from(OplogTables.events),
+          Query.where(Query.isNull(OplogTables.events.commitSeq)),
+          Query.orderBy(OplogTables.events.localSeq, "asc"),
           Query.limit(limit),
         ),
       );
@@ -86,7 +87,10 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
 
     const listAllForBackup = Effect.fn("EventRepo.listAllForBackup")(function* () {
       const events = yield* db.query(
-        eventSelect.pipe(Query.from(Tables.events), Query.orderBy(Tables.events.localSeq, "asc")),
+        eventSelect.pipe(
+          Query.from(OplogTables.events),
+          Query.orderBy(OplogTables.events.localSeq, "asc"),
+        ),
       );
 
       return events;
@@ -107,10 +111,10 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
           Array.chunksOf(events, IMPORT_BACKUP_BATCH_SIZE),
           (chunk) => {
             return db.query(
-              Query.insert(Tables.events).pipe(
+              Query.insert(OplogTables.events).pipe(
                 Query.from(
                   DB.values(
-                    Tables.events,
+                    OplogTables.events,
                     Array.map(chunk, (event) => ({
                       recordId: event.recordId,
                       payload: event.payload,
@@ -119,7 +123,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
                     })),
                   ),
                 ),
-                Query.returning(Tables.events.columns),
+                Query.returning(OplogTables.events.columns),
               ),
             );
           },
@@ -132,7 +136,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     });
 
     const getLastCommitSeq = Effect.fn("EventRepo.getLastCommitSeq")(function* () {
-      const result = yield* db.find(lastCommitSelect.pipe(Query.from(Tables.events)));
+      const result = yield* db.find(lastCommitSelect.pipe(Query.from(OplogTables.events)));
 
       return pipe(
         result,
@@ -143,18 +147,30 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
 
     const getMaxLocalSeq = Effect.fn("EventRepo.getMaxLocalSeq")(function* () {
       return yield* db
-        .find(maxLocalSeqSelect.pipe(Query.from(Tables.events)))
+        .find(maxLocalSeqSelect.pipe(Query.from(OplogTables.events)))
         .pipe(Effect.map(Option.match({ onNone: () => 0, onSome: (row) => row.localSeq ?? 0 })));
     });
 
-    const findAfterLocalSeq = Effect.fn("EventRepo.findAfterLocalSeq")(function* (
-      afterLocalSeq: number,
-    ) {
+    const findBetweenLocalSeq = Effect.fn("EventRepo.findBetweenLocalSeq")(function* ({
+      afterLocalSeq,
+      upToLocalSeq,
+      limit,
+    }: {
+      afterLocalSeq: number;
+      upToLocalSeq: number;
+      limit: number;
+    }) {
       return yield* db.query(
         eventSelect.pipe(
-          Query.from(Tables.events),
-          Query.where(Query.gt(Tables.events.localSeq, afterLocalSeq)),
-          Query.orderBy(Tables.events.localSeq, "asc"),
+          Query.from(OplogTables.events),
+          Query.where(
+            Query.and(
+              Query.gt(OplogTables.events.localSeq, afterLocalSeq),
+              Query.lte(OplogTables.events.localSeq, upToLocalSeq),
+            ),
+          ),
+          Query.orderBy(OplogTables.events.localSeq, "asc"),
+          Query.limit(limit),
         ),
       );
     });
@@ -164,9 +180,9 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     ) {
       const stream = yield* db.reactiveQuery(
         eventSelect.pipe(
-          Query.from(Tables.events),
-          Query.where(Query.eq(Tables.events.recordId, recordId)),
-          Query.orderBy(Tables.events.localSeq, "asc"),
+          Query.from(OplogTables.events),
+          Query.where(Query.eq(OplogTables.events.recordId, recordId)),
+          Query.orderBy(OplogTables.events.localSeq, "asc"),
         ),
       );
 
@@ -179,9 +195,9 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     ) {
       const events = yield* db.query(
         eventSelect.pipe(
-          Query.from(Tables.events),
-          Query.where(Query.eq(Tables.events.recordId, recordId)),
-          Query.orderBy(Tables.events.localSeq, "asc"),
+          Query.from(OplogTables.events),
+          Query.where(Query.eq(OplogTables.events.recordId, recordId)),
+          Query.orderBy(OplogTables.events.localSeq, "asc"),
         ),
       );
 
@@ -199,15 +215,15 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     }) {
       const events = yield* db.query(
         eventSelect.pipe(
-          Query.from(Tables.events),
+          Query.from(OplogTables.events),
           Query.where(
             Query.and(
-              Query.eq(Tables.events.recordId, recordId),
-              Query.gt(Tables.events.localSeq, afterLocalSeq),
-              Query.lte(Tables.events.localSeq, upToLocalSeq),
+              Query.eq(OplogTables.events.recordId, recordId),
+              Query.gt(OplogTables.events.localSeq, afterLocalSeq),
+              Query.lte(OplogTables.events.localSeq, upToLocalSeq),
             ),
           ),
-          Query.orderBy(Tables.events.localSeq, "asc"),
+          Query.orderBy(OplogTables.events.localSeq, "asc"),
         ),
       );
 
@@ -217,9 +233,9 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     const streamHasPending = Effect.fn("EventRepo.streamHasPending")(function* () {
       const stream = yield* db.reactiveQuery(
         localSeqSelect.pipe(
-          Query.from(Tables.events),
-          Query.where(Query.isNull(Tables.events.commitSeq)),
-          Query.orderBy(Tables.events.localSeq, "asc"),
+          Query.from(OplogTables.events),
+          Query.where(Query.isNull(OplogTables.events.commitSeq)),
+          Query.orderBy(OplogTables.events.localSeq, "asc"),
           Query.limit(1),
         ),
       );
@@ -236,14 +252,14 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     }) {
       const stream = yield* db.reactiveQuery(
         eventSelect.pipe(
-          Query.from(Tables.events),
+          Query.from(OplogTables.events),
           Query.where(
             Query.and(
-              Query.eq(Tables.events.recordId, recordId),
-              Query.gt(Tables.events.localSeq, afterLocalSeq),
+              Query.eq(OplogTables.events.recordId, recordId),
+              Query.gt(OplogTables.events.localSeq, afterLocalSeq),
             ),
           ),
-          Query.orderBy(Tables.events.localSeq, "asc"),
+          Query.orderBy(OplogTables.events.localSeq, "asc"),
         ),
       );
 
@@ -256,9 +272,9 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     ) {
       const stream = yield* db.reactiveQuery(
         eventSelect.pipe(
-          Query.from(Tables.events),
-          Query.where(Query.gt(Tables.events.localSeq, afterLocalSeq)),
-          Query.orderBy(Tables.events.localSeq, "asc"),
+          Query.from(OplogTables.events),
+          Query.where(Query.gt(OplogTables.events.localSeq, afterLocalSeq)),
+          Query.orderBy(OplogTables.events.localSeq, "asc"),
           Query.limit(limit),
         ),
       );
@@ -275,11 +291,11 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     }) {
       return yield* db
         .find(
-          Query.update(Tables.events, {
+          Query.update(OplogTables.events, {
             commitSeq,
           }).pipe(
-            Query.where(Query.eq(Tables.events.id, eventId)),
-            Query.returning(Tables.events.columns),
+            Query.where(Query.eq(OplogTables.events.id, eventId)),
+            Query.returning(OplogTables.events.columns),
           ),
         )
         .pipe(EffectOption.getOrEffect(() => new DB.NotFoundError()));
@@ -289,7 +305,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       create,
       deleteByLocalSeq,
       findByEventId,
-      findAfterLocalSeq,
+      findBetweenLocalSeq,
       getLastCommitSeq,
       getMaxLocalSeq,
       importBackupEvents,
@@ -306,16 +322,17 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     };
   }),
 }) {
-  static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(DB.Service.layer));
+  static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(OplogDB.Service.layer));
 }
 
+export type Repo = (typeof Service)["Service"];
+
 const pendingCountSelect = Query.select({
-  count: Cast.to(Query.count(Tables.events.localSeq), Type.int()),
+  count: Cast.to(Query.count(OplogTables.events.localSeq), Type.int()),
 });
 
-const eventSelect: ReturnType<typeof Query.select<typeof Tables.events.columns>> = Query.select(
-  Tables.events.columns,
-);
+const eventSelect: ReturnType<typeof Query.select<typeof OplogTables.events.columns>> =
+  Query.select(OplogTables.events.columns);
 
 export type Record = Query.ResultRow<typeof eventSelect>;
 
@@ -327,11 +344,11 @@ export type Create = Types.MergeRight<
   }
 >;
 
-const lastCommitSelect = Query.select({ commitSeq: Query.max(Tables.events.commitSeq) });
+const lastCommitSelect = Query.select({ commitSeq: Query.max(OplogTables.events.commitSeq) });
 
-const maxLocalSeqSelect = Query.select({ localSeq: Query.max(Tables.events.localSeq) });
+const maxLocalSeqSelect = Query.select({ localSeq: Query.max(OplogTables.events.localSeq) });
 
-const localSeqSelect = Query.select({ localSeq: Tables.events.localSeq });
+const localSeqSelect = Query.select({ localSeq: OplogTables.events.localSeq });
 
 const sameEventSequence = Array.makeEquivalence(
   Equivalence.mapInput(Equivalence.Number, (event: Record) => event.localSeq),

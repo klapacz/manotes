@@ -32,6 +32,7 @@ import { ExecuteScript } from "@manotes/shared/execute-script";
 import { NodeTestRuntime } from "./node-runtime";
 import { BacklinkLabels } from "@manotes/shared/backlink-labels";
 import { CliList } from "@manotes/shared/list";
+import { EventLog } from "@manotes/shared/event-log.service";
 import { ExecuteApi } from "@manotes/shared/execute-api";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { YSchema } from "@manotes/shared/y-schema";
@@ -46,6 +47,7 @@ const INITIAL_MARKDOWN = dedent`
 
 type RuntimeServices =
   | DB.Service
+  | EventLog.Service
   | EventRepo.Service
   | Materializer.Service
   | RecordRepo.Service
@@ -1518,6 +1520,7 @@ async function runIntegration(
       DB.Config.of({
         localGraphId: "test-graph",
         databasePath: path.join(workspace, "db.sqlite"),
+        oplogDatabasePath: path.join(workspace, "oplog.sqlite"),
       }),
     );
 

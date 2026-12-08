@@ -37,6 +37,10 @@ export class Service extends Context.Service<Service>()("GraphAccess.Commands.De
             recursive: true,
           }).pipe(Effect.catchTag("NotFoundError", () => Effect.void));
 
+          yield* OPFS.removeEntryFromOpfsRoot(GraphRuntimeDBResolution.getOplogPath(localGraphId), {
+            recursive: true,
+          }).pipe(Effect.catchTag("NotFoundError", () => Effect.void));
+
           yield* LocalRegistry.Repo.deleteLocalGraph({ localGraphId });
         }),
       );

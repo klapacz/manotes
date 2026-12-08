@@ -13,6 +13,7 @@ import {
 } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { DB } from "@manotes/shared/db.service";
+import { OplogDB } from "@manotes/shared/oplog-db.service";
 import { GraphWorkerClient } from "../graph-worker.client";
 import type { RecordSchema } from "@manotes/shared/record.schema";
 import { AudioMemoFiles } from "./files";
@@ -73,7 +74,10 @@ export const make = Effect.fn("AudioMemoSession.make")(function* (
   element: HTMLElement,
   draft: Draft,
 ) {
-  const services = yield* Effect.context<DB.Service | GraphWorkerClient.Service | Scope.Scope>();
+  const services = yield* Effect.context<
+    OplogDB.Service | GraphWorkerClient.Service | Scope.Scope
+  >();
+
   const { localGraphId } = yield* DB.Config;
   const ref = yield* SubscriptionRef.make<Result>(AsyncResult.initial(true));
   const reload = yield* SubscriptionRef.make(0);
@@ -86,7 +90,7 @@ export const make = Effect.fn("AudioMemoSession.make")(function* (
   const attempt = Effect.fn("AudioMemoSession.attempt")(function* (
     operation: SessionError["operation"],
     previous: Result,
-    job: Effect.Effect<Phase, unknown, DB.Service | GraphWorkerClient.Service | Scope.Scope>,
+    job: Effect.Effect<Phase, unknown, OplogDB.Service | GraphWorkerClient.Service | Scope.Scope>,
   ) {
     // Saving and cancellation claim the state under the same ref lock.
     const waiting = yield* SubscriptionRef.updateAndGet(ref, (current) => {

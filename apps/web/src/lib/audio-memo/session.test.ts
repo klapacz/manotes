@@ -15,6 +15,7 @@ import {
 import { RpcTest } from "effect/rpc";
 import { AsyncResult } from "effect/reactivity";
 import { DB } from "@manotes/shared/db.service";
+import { OplogDB } from "@manotes/shared/oplog-db.service";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { AudioMemoFiles } from "./files";
 import { AudioMemoRecorder } from "./recorder";
@@ -100,10 +101,11 @@ it.each(["retry", "remove"] as const)(
           intent: recording.intent,
         }).pipe(
           Effect.provideService(GraphWorkerClient.Service, { client }),
-          Effect.provideService(DB.Service, testDB),
+          Effect.provideService(OplogDB.Service, testDB),
           Effect.provideService(DB.Config, {
             localGraphId: "test-graph",
             databasePath: "test.db",
+            oplogDatabasePath: "test.oplog.db",
           }),
         );
 
@@ -263,8 +265,12 @@ it.each(["recording", "saving"] as const)(
           intent,
         }).pipe(
           Scope.provide(scope),
-          Effect.provideService(DB.Config, { localGraphId: "test-graph", databasePath: "test.db" }),
-          Effect.provideService(DB.Service, testDB),
+          Effect.provideService(DB.Config, {
+            localGraphId: "test-graph",
+            databasePath: "test.db",
+            oplogDatabasePath: "test.oplog.db",
+          }),
+          Effect.provideService(OplogDB.Service, testDB),
           Effect.provideService(GraphWorkerClient.Service, { client }),
         );
 
@@ -296,7 +302,7 @@ it.each(["recording", "saving"] as const)(
   },
 );
 
-const testDB = DB.Service.of({
+const testDB = OplogDB.Service.of({
   query: () => Effect.die("Unexpected query"),
   execute: () => Effect.die("Unexpected execute"),
   jsonArrayFrom: () => {

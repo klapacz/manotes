@@ -3,6 +3,7 @@ import { DateTime, Effect, Option, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { nanoid } from "nanoid";
 import { DB } from "@manotes/shared/db.service";
+import { OplogDB } from "@manotes/shared/oplog-db.service";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
@@ -81,13 +82,13 @@ const transcribeFile = Effect.fn("AudioMemoService.transcribeFile")(
   Effect.provide(FetchHttpClient.layer),
 );
 
-// Both events and recording completion live in the graph DB. No checkpoint wait
+// Both events and recording completion live in the oplog DB. No checkpoint wait
 // may run inside this transaction: the materializer needs to acquire the DB itself.
 const publish = Effect.fn("AudioMemoService.publish")(function* (
   { path, recordedAt, recordId, intent }: AudioMemoRepo.Record,
   transcript: string,
 ) {
-  const db = yield* DB.Service;
+  const db = yield* OplogDB.Service;
   const events = yield* EventRepo.Service;
   const checkpoint = yield* MaterializationCheckpointRepo.Service;
   const categoryId = yield* getCategoryRecordId();

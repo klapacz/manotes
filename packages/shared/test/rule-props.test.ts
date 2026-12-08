@@ -767,7 +767,13 @@ function runIntegration(program: Effect.Effect<void, unknown, Services>) {
   return Effect.runPromise(
     program.pipe(
       Effect.provide(services),
-      Effect.provide(Layer.succeed(DB.Config, { localGraphId: "test", databasePath: ":memory:" })),
+      Effect.provide(
+        Layer.succeed(DB.Config, {
+          localGraphId: "test",
+          databasePath: ":memory:",
+          oplogDatabasePath: ":memory:",
+        }),
+      ),
       Effect.provide(NodeServices.layer),
       Effect.provide(NodeCrypto.layer),
       Effect.provide(Reactivity.layer),

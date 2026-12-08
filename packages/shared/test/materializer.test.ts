@@ -461,7 +461,13 @@ function runIntegration(
       Effect.provide(
         MaterializerAttrs.Service.layer.pipe(Layer.provideMerge(NodeTestRuntime.runtimeLayer)),
       ),
-      Effect.provide(Layer.succeed(DB.Config, { localGraphId: "test", databasePath: ":memory:" })),
+      Effect.provide(
+        Layer.succeed(DB.Config, {
+          localGraphId: "test",
+          databasePath: ":memory:",
+          oplogDatabasePath: ":memory:",
+        }),
+      ),
       Effect.provide(NodeServices.layer),
       Effect.provide(NodeCrypto.layer),
       Effect.provide(Reactivity.layer),

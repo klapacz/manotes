@@ -1,6 +1,10 @@
 export * as DB from "@manotes/shared/db.service";
 
+export * as OplogDB from "@manotes/shared/oplog-db.service";
+
 export * as Tables from "./db.tables";
+
+export * as OplogTables from "./oplog.tables";
 
 export * as Migrator from "./migrator";
 

@@ -8,6 +8,8 @@ import { RpcGroup, RpcServer, RpcWorker } from "effect/rpc";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { DB } from "@manotes/shared/db.service";
+import { EventLog } from "@manotes/shared/event-log.service";
+import { OplogDB } from "@manotes/shared/oplog-db.service";
 import { EventRepo } from "@manotes/shared/event.repo";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { MaterializedEventService } from "./materialized-event.service";
@@ -24,7 +26,7 @@ import { GraphDedicatedRpc, GraphDedicatedInitialMessage } from "./graph.worker-
 import { SyncStatusCloud, SyncStatusLocal } from "@manotes/shared/graph-sync/status.schema";
 import { GraphSyncStatus } from "@manotes/shared/graph-sync/status";
 import { GraphRuntimeDBResolution } from "./graph-access/graph-runtime/db-resolution";
-import { SqlLive } from "./db/sql-live";
+import { OplogSqlLive, SqlLive } from "./db/sql-live";
 import { GraphSyncConfiguration } from "@manotes/shared/graph-sync/config";
 
 const bootstrapEffect = Effect.gen(function* () {
@@ -175,10 +177,13 @@ function buildServiceLayer(opts: {
     DB.Config.of({
       localGraphId: opts.localGraphId,
       databasePath: GraphRuntimeDBResolution.getPath(opts.localGraphId),
+      oplogDatabasePath: GraphRuntimeDBResolution.getOplogPath(opts.localGraphId),
     }),
   );
 
-  const DBWithConfigLayer = Layer.provideMerge(SqlLive, ConfigLayer);
+  const DBWithConfigLayer = Layer.mergeAll(SqlLive, OplogSqlLive).pipe(
+    Layer.provideMerge(ConfigLayer),
+  );
 
   const GraphSyncConfigLayer = Layer.succeed(
     GraphSyncConfiguration.Config,
@@ -187,6 +192,7 @@ function buildServiceLayer(opts: {
 
   return Layer.mergeAll(
     DB.Service.layer,
+    OplogDB.Service.layer,
     EventRepo.Service.layer,
     RecordRepo.Service.layer,
     Attrs.Service.layer,
@@ -201,9 +207,10 @@ function buildServiceLayer(opts: {
     Socket.layerWebSocketConstructorGlobal,
     Layer.succeed(References.MinimumLogLevel, "Debug"),
   ).pipe(
-    // Keep DB.Config in the final layer output because downstream effects
-    // still read it directly even after the service graph has been built.
+    // Keep DB.Config, SqlClients, and EventLog in the final layer output
+    // because downstream effects read them directly after build.
     Layer.provide(GraphSyncConfigLayer),
+    Layer.provideMerge(EventLog.Service.layer),
     Layer.provideMerge(DBWithConfigLayer),
   );
 }

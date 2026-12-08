@@ -15,7 +15,13 @@ import { NodeTestRuntime } from "./node-runtime";
 type CheckpointUpdate = Pick<Tables.MaterializationCheckpoint, "lastAppliedLocalSeq" | "updatedAt">;
 
 const database = NodeTestRuntime.dbLayer.pipe(
-  Layer.provide(Layer.succeed(DB.Config, { localGraphId: "graph", databasePath: ":memory:" })),
+  Layer.provide(
+    Layer.succeed(DB.Config, {
+      localGraphId: "graph",
+      databasePath: ":memory:",
+      oplogDatabasePath: ":memory:",
+    }),
+  ),
   Layer.provide(NodeServices.layer),
   Layer.provide(NodeCrypto.layer),
   Layer.provide(Reactivity.layer),

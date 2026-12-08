@@ -1,8 +1,7 @@
 import { Context, Effect, Layer } from "effect";
-import { SqlClient } from "effect/sql";
-import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
 import { DB } from "@manotes/shared/db.service";
-import { SqlLive } from "../../db/sql-live";
+import { OplogDB } from "@manotes/shared/oplog-db.service";
+import { OplogSqlLive, SqlLive } from "../../db/sql-live";
 import { Migrator } from "../../migrator";
 import { GraphRuntimeDBResolution } from "./db-resolution";
 
@@ -13,20 +12,31 @@ export const layer = Effect.fnUntraced(function* (opts: { readonly localGraphId:
     DB.Config.of({
       localGraphId: opts.localGraphId,
       databasePath: GraphRuntimeDBResolution.getPath(opts.localGraphId),
+      oplogDatabasePath: GraphRuntimeDBResolution.getOplogPath(opts.localGraphId),
     }),
   );
 
-  const sqlLayer = Layer.provideMerge(SqlLive, configLayer);
-  const dbLayer = Layer.provideMerge(DB.Service.layer, sqlLayer);
-  const context = yield* Layer.build(dbLayer);
-
-  yield* Migrator.migrate.pipe(Effect.provide(context));
-
-  return Layer.succeedContext(
-    context.pipe(
-      Context.pick(DB.Config, DB.Service, SqliteWasmClient.SqliteClient, SqlClient.SqlClient),
-    ),
+  const projectionLayer = DB.Service.layer.pipe(
+    Layer.provideMerge(SqlLive),
+    Layer.provideMerge(configLayer),
   );
+
+  const oplogLayer = OplogDB.Service.layer.pipe(
+    Layer.provideMerge(OplogSqlLive),
+    Layer.provideMerge(configLayer),
+  );
+
+  const [projectionContext, oplogContext] = yield* Effect.zip(
+    Layer.build(projectionLayer).pipe(
+      Effect.tap((context) => Migrator.migrate.pipe(Effect.provide(context))),
+    ),
+    Layer.build(oplogLayer).pipe(
+      Effect.tap((context) => Migrator.migrateOplog.pipe(Effect.provide(context))),
+    ),
+    { concurrent: true },
+  );
+
+  return Layer.succeedContext(Context.merge(projectionContext, oplogContext));
 }, Layer.unwrap);
 
 export * as GraphDatabase from "./database";

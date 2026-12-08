@@ -13,7 +13,7 @@ import {
 } from "effect";
 import * as Y from "yjs";
 import { DB } from "./db.service";
-import { EventRepo } from "./event.repo";
+import { EventLog } from "./event-log.service";
 import { MaterializationCheckpointRepo } from "./materialization-checkpoint.repo";
 import { BacklinkService } from "./materializer/backlink/service";
 import { MaterializerAttrs } from "./materializer/attrs.service";
@@ -33,7 +33,7 @@ const CATCH_UP_BATCH_SIZE = 10_000;
 export class Service extends Context.Service<Service>()("Materializer.Service", {
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
-    const eventRepo = yield* EventRepo.Service;
+    const eventLog = yield* EventLog.Service;
     const recordRepo = yield* RecordRepo.Service;
     const backlinkService = yield* BacklinkService.Service;
     const attrsService = yield* MaterializerAttrs.Service;
@@ -46,7 +46,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
         if (Option.isSome(recordOption)) {
           const record = recordOption.value;
 
-          const events = yield* eventRepo.findForRecordBetweenIds({
+          const events = yield* eventLog.findForRecordBetweenIds({
             recordId,
             afterLocalSeq: record.lastEventLocalSeq,
             upToLocalSeq,
@@ -80,7 +80,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
           return;
         }
 
-        const events = yield* eventRepo.findForRecordBetweenIds({
+        const events = yield* eventLog.findForRecordBetweenIds({
           recordId,
           afterLocalSeq: 0,
           upToLocalSeq,
@@ -120,7 +120,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
       lastAppliedLocalSeq: number,
       batchSize: number,
     ) {
-      const stream = yield* eventRepo.streamAfterGlobalId(lastAppliedLocalSeq, batchSize);
+      const stream = yield* eventLog.streamAfterGlobalId(lastAppliedLocalSeq, batchSize);
 
       const nextBatch = yield* stream.pipe(
         Stream.filter(Array.isReadonlyArrayNonEmpty),
@@ -168,7 +168,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
     // A batch may include newer events, but later writes do not extend the target.
     const catchUp = Effect.fn("MaterializerService.catchUp")(function* () {
       let lastAppliedLocalSeq = yield* checkpointRepo.getLastAppliedLocalSeq();
-      const targetLocalSeq = yield* eventRepo.getMaxLocalSeq();
+      const targetLocalSeq = yield* eventLog.getMaxLocalSeq();
       yield* Effect.logInfo(
         `Catching up materializer from global cursor ${lastAppliedLocalSeq} to ${targetLocalSeq}`,
       );
@@ -201,7 +201,6 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
     Layer.provide(DB.Service.layer),
-    Layer.provide(EventRepo.Service.layer),
     Layer.provide(RecordRepo.Service.layer),
     Layer.provide(BacklinkService.Service.layer),
     Layer.provide(MaterializerAttrs.Service.layer),

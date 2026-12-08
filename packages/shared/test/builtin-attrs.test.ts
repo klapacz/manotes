@@ -996,7 +996,13 @@ function makeDevice() {
         graphKey: new Uint8Array(32).fill(7),
       }),
     ),
-    Layer.provide(Layer.succeed(DB.Config, { localGraphId: "graph", databasePath: ":memory:" })),
+    Layer.provide(
+      Layer.succeed(DB.Config, {
+        localGraphId: "graph",
+        databasePath: ":memory:",
+        oplogDatabasePath: ":memory:",
+      }),
+    ),
     Layer.provide(NodeServices.layer),
     Layer.provide(NodeCrypto.layer),
     Layer.provide(Reactivity.layer),

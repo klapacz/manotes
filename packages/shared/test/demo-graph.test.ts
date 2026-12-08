@@ -49,7 +49,11 @@ it("imports untitled Notes and titled Pages presets with Notes as default", asyn
       Effect.provide(
         PresetRecordRepo.Service.layer.pipe(Layer.provideMerge(NodeTestRuntime.runtimeLayer)),
       ),
-      Effect.provideService(DB.Config, { localGraphId: "demo-test", databasePath: ":memory:" }),
+      Effect.provideService(DB.Config, {
+        localGraphId: "demo-test",
+        databasePath: ":memory:",
+        oplogDatabasePath: ":memory:",
+      }),
       Effect.provide(NodeServices.layer),
       Effect.provide(NodeCrypto.layer),
       Effect.provide(Reactivity.layer),

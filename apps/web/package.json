@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "vp test run",
-    "db": "effectdb migrate generate"
+    "db": "effectdb migrate generate",
+    "db:oplog": "effectdb migrate generate --config effectdb.oplog.config.ts"
   },
   "dependencies": {
     "@earendil-works/pi-codemode": "^1.2.0",

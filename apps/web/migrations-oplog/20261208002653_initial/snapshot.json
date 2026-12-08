@@ -1,0 +1,193 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "id": "d1b00caf-2732-4f0b-9add-9d9e3100655f",
+  "prevIds": ["00000000-0000-0000-0000-000000000000"],
+  "ddl": [
+    {
+      "name": "events",
+      "entityType": "tables"
+    },
+    {
+      "name": "recordings",
+      "entityType": "tables"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "name": "localSeq",
+      "entityType": "columns",
+      "table": "events"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "recordId",
+      "entityType": "columns",
+      "table": "events"
+    },
+    {
+      "type": "BLOB",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "payload",
+      "entityType": "columns",
+      "table": "events"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "createdAt",
+      "entityType": "columns",
+      "table": "events"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "events"
+    },
+    {
+      "type": "INTEGER",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "commitSeq",
+      "entityType": "columns",
+      "table": "events"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "path",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "recordedAt",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "mimeType",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "INTEGER",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "durationMs",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "state",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "recordId",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "intent",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "columns": ["path"],
+      "nameExplicit": false,
+      "name": "recordings_pk",
+      "entityType": "pks",
+      "table": "recordings"
+    },
+    {
+      "columns": ["localSeq"],
+      "nameExplicit": false,
+      "name": "events_pk",
+      "table": "events",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
+        {
+          "value": "recordId",
+          "isExpression": false
+        },
+        {
+          "value": "localSeq",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "events_record_id_local_seq_idx",
+      "entityType": "indexes",
+      "table": "events"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "events_id_unique",
+      "entityType": "uniques",
+      "table": "events"
+    },
+    {
+      "columns": ["commitSeq"],
+      "nameExplicit": false,
+      "name": "events_commitSeq_unique",
+      "entityType": "uniques",
+      "table": "events"
+    }
+  ],
+  "renames": []
+}
