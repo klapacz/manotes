@@ -1,26 +1,26 @@
 /**
- * Wraps local event-log reads and writes used by graph sync.
+ * Wraps local op-log reads and writes used by graph sync.
  */
-import { Array, Effect, Layer, Option, pipe, Context } from "effect";
-import { OplogDB } from "../oplog-db.service";
-import { EventRepo } from "../event.repo";
-import { GraphSyncMessages } from "./contract/messages";
-import { MAX_EVENTS_PER_COMMIT } from "./contract/limits";
-import { GraphSyncMachineErrors } from "./machine/errors";
-import { GraphSyncEncryption } from "./encryption/service";
-import { GraphSyncEncryptionSchema } from "./encryption/schema";
+import { Array, Context, Effect, Layer, Match, Option, pipe } from "effect";
 import type { NonEmptyReadonlyArray } from "effect/Array";
+import { OplogDB } from "../oplog-db.service";
+import { Oplog } from "../oplog.service";
+import { MAX_EVENTS_PER_COMMIT } from "./contract/limits";
+import { GraphSyncMessages } from "./contract/messages";
+import { GraphSyncEncryptionSchema } from "./encryption/schema";
+import { GraphSyncEncryption } from "./encryption/service";
+import { GraphSyncMachineErrors } from "./machine/errors";
 
 export const PUSH_BATCH_SIZE = MAX_EVENTS_PER_COMMIT;
 
 export class Service extends Context.Service<Service>()("GraphSyncEventLogService", {
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
-    const eventRepo = yield* EventRepo.Service;
+    const oplog = yield* Oplog.Service;
     const graphSyncEncryption = yield* GraphSyncEncryption.Service;
 
     const getLastCommitSeq = Effect.fn("GraphSyncEventLogService.getLastCommitSeq")(function* () {
-      return yield* eventRepo.getLastCommitSeq();
+      return yield* oplog.getLastCommitSeq();
     });
 
     const ensureLastCommitSeqEquals = Effect.fn(
@@ -37,7 +37,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
     });
 
     /**
-     * Applies a validated contiguous committed suffix to the local event log.
+     * Applies a validated contiguous committed suffix to the local op log.
      *
      * Committed rows must stay a gap-free prefix locally because reconnect
      * state is derived from `max(commitSeq)`.
@@ -69,15 +69,15 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
                   });
                 }
 
-                const existing = yield* eventRepo.findByEventId(event.id);
+                const existing = yield* oplog.findByOpId(event.id);
 
                 yield* Option.match(existing, {
                   onSome: Effect.fnUntraced(function* (existing) {
-                    // Local optimistic writes reuse the same event id, so a commit
+                    // Local optimistic writes reuse the same op id, so a commit
                     // ack turns the pending row into a committed one in place.
                     if (existing.commitSeq === null) {
-                      return yield* eventRepo.markCommitted({
-                        eventId: event.id,
+                      return yield* oplog.markCommitted({
+                        opId: event.id,
                         commitSeq: event.commitSeq,
                       });
                     }
@@ -91,8 +91,6 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
                     }
                   }),
                   onNone: Effect.fnUntraced(function* () {
-                    // Replayed remote events arrive through the same local log so
-                    // downstream materialization and tab sync keep using one path.
                     const envelope = yield* GraphSyncEncryptionSchema.decodeEnvelope(
                       new Uint8Array(event.payload),
                     );
@@ -104,13 +102,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
                       envelope,
                     });
 
-                    yield* eventRepo.create({
-                      recordId: decrypted.recordId,
-                      payload: decrypted.payload,
-                      createdAt: event.createdAt,
-                      id: event.id,
-                      commitSeq: event.commitSeq,
-                    });
+                    yield* oplog.appendRemoteOp(toRemoteOpInput(event, decrypted));
                   }),
                 });
               });
@@ -126,32 +118,32 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
      * `commitSeq`, using the current committed prefix as `baseCommitSeq`.
      */
     const getPendingCommit = Effect.fn("GraphSyncEventLogService.getPendingCommit")(function* () {
-      const pending = yield* eventRepo.findPending(PUSH_BATCH_SIZE);
+      const pending = yield* oplog.findPendingOps(PUSH_BATCH_SIZE);
 
       if (!Array.isReadonlyArrayNonEmpty(pending)) return Option.none();
 
-      const baseCommitSeq = yield* eventRepo.getLastCommitSeq();
+      const baseCommitSeq = yield* oplog.getLastCommitSeq();
 
       const events = yield* Effect.forEach(
         pending,
-        Effect.fnUntraced(function* (event) {
-          const streamRef = yield* graphSyncEncryption.deriveRecordStreamRef(event.recordId);
+        Effect.fnUntraced(function* (op) {
+          const body = yield* toEncryptionBody(op);
+          const streamRef = yield* graphSyncEncryption.deriveOpStreamRef(body);
 
           const encryptedPayload = yield* graphSyncEncryption.encryptEventBody({
-            id: event.id,
+            id: op.id,
             streamRef,
-            createdAt: event.createdAt,
-            recordId: event.recordId,
-            payload: event.payload,
+            createdAt: op.createdAt,
+            body,
           });
 
           const encodedEnvelope = yield* GraphSyncEncryptionSchema.encodeEnvelope(encryptedPayload);
 
           return new GraphSyncMessages.PendingEvent({
-            id: event.id,
+            id: op.id,
             streamRef,
             payload: encodedEnvelope,
-            createdAt: event.createdAt,
+            createdAt: op.createdAt,
           });
         }),
       );
@@ -172,8 +164,86 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
     Layer.provide(OplogDB.Service.layer),
-    Layer.provide(EventRepo.Service.layer),
+    Layer.provide(Oplog.Service.layer),
     Layer.provide(GraphSyncEncryption.Service.layer),
+  );
+}
+
+function toEncryptionBody(op: Oplog.OpWithParents) {
+  return Match.value(op._tag).pipe(
+    Match.when("event", () => {
+      if (op.recordId === null || op.payload === null) {
+        return Effect.fail(
+          new GraphSyncEncryption.EventEncryptionError({
+            cause: new Error(`Op ${op.id} ("event") is missing recordId or payload`),
+          }),
+        );
+      }
+
+      return Effect.succeed<GraphSyncEncryptionSchema.Body>(
+        GraphSyncEncryptionSchema.BodySchema.cases.event.make({
+          branchId: op.branchId,
+          parents: op.parents,
+          recordId: op.recordId,
+          payload: op.payload,
+        }),
+      );
+    }),
+    Match.when("merge", () => {
+      return Effect.succeed<GraphSyncEncryptionSchema.Body>(
+        GraphSyncEncryptionSchema.BodySchema.cases.merge.make({
+          branchId: op.branchId,
+          parents: op.parents,
+        }),
+      );
+    }),
+    Match.when("abandon", () => {
+      return Effect.succeed<GraphSyncEncryptionSchema.Body>(
+        GraphSyncEncryptionSchema.BodySchema.cases.abandon.make({
+          branchId: op.branchId,
+          parents: op.parents,
+        }),
+      );
+    }),
+    Match.exhaustive,
+  );
+}
+
+function toRemoteOpInput(
+  event: GraphSyncMessages.CommittedEvent,
+  body: GraphSyncEncryptionSchema.Body,
+): Oplog.AppendRemoteOpInput {
+  return Match.value(body).pipe(
+    Match.tag("event", (body) => {
+      return Oplog.AppendRemoteOpInput.event({
+        id: event.id,
+        commitSeq: event.commitSeq,
+        branchId: body.branchId,
+        parents: body.parents,
+        recordId: body.recordId,
+        payload: body.payload,
+        createdAt: event.createdAt,
+      });
+    }),
+    Match.tag("merge", (body) => {
+      return Oplog.AppendRemoteOpInput.merge({
+        id: event.id,
+        commitSeq: event.commitSeq,
+        branchId: body.branchId,
+        parents: body.parents,
+        createdAt: event.createdAt,
+      });
+    }),
+    Match.tag("abandon", (body) => {
+      return Oplog.AppendRemoteOpInput.abandon({
+        id: event.id,
+        commitSeq: event.commitSeq,
+        branchId: body.branchId,
+        parents: body.parents,
+        createdAt: event.createdAt,
+      });
+    }),
+    Match.exhaustive,
   );
 }
 

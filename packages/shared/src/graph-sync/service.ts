@@ -12,7 +12,7 @@ import {
   SubscriptionRef,
 } from "effect";
 import { Socket } from "effect/socket";
-import { EventRepo } from "../event.repo";
+import { Oplog } from "../oplog.service";
 import { GraphSyncEventLog } from "./event-log.service";
 import { Session } from "./machine/session";
 import { GraphSyncStatus } from "./status";
@@ -21,9 +21,11 @@ import { SyncStatusCloud } from "./status.schema";
 export class Service extends Context.Service<Service>()("GraphSyncService", {
   make: Effect.gen(function* () {
     const status = yield* GraphSyncStatus.Ref;
+    const oplog = yield* Oplog.Service;
 
     const run = Effect.fn("GraphSyncService.run")(function* () {
       return yield* Session.run().pipe(
+        Effect.provideService(Oplog.Service, oplog),
         Effect.tapCause(
           Effect.fn(function* (cause) {
             const syncState = Option.match(Cause.findErrorOption(cause), {
@@ -65,7 +67,7 @@ export class Service extends Context.Service<Service>()("GraphSyncService", {
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
-    Layer.provide(EventRepo.Service.layer),
+    Layer.provide(Oplog.Service.layer),
     Layer.provide(GraphSyncEventLog.Service.layer),
   );
 }

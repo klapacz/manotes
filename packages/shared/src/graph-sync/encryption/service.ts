@@ -1,5 +1,6 @@
+import { OplogTables } from "../../oplog.tables";
 import { RecordSchema } from "../../record.schema";
-import { Data, Effect, Layer, Context } from "effect";
+import { Data, Effect, Layer, Context, Predicate } from "effect";
 import { Aead, Mac, SecureRandom } from "effect/crypto";
 import { GraphSyncContext } from "../context";
 import { GraphSyncEncryptionSchema } from "./schema";
@@ -34,23 +35,39 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
     const deriveRecordStreamRef = Effect.fn("GraphSyncEncryptionService.deriveRecordStreamRef")(
       function* (recordId: RecordSchema.Id) {
         return yield* mac
-          .sign(streamRefKey, encodeStreamRefInput(recordId))
+          .sign(streamRefKey, encodeRecordStreamRefInput(recordId))
           .pipe(Effect.mapError((cause) => new StreamRefDerivationError({ cause })));
       },
     );
+
+    const deriveBranchStreamRef = Effect.fn("GraphSyncEncryptionService.deriveBranchStreamRef")(
+      function* (branchId: string) {
+        return yield* mac
+          .sign(streamRefKey, encodeBranchStreamRefInput(branchId))
+          .pipe(Effect.mapError((cause) => new StreamRefDerivationError({ cause })));
+      },
+    );
+
+    const deriveOpStreamRef = Effect.fn("GraphSyncEncryptionService.deriveOpStreamRef")(function* (
+      body: GraphSyncEncryptionSchema.Body,
+    ) {
+      if (Predicate.isTagged(body, "event") && body.branchId === OplogTables.MAIN_BRANCH) {
+        return yield* deriveRecordStreamRef(body.recordId);
+      }
+
+      return yield* deriveBranchStreamRef(body.branchId);
+    });
 
     const encryptEventBody = Effect.fn("GraphSyncEncryptionService.encryptEventBody")(function* ({
       id,
       streamRef,
       createdAt,
-      recordId,
-      payload,
+      body,
     }: {
       id: string;
       streamRef: Uint8Array<ArrayBufferLike>;
       createdAt: GraphSyncEncryptionSchema.CreatedAt;
-      recordId: RecordSchema.Id;
-      payload: Uint8Array<ArrayBufferLike>;
+      body: GraphSyncEncryptionSchema.Body;
     }) {
       const authenticatedMetadata = yield* remapError(
         GraphSyncEncryptionSchema.encodeAuthenticatedMetadata({
@@ -62,18 +79,15 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
         (cause) => new EventEncryptionError({ cause }),
       );
 
-      const body = yield* remapError(
-        GraphSyncEncryptionSchema.encodeBody({
-          recordId,
-          payload,
-        }),
+      const encodedBody = yield* remapError(
+        GraphSyncEncryptionSchema.encodeBody(body),
         (cause) => new EventEncryptionError({ cause }),
       );
 
       const iv = yield* random.randomBytes(EVENT_IV_LENGTH);
 
       const ciphertext = yield* aead
-        .encrypt(eventEncryptionKey, body, {
+        .encrypt(eventEncryptionKey, encodedBody, {
           nonce: iv,
           aad: authenticatedMetadata,
         })
@@ -121,6 +135,8 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
     });
 
     return {
+      deriveBranchStreamRef,
+      deriveOpStreamRef,
       deriveRecordStreamRef,
       encryptEventBody,
       decryptEventBody,
@@ -140,8 +156,12 @@ const EVENT_IV_LENGTH = 12;
 // format later.
 const STREAM_REF_CONTEXT = "manotes/graph-sync/stream-ref/v0";
 
-function encodeStreamRefInput(recordId: RecordSchema.Id) {
+function encodeRecordStreamRefInput(recordId: RecordSchema.Id) {
   return textEncoder.encode(`${STREAM_REF_CONTEXT}:${recordId}`);
+}
+
+function encodeBranchStreamRefInput(branchId: string) {
+  return textEncoder.encode(`${STREAM_REF_CONTEXT}:branch:${branchId}`);
 }
 
 const textEncoder = new TextEncoder();

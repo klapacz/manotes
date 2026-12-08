@@ -16,9 +16,21 @@ export const decodeEnvelope = Schema.decodeEffect(EnvelopeMsgPack);
 
 export const encodeEnvelope = Schema.encodeEffect(EnvelopeMsgPack);
 
-export const BodySchema = Schema.Struct({
-  recordId: RecordSchema.Id,
-  payload: Schema.Uint8Array,
+export const BodySchema = Schema.TaggedUnion({
+  event: {
+    branchId: Schema.NonEmptyString,
+    parents: Schema.Array(Schema.NonEmptyString),
+    recordId: RecordSchema.Id,
+    payload: Schema.Uint8Array,
+  },
+  merge: {
+    branchId: Schema.NonEmptyString,
+    parents: Schema.Array(Schema.NonEmptyString),
+  },
+  abandon: {
+    branchId: Schema.NonEmptyString,
+    parents: Schema.Array(Schema.NonEmptyString),
+  },
 });
 
 export type Body = Schema.Schema.Type<typeof BodySchema>;

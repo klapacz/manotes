@@ -5,7 +5,7 @@ import { Socket } from "effect/socket";
 import { Effect, Option, Predicate, Queue, Stream, SubscriptionRef } from "effect";
 import { decodeServerMessage, encodeClientMessage } from "../contract/codec";
 import { GraphSyncMessages } from "../contract/messages";
-import { EventRepo } from "../../event.repo";
+import { Oplog } from "../../oplog.service";
 import { GraphSyncContext } from "../context";
 import { GraphSyncRelay } from "../relay";
 import { GraphSyncStatus } from "../status";
@@ -21,7 +21,7 @@ import { SyncStatusCloud } from "../status.schema";
  * state machine stays the only place that decides when commits are allowed.
  */
 export const run = Effect.fn("GraphSyncMachineSession.run")(function* () {
-  const eventRepo = yield* EventRepo.Service;
+  const oplog = yield* Oplog.Service;
   const statusRef = yield* GraphSyncStatus.Ref;
 
   const inputQueue = yield* Queue.unbounded<
@@ -29,7 +29,7 @@ export const run = Effect.fn("GraphSyncMachineSession.run")(function* () {
     GraphSyncMachineErrors.RunnerQueueErrors
   >();
 
-  const hasPendingStream = yield* eventRepo.streamHasPending();
+  const hasPendingStream = yield* oplog.streamHasPending();
 
   yield* hasPendingStream.pipe(
     Stream.changes,
