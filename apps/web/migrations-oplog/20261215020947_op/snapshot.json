@@ -1,0 +1,298 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "id": "bf834c8f-2cdc-4ff0-aea2-87657a82ef9e",
+  "prevIds": ["d1b00caf-2732-4f0b-9add-9d9e3100655f"],
+  "ddl": [
+    {
+      "name": "op",
+      "entityType": "tables"
+    },
+    {
+      "name": "op_parent",
+      "entityType": "tables"
+    },
+    {
+      "name": "recordings",
+      "entityType": "tables"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": true,
+      "default": null,
+      "generated": null,
+      "name": "localSeq",
+      "entityType": "columns",
+      "table": "op"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "op"
+    },
+    {
+      "type": "INTEGER",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "commitSeq",
+      "entityType": "columns",
+      "table": "op"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "branchId",
+      "entityType": "columns",
+      "table": "op"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "_tag",
+      "entityType": "columns",
+      "table": "op"
+    },
+    {
+      "type": "TEXT",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "recordId",
+      "entityType": "columns",
+      "table": "op"
+    },
+    {
+      "type": "BLOB",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "payload",
+      "entityType": "columns",
+      "table": "op"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "createdAt",
+      "entityType": "columns",
+      "table": "op"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "opId",
+      "entityType": "columns",
+      "table": "op_parent"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "parentId",
+      "entityType": "columns",
+      "table": "op_parent"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "path",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "recordedAt",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "mimeType",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "INTEGER",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "durationMs",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "state",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "recordId",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "type": "TEXT",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "intent",
+      "entityType": "columns",
+      "table": "recordings"
+    },
+    {
+      "columns": ["opId"],
+      "tableTo": "op",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "fk_op_parent_opId_op_id_fk",
+      "entityType": "fks",
+      "table": "op_parent"
+    },
+    {
+      "columns": ["parentId"],
+      "tableTo": "op",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "fk_op_parent_parentId_op_id_fk",
+      "entityType": "fks",
+      "table": "op_parent"
+    },
+    {
+      "columns": ["opId", "parentId"],
+      "nameExplicit": false,
+      "name": "op_parent_pk",
+      "entityType": "pks",
+      "table": "op_parent"
+    },
+    {
+      "columns": ["path"],
+      "nameExplicit": false,
+      "name": "recordings_pk",
+      "entityType": "pks",
+      "table": "recordings"
+    },
+    {
+      "columns": ["localSeq"],
+      "nameExplicit": false,
+      "name": "events_pk",
+      "table": "op",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
+        {
+          "value": "recordId",
+          "isExpression": false
+        },
+        {
+          "value": "localSeq",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "op_record_id_local_seq_idx",
+      "entityType": "indexes",
+      "table": "op"
+    },
+    {
+      "columns": [
+        {
+          "value": "branchId",
+          "isExpression": false
+        },
+        {
+          "value": "localSeq",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "op_branch_id_local_seq_idx",
+      "entityType": "indexes",
+      "table": "op"
+    },
+    {
+      "columns": [
+        {
+          "value": "parentId",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "op_parent_parent_id_idx",
+      "entityType": "indexes",
+      "table": "op_parent"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "events_id_unique",
+      "entityType": "uniques",
+      "table": "op"
+    },
+    {
+      "columns": ["commitSeq"],
+      "nameExplicit": false,
+      "name": "events_commitSeq_unique",
+      "entityType": "uniques",
+      "table": "op"
+    }
+  ],
+  "renames": ["events->op"]
+}

@@ -10,6 +10,15 @@ Keep schemas for separate contracts and domain checks: Yjs documents, saved filt
 
 Use `DB.Service` for query execution and transactions. Single inserts and updates bind domain values through QB's column codecs. For bulk inserts, use `Query.from(DB.values(table, rows))`; the helper reuses insert bindings for dates, JSON and BLOBs. It accepts one row or a nonempty batch whose rows supply the same columns. Undefined mutation fields are omitted. An empty update fails instead of becoming a silent no-op.
 
+## Repository filters
+
+Keep a table's reusable predicates in `<entity>.filter.ts` beside its repository. See [OpFilter](../packages/shared/src/oplog/op.filter.ts) and the shared [Filters](../packages/shared/src/db.filters.ts) helpers.
+
+- Define `Filter` with `Filters.Make`. Named columns use their decoded, non-null types. Add fields for other conditions, such as `pending` or `afterLocalSeq`.
+- Accept `Filters.Optional<Filter>` in `filter` and combine predicates with `Query.andAll`. `Filters.whenDefined` requires a handler for each field and skips only `undefined`. Values such as `false` and `0` still produce predicates.
+- For a method that accepts fewer fields, list them explicitly and reuse their types, for example `branchId?: OpFilter.Filter["branchId"]`. Use `Filters.OptionalExcept` when the method accepts every field and requires some of them.
+- Keep ordering and limits in the repository. Share the query plan between reads and streams.
+
 ## Reactive queries
 
 `db.reactiveQuery(plan)` discovers table dependencies through `db.used-tables.ts`. The traversal follows aliases, joins, subqueries and CTEs, then deduplicates physical table names. Callers supply no table list.

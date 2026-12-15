@@ -1,6 +1,7 @@
 import { Query, type Scalar, type Type } from "effect-qb";
 
-type Predicate<Source extends string> = Scalar.Scalar<
+// QB's inferred predicates expose private types in generated declarations.
+export type Predicate<Source extends string> = Scalar.Scalar<
   boolean,
   ReturnType<typeof Type.boolean>,
   Scalar.Nullability,

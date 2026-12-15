@@ -1,6 +1,6 @@
 import type { RecordSchema } from "../record.schema";
 import { Array, Equal, Match, Option, Record, Schema, pipe } from "effect";
-import { Cast, Fragment, Json, Query, Scalar, Table, Type } from "effect-qb";
+import { Cast, Fragment, Json, Query, Table, Type } from "effect-qb";
 import { Tables } from "../db.tables";
 import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
@@ -16,15 +16,7 @@ export type Metadata = {
   readonly defs?: Attrs.Defs;
 };
 
-// Required for declaration output: QB's inferred return exposes private types and exceeds TS's size limit.
-type RecordPredicate = Scalar.Scalar<
-  boolean,
-  ReturnType<typeof Type.boolean>,
-  Scalar.Nullability,
-  "standard",
-  "scalar",
-  "records"
->;
+type RecordPredicate = DBPredicates.Predicate<"records">;
 
 const def = Table.alias(Tables.records, "prop_def");
 

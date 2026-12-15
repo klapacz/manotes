@@ -21,6 +21,10 @@ export const nodeSandbox = ExecuteScript.Sandbox.of({
   make: (options) => new CodemodeSandbox(options),
 });
 
+export const oplogMigrations = EffectDbSqliteFiles.readMigrations(
+  fileURLToPath(new URL("../../../apps/web/migrations-oplog", import.meta.url)),
+);
+
 export const dbLayer = Layer.effectContext(
   Effect.gen(function* () {
     const config = yield* DB.Config;
@@ -66,14 +70,12 @@ export const dbLayer = Layer.effectContext(
         const context = yield* Layer.build(oplogLayer);
         const oplogSql = Context.get(context, OplogDB.SqlClient);
 
-        const migrations = yield* EffectDbSqliteFiles.readMigrations(
-          fileURLToPath(new URL("../../../apps/web/migrations-oplog", import.meta.url)),
-        );
+        const migrations = yield* oplogMigrations;
 
         yield* Migrator.migrate(migrations).pipe(
           Effect.provideService(SqlClient.SqlClient, oplogSql),
         );
-        yield* installReactivityHooks(["events", "recordings"]).pipe(
+        yield* installReactivityHooks(["op", "op_parent", "recordings"]).pipe(
           Effect.provideService(SqlClient.SqlClient, oplogSql),
           Effect.catchCause((cause) => Effect.logError("Oplog reactivity failed", cause)),
           Effect.forkScoped,
