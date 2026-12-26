@@ -1,9 +1,14 @@
 import { RecordSchema } from "../../record.schema";
 import { Msgpack } from "../../msgpack";
-import { Schema } from "effect";
+import { OplogTables } from "../../oplog.tables";
+import { Schema, Struct } from "effect";
+
+export const currentVersion = 1;
+
+const Version = Schema.Literal(currentVersion);
 
 export const EnvelopeSchema = Schema.Struct({
-  version: Schema.Literals([0]),
+  version: Version,
   iv: Schema.Uint8ArrayFromBase64,
   ciphertext: Schema.Uint8ArrayFromBase64,
 });
@@ -16,23 +21,42 @@ export const decodeEnvelope = Schema.decodeEffect(EnvelopeMsgPack);
 
 export const encodeEnvelope = Schema.encodeEffect(EnvelopeMsgPack);
 
-export const BodySchema = Schema.Struct({
-  recordId: RecordSchema.Id,
-  payload: Schema.Uint8Array,
+const ancestry = {
+  branchId: OplogTables.BranchId,
+  parentIds: Schema.Array(OplogTables.OpId),
+};
+
+export const BodySchema = Schema.TaggedUnion({
+  edit: { ...ancestry, recordId: RecordSchema.CreateId, payload: Schema.Uint8Array },
+  merge: { ...ancestry, recordId: Schema.Null, payload: Schema.Null },
 });
 
 export type Body = Schema.Schema.Type<typeof BodySchema>;
 
+export function makeBody(input: {
+  readonly op: OplogTables.Op;
+  readonly parentIds: ReadonlyArray<OplogTables.OpId>;
+}): Body {
+  const common = { branchId: input.op.branchId, parentIds: input.parentIds };
+
+  return OplogTables.Op.match(input.op, {
+    edit: (op) => {
+      return BodySchema.cases.edit.make({ ...common, ...Struct.pick(op, ["recordId", "payload"]) });
+    },
+    merge: () => BodySchema.cases.merge.make({ ...common, recordId: null, payload: null }),
+  });
+}
+
 const BodyMsgPack = Msgpack.schema(BodySchema);
 
-export const decodeBody = Schema.decodeEffect(BodyMsgPack);
-
 export const encodeBody = Schema.encodeEffect(BodyMsgPack);
+
+export const decodeBody = Schema.decodeEffect(BodyMsgPack);
 
 export type CreatedAt = Schema.Schema.Type<typeof Schema.DateTimeUtc>;
 
 export const AuthenticatedMetadataSchema = Schema.Struct({
-  version: Schema.Literals([0]),
+  version: Version,
   id: Schema.NonEmptyString,
   streamRef: Schema.Uint8Array,
   createdAt: Schema.DateTimeUtcFromString,

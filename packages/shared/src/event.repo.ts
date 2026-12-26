@@ -20,7 +20,7 @@ import { OpRepo } from "./oplog/op.repo";
 import { OplogTables } from "./oplog.tables";
 import { RecordSchema } from "./record.schema";
 
-// Only the legacy event API assumes that all edits belong to main.
+// The event API exposes edits on main.
 const MAIN_EDITS = { branchId: OplogTables.BranchId.make("main"), tag: "edit" } as const;
 
 type EventFilter = {
@@ -47,13 +47,6 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     };
 
     const create = Effect.fn("EventRepo.create")(function* (event: Create) {
-      // Replayed events carry no parents. Local heads may include edits the sender never saw.
-      if (event.commitSeq !== undefined) {
-        const row = yield* toRootEdit(event, event.commitSeq);
-
-        return yield* requireEvent(yield* ops.insert(row));
-      }
-
       const op = yield* oplog.edit({
         branchId: MAIN_EDITS.branchId,
         id: yield* decodeOpId(event.id ?? nanoid()),
@@ -79,7 +72,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       if (events.length === 0) return;
 
       // Validate the entire backup before writing. Imported edits start pending.
-      const rows = yield* Effect.forEach(events, (event) => toRootEdit(event, null));
+      const rows = yield* Effect.forEach(events, toBackupEdit);
 
       yield* ops.insertMany(rows);
     });
@@ -138,7 +131,6 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       streamAfterGlobalId: (afterLocalSeq: number, limit: number) => {
         return stream({ afterLocalSeq }, limit);
       },
-      streamHasPending: () => ops.streamHasPending(MAIN_EDITS),
       streamUpdatesForRecord: (range: { recordId: RecordSchema.Id; afterLocalSeq: number }) => {
         return stream(range);
       },
@@ -158,25 +150,22 @@ export type Record = Types.MergeRight<
 >;
 
 export type Create = Types.MergeRight<
-  Omit<Record, "localSeq">,
-  {
-    readonly id?: Record["id"];
-    readonly commitSeq?: NonNullable<Record["commitSeq"]>;
-  }
+  Omit<Record, "localSeq" | "commitSeq">,
+  { readonly id?: Record["id"] }
 >;
 
 const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
 
 const decodeOpId = Schema.decodeEffect(OplogTables.OpId);
 
-const toRootEdit = Effect.fnUntraced(function* (event: Create, commitSeq: number | null) {
+const toBackupEdit = Effect.fnUntraced(function* (event: Create) {
   return Edit.make({
     id: yield* decodeOpId(event.id ?? nanoid()),
     recordId: yield* Schema.decodeEffect(RecordSchema.CreateId)(event.recordId),
     branchId: MAIN_EDITS.branchId,
     payload: event.payload,
     createdAt: event.createdAt,
-    commitSeq,
+    commitSeq: null,
   });
 });
 

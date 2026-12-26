@@ -1403,9 +1403,9 @@ function seedRecord(recordId: RecordSchema.Id, markdown: string, commitSeq = 1) 
       recordId,
       payload: update,
       createdAt: yield* DateTime.now,
-      commitSeq,
     });
 
+    yield* eventRepo.markCommitted({ eventId: event.id, commitSeq });
     yield* materializer.materializeRecordUpTo({ recordId, upToLocalSeq: event.localSeq });
 
     return { localSeq: event.localSeq, update };

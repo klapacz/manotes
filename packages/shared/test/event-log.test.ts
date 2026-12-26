@@ -83,7 +83,7 @@ describe("operation parents and branch heads", () => {
     );
   });
 
-  it("links local events to all main heads and leaves legacy replays and imports parentless", async () => {
+  it("links local edits to all main heads, including imported backup edits", async () => {
     await runTest(
       Effect.gen(function* () {
         const events = yield* EventRepo.Service;
@@ -102,17 +102,11 @@ describe("operation parents and branch heads", () => {
         yield* events.markCommitted({ eventId: second.id, commitSeq: 1 });
         expect(yield* parents.find(OplogTables.OpId.make("local"))).toEqual([first.id]);
 
-        yield* events.create({ ...note, id: "remote", commitSeq: 2 });
         yield* events.importBackupEvents([{ ...note, id: "backup" }]);
-        expect(yield* parents.find(OplogTables.OpId.make("remote"))).toEqual([]);
         expect(yield* parents.find(OplogTables.OpId.make("backup"))).toEqual([]);
 
         const next = yield* events.create({ ...note, recordId: RecordSchema.Id.make("other") });
-        expect(yield* parents.find(OplogTables.OpId.make(next.id))).toEqual([
-          "backup",
-          "local",
-          "remote",
-        ]);
+        expect(yield* parents.find(OplogTables.OpId.make(next.id))).toEqual(["backup", "local"]);
         expect(yield* ops.findHeads(main)).toEqual([next.id]);
       }),
     );
@@ -398,7 +392,8 @@ describe("oplog/projection split and buffered event log", () => {
         const first = yield* events.create(edit);
         const second = yield* events.create(edit);
         yield* events.markCommitted({ eventId: second.id, commitSeq: 1 });
-        yield* events.create({ ...edit, commitSeq: 2 });
+        const third = yield* events.create(edit);
+        yield* events.markCommitted({ eventId: third.id, commitSeq: 2 });
 
         expect(yield* events.findPending(10)).toEqual([first]);
         expect(yield* ops.find({ filter: { upToLocalSeq: 0 } })).toEqual([]);

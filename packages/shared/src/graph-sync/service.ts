@@ -12,7 +12,6 @@ import {
   SubscriptionRef,
 } from "effect";
 import { Socket } from "effect/socket";
-import { EventRepo } from "../event.repo";
 import { GraphSyncEventLog } from "./event-log.service";
 import { Session } from "./machine/session";
 import { GraphSyncStatus } from "./status";
@@ -65,7 +64,6 @@ export class Service extends Context.Service<Service>()("GraphSyncService", {
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
-    Layer.provide(EventRepo.Service.layer),
     Layer.provide(GraphSyncEventLog.Service.layer),
   );
 }

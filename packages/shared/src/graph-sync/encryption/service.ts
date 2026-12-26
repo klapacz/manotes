@@ -1,4 +1,4 @@
-import { RecordSchema } from "../../record.schema";
+import type { OplogTables } from "../../oplog.tables";
 import { Data, Effect, Layer, Context } from "effect";
 import { Aead, Mac, SecureRandom } from "effect/crypto";
 import { GraphSyncContext } from "../context";
@@ -31,10 +31,10 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
       Effect.mapError((cause) => new EventEncryptionError({ cause })),
     );
 
-    const deriveRecordStreamRef = Effect.fn("GraphSyncEncryptionService.deriveRecordStreamRef")(
-      function* (recordId: RecordSchema.Id) {
+    const deriveBranchStreamRef = Effect.fn("GraphSyncEncryptionService.deriveBranchStreamRef")(
+      function* (branchId: OplogTables.BranchId) {
         return yield* mac
-          .sign(streamRefKey, encodeStreamRefInput(recordId))
+          .sign(streamRefKey, textEncoder.encode(`${STREAM_REF_CONTEXT}:${branchId}`))
           .pipe(Effect.mapError((cause) => new StreamRefDerivationError({ cause })));
       },
     );
@@ -43,18 +43,18 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
       id,
       streamRef,
       createdAt,
-      recordId,
-      payload,
+      body,
     }: {
       id: string;
       streamRef: Uint8Array<ArrayBufferLike>;
       createdAt: GraphSyncEncryptionSchema.CreatedAt;
-      recordId: RecordSchema.Id;
-      payload: Uint8Array<ArrayBufferLike>;
+      body: GraphSyncEncryptionSchema.Body;
     }) {
+      const version = GraphSyncEncryptionSchema.currentVersion;
+
       const authenticatedMetadata = yield* remapError(
         GraphSyncEncryptionSchema.encodeAuthenticatedMetadata({
-          version: 0,
+          version,
           id,
           streamRef,
           createdAt,
@@ -62,25 +62,22 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
         (cause) => new EventEncryptionError({ cause }),
       );
 
-      const body = yield* remapError(
-        GraphSyncEncryptionSchema.encodeBody({
-          recordId,
-          payload,
-        }),
+      const plaintext = yield* remapError(
+        GraphSyncEncryptionSchema.encodeBody(body),
         (cause) => new EventEncryptionError({ cause }),
       );
 
       const iv = yield* random.randomBytes(EVENT_IV_LENGTH);
 
       const ciphertext = yield* aead
-        .encrypt(eventEncryptionKey, body, {
+        .encrypt(eventEncryptionKey, plaintext, {
           nonce: iv,
           aad: authenticatedMetadata,
         })
         .pipe(Effect.mapError((cause) => new EventEncryptionError({ cause })));
 
       return {
-        version: 0,
+        version,
         iv,
         ciphertext,
       } satisfies GraphSyncEncryptionSchema.Envelope;
@@ -121,7 +118,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
     });
 
     return {
-      deriveRecordStreamRef,
+      deriveBranchStreamRef,
       encryptEventBody,
       decryptEventBody,
     };
@@ -135,14 +132,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
 // so every encrypted event gets its own fresh IV.
 const EVENT_IV_LENGTH = 12;
 
-// This label gives the HMAC input its own namespace. It prevents accidental
-// reuse of the same graph-key bytes for some other deterministic hash input
-// format later.
-const STREAM_REF_CONTEXT = "manotes/graph-sync/stream-ref/v0";
-
-function encodeStreamRefInput(recordId: RecordSchema.Id) {
-  return textEncoder.encode(`${STREAM_REF_CONTEXT}:${recordId}`);
-}
+const STREAM_REF_CONTEXT = "manotes/graph-sync/stream-ref/v1:branch";
 
 const textEncoder = new TextEncoder();
 

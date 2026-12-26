@@ -41,19 +41,38 @@ export class Service extends Context.Service<Service>()("ParentRepo.Service", {
       }
     }, db.transaction);
 
-    const find = Effect.fn("OplogParentRepo.find")(function* (opId: OplogTables.OpId) {
-      const rows = yield* db.query(
-        Query.select({ parentId: opParent.parentId }).pipe(
-          Query.from(opParent),
-          Query.where(Query.eq(opParent.opId, opId)),
-          Query.orderBy(opParent.parentId),
-        ),
-      );
+    const findMany = Effect.fn("OplogParentRepo.findMany")(function* (
+      opIds: ReadonlyArray<OplogTables.OpId>,
+    ) {
+      const byOp = new Map<OplogTables.OpId, OplogTables.OpId[]>();
 
-      return Array.map(rows, (row) => row.parentId);
+      for (const ids of Array.chunksOf(new Set(opIds), PARENT_BATCH_SIZE)) {
+        const rows = yield* db.query(
+          Query.select(opParent.columns).pipe(
+            Query.from(opParent),
+            Query.where(Query.in(opParent.opId, ...ids)),
+            Query.orderBy(opParent.parentId),
+          ),
+        );
+
+        for (const { opId, parentId } of rows) {
+          const parents = byOp.get(opId);
+
+          if (parents) parents.push(parentId);
+          else byOp.set(opId, [parentId]);
+        }
+      }
+
+      return byOp;
     });
 
-    return { insert, find };
+    const find = Effect.fn("OplogParentRepo.find")(function* (opId: OplogTables.OpId) {
+      const parents = yield* findMany([opId]);
+
+      return parents.get(opId) ?? [];
+    });
+
+    return { insert, find, findMany };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(OplogDB.Service.layer));

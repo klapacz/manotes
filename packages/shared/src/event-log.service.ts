@@ -70,7 +70,7 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (
         payload: event.payload,
         createdAt: event.createdAt,
         id: event.id ?? nanoid(),
-        commitSeq: event.commitSeq ?? null,
+        commitSeq: null,
       };
 
       return [created, Array.append(events, created)];

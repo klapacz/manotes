@@ -1,75 +1,88 @@
 import { Aead, Mac, SecureRandom } from "effect/crypto";
 import { Buffer } from "node:buffer";
-import { createCipheriv, createDecipheriv, createHmac } from "node:crypto";
+import { createDecipheriv, createHmac } from "node:crypto";
 import { DateTime, Effect, Layer } from "effect";
+import { decode, encode } from "msgpackr";
 import { expect, it } from "vite-plus/test";
+import { OplogTables } from "../src/oplog.tables";
 import { RecordSchema } from "../src/record.schema";
 import { GraphSyncContext } from "../src/graph-sync/context";
 import { GraphSyncEncryptionSchema } from "../src/graph-sync/encryption/schema";
 import { GraphSyncEncryption } from "../src/graph-sync/encryption/service";
 
-it("preserves stream references and version 0 event ciphertext in both directions", async () => {
-  const graphKey = new Uint8Array(32).fill(42);
+const graphKey = new Uint8Array(32).fill(42);
 
+const createdAt = DateTime.makeUnsafe("2026-11-26T12:00:00Z");
+
+const recordId = RecordSchema.Id.make("record-1");
+
+const payload = new Uint8Array([1, 2, 3]);
+
+const layer = GraphSyncEncryption.Service.layer.pipe(
+  Layer.provide(
+    Layer.mergeAll(Aead.layerWebCrypto, Mac.layerWebCrypto).pipe(
+      Layer.provideMerge(SecureRandom.layerWebCrypto),
+    ),
+  ),
+  Layer.provide(Layer.succeed(GraphSyncContext.Context, { graphId: "graph-1", graphKey })),
+);
+
+it("rejects unsupported envelope versions before decryption", async () => {
+  const bytes = encode({ version: 2, iv: "", ciphertext: "" });
+
+  const result = await Effect.runPromise(
+    GraphSyncEncryptionSchema.decodeEnvelope(bytes).pipe(Effect.result),
+  );
+
+  expect(result._tag).toBe("Failure");
+});
+
+it("encrypts branch and parent IDs and authenticates version 1 metadata", async () => {
   await Effect.runPromise(
     Effect.gen(function* () {
       const encryption = yield* GraphSyncEncryption.Service;
-      const recordId = RecordSchema.Id.make("record-1");
-      const streamRef = yield* encryption.deriveRecordStreamRef(recordId);
+      const branchId = OplogTables.BranchId.make("draft");
+      const streamRef = yield* encryption.deriveBranchStreamRef(branchId);
 
       const expectedRef = createHmac("sha256", graphKey)
-        .update(`manotes/graph-sync/stream-ref/v0:${recordId}`)
+        .update(`manotes/graph-sync/stream-ref/v1:branch:${branchId}`)
         .digest();
 
       expect(streamRef).toEqual(new Uint8Array(expectedRef));
 
-      const metadata = {
-        version: 0,
-        id: "event-1",
-        streamRef,
-        createdAt: DateTime.makeUnsafe("2026-11-26T12:00:00Z"),
-      } as const;
+      const metadata = { id: "event-2", streamRef, createdAt };
 
-      const body = { recordId, payload: new Uint8Array([1, 2, 3]) } as const;
-      const aad = yield* GraphSyncEncryptionSchema.encodeAuthenticatedMetadata(metadata);
-      const plaintext = yield* GraphSyncEncryptionSchema.encodeBody(body);
-      const iv = new Uint8Array(12).fill(1);
-      const cipher = createCipheriv("aes-256-gcm", graphKey, iv);
-      cipher.setAAD(aad);
+      const body = GraphSyncEncryptionSchema.BodySchema.cases.edit.make({
+        branchId,
+        parentIds: [OplogTables.OpId.make("event-1")],
+        recordId,
+        payload,
+      });
 
-      const ciphertext = Buffer.concat([
-        cipher.update(plaintext),
-        cipher.final(),
-        cipher.getAuthTag(),
-      ]);
+      const envelope = yield* encryption.encryptEventBody({ ...metadata, body });
+      expect(envelope.version).toBe(1);
 
-      const legacyEnvelope = { version: 0, iv, ciphertext } as const;
+      const aad = yield* GraphSyncEncryptionSchema.encodeAuthenticatedMetadata({
+        ...metadata,
+        version: 1,
+      });
 
-      // Exercise the stored envelope's MessagePack/base64 decoding too.
-      const envelope = yield* GraphSyncEncryptionSchema.decodeEnvelope(
-        yield* GraphSyncEncryptionSchema.encodeEnvelope(legacyEnvelope),
-      );
-
-      expect(yield* encryption.decryptEventBody({ ...metadata, envelope })).toEqual(body);
-
-      const sealed = yield* encryption.encryptEventBody({ ...metadata, ...body });
-      const decipher = createDecipheriv("aes-256-gcm", graphKey, sealed.iv);
+      const { iv, ciphertext } = envelope;
+      const decipher = createDecipheriv("aes-256-gcm", graphKey, iv);
       decipher.setAAD(aad);
-      decipher.setAuthTag(sealed.ciphertext.subarray(-16));
+      decipher.setAuthTag(ciphertext.subarray(-16));
 
       const opened = Buffer.concat([
-        decipher.update(sealed.ciphertext.subarray(0, -16)),
+        decipher.update(ciphertext.subarray(0, -16)),
         decipher.final(),
       ]);
 
-      expect(new Uint8Array(opened)).toEqual(plaintext);
-      expect(yield* encryption.decryptEventBody({ ...metadata, envelope: sealed })).toEqual(body);
-      expect((yield* encryption.encryptEventBody({ ...metadata, ...body })).iv).not.toEqual(
-        sealed.iv,
-      );
+      expect(decode(new Uint8Array(opened))).toEqual(body);
+      expect(yield* encryption.decryptEventBody({ ...metadata, envelope })).toEqual(body);
+      expect((yield* encryption.encryptEventBody({ ...metadata, body })).iv).not.toEqual(iv);
 
       for (const input of [
-        { ...metadata, envelope, id: "event-2" },
+        { ...metadata, envelope, id: "other-event" },
         { ...metadata, envelope, streamRef: new Uint8Array(32) },
         { ...metadata, envelope, createdAt: DateTime.makeUnsafe("2026-11-27T12:00:00Z") },
         { ...metadata, envelope: { ...envelope, iv: new Uint8Array(12) } },
@@ -78,14 +91,6 @@ it("preserves stream references and version 0 event ciphertext in both direction
         const error = yield* encryption.decryptEventBody(input).pipe(Effect.flip);
         expect(error).toBeInstanceOf(GraphSyncEncryption.InvalidEncryptedEventError);
       }
-    }).pipe(
-      Effect.provide(GraphSyncEncryption.Service.layer),
-      Effect.provide(
-        Layer.mergeAll(Aead.layerWebCrypto, Mac.layerWebCrypto).pipe(
-          Layer.provideMerge(SecureRandom.layerWebCrypto),
-        ),
-      ),
-      Effect.provideService(GraphSyncContext.Context, { graphId: "graph-1", graphKey }),
-    ),
+    }).pipe(Effect.provide(layer)),
   );
 });

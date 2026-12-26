@@ -1,179 +1,162 @@
-/**
- * Wraps local event-log reads and writes used by graph sync.
- */
-import { Array, Effect, Layer, Option, pipe, Context } from "effect";
+import { Array, Context, Effect, Layer, Option, Schema } from "effect";
+import type { NonEmptyReadonlyArray } from "effect/Array";
+import { Oplog } from "../oplog";
 import { OplogDB } from "../oplog-db.service";
-import { EventRepo } from "../event.repo";
+import { OplogTables } from "../oplog.tables";
+import { OpRepo } from "../oplog/op.repo";
+import { ParentRepo } from "../oplog/parent.repo";
 import { GraphSyncMessages } from "./contract/messages";
 import { MAX_EVENTS_PER_COMMIT } from "./contract/limits";
 import { GraphSyncMachineErrors } from "./machine/errors";
 import { GraphSyncEncryption } from "./encryption/service";
 import { GraphSyncEncryptionSchema } from "./encryption/schema";
-import type { NonEmptyReadonlyArray } from "effect/Array";
 
 export const PUSH_BATCH_SIZE = MAX_EVENTS_PER_COMMIT;
 
 export class Service extends Context.Service<Service>()("GraphSyncEventLogService", {
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
-    const eventRepo = yield* EventRepo.Service;
-    const graphSyncEncryption = yield* GraphSyncEncryption.Service;
-
-    const getLastCommitSeq = Effect.fn("GraphSyncEventLogService.getLastCommitSeq")(function* () {
-      return yield* eventRepo.getLastCommitSeq();
-    });
+    const ops = yield* OpRepo.Service;
+    const parents = yield* ParentRepo.Service;
+    const oplog = yield* Oplog.Service;
+    const encryption = yield* GraphSyncEncryption.Service;
 
     const ensureLastCommitSeqEquals = Effect.fn(
       "GraphSyncEventLogService.ensureLastCommitSeqEquals",
     )(function* (expected: number) {
-      const actual = yield* getLastCommitSeq();
+      const actual = yield* ops.getLastCommitSeq();
 
       if (actual !== expected) {
-        return yield* new GraphSyncMachineErrors.LastCommitSeqMismatchError({
-          expected,
-          actual,
-        });
+        return yield* new GraphSyncMachineErrors.LastCommitSeqMismatchError({ expected, actual });
       }
     });
 
-    /**
-     * Applies a validated contiguous committed suffix to the local event log.
-     *
-     * Committed rows must stay a gap-free prefix locally because reconnect
-     * state is derived from `max(commitSeq)`.
-     */
+    const applyCommittedEvent = Effect.fnUntraced(function* (
+      event: GraphSyncMessages.CommittedEvent,
+    ) {
+      const id = yield* Schema.decodeEffect(OplogTables.OpId)(event.id);
+      const existing = Array.head(yield* ops.find({ filter: { opId: id } }));
+
+      yield* Option.match(existing, {
+        onSome: Effect.fnUntraced(function* (op) {
+          // Acknowledge a local operation without rewriting its parents.
+          if (op.commitSeq === null) {
+            return yield* ops.markCommitted({ opId: id, commitSeq: event.commitSeq });
+          }
+
+          if (op.commitSeq === event.commitSeq) return;
+
+          return yield* new GraphSyncMachineErrors.CommittedEventConflictError({
+            eventId: id,
+            expectedCommitSeq: op.commitSeq,
+            actualCommitSeq: event.commitSeq,
+          });
+        }),
+        onNone: Effect.fnUntraced(function* () {
+          // Replay the remote operation with the parents its author saw.
+          const envelope = yield* GraphSyncEncryptionSchema.decodeEnvelope(event.payload);
+
+          const { parentIds, ...body } = yield* encryption.decryptEventBody({
+            id,
+            createdAt: event.createdAt,
+            streamRef: event.streamRef,
+            envelope,
+          });
+
+          yield* oplog.append({
+            op: { ...body, id, createdAt: event.createdAt, commitSeq: event.commitSeq },
+            parentIds,
+          });
+        }),
+      });
+    });
+
+    // A failed operation must roll back the whole batch, including the sync cursor.
     const applyCommittedEvents = Effect.fn("GraphSyncEventLogService.applyCommittedEvents")(
       function* (events: NonEmptyReadonlyArray<GraphSyncMessages.CommittedEvent>) {
-        const lastCommitSeq = yield* getLastCommitSeq();
-
-        const unappliedEvents = pipe(
+        yield* Effect.forEach(
           events,
-          Array.dropWhile((event) => event.commitSeq <= lastCommitSeq),
-        );
+          Effect.fnUntraced(function* (event) {
+            const lastCommitSeq = yield* ops.getLastCommitSeq();
 
-        if (!Array.isReadonlyArrayNonEmpty(unappliedEvents)) return;
+            if (event.commitSeq <= lastCommitSeq) return;
 
-        yield* db.transaction(
-          Effect.forEach(
-            unappliedEvents,
-            (event) => {
-              return Effect.gen(function* () {
-                const lastCommitSeq = yield* getLastCommitSeq();
-
-                if (event.commitSeq <= lastCommitSeq) return;
-
-                if (event.commitSeq !== lastCommitSeq + 1) {
-                  return yield* new GraphSyncMachineErrors.NextCommitSeqMismatchError({
-                    expected: lastCommitSeq + 1,
-                    actual: event.commitSeq,
-                  });
-                }
-
-                const existing = yield* eventRepo.findByEventId(event.id);
-
-                yield* Option.match(existing, {
-                  onSome: Effect.fnUntraced(function* (existing) {
-                    // Local optimistic writes reuse the same event id, so a commit
-                    // ack turns the pending row into a committed one in place.
-                    if (existing.commitSeq === null) {
-                      return yield* eventRepo.markCommitted({
-                        eventId: event.id,
-                        commitSeq: event.commitSeq,
-                      });
-                    }
-
-                    if (existing.commitSeq !== event.commitSeq) {
-                      return yield* new GraphSyncMachineErrors.CommittedEventConflictError({
-                        eventId: event.id,
-                        expectedCommitSeq: existing.commitSeq,
-                        actualCommitSeq: event.commitSeq,
-                      });
-                    }
-                  }),
-                  onNone: Effect.fnUntraced(function* () {
-                    // Replayed remote events arrive through the same local log so
-                    // downstream materialization and tab sync keep using one path.
-                    const envelope = yield* GraphSyncEncryptionSchema.decodeEnvelope(
-                      new Uint8Array(event.payload),
-                    );
-
-                    const decrypted = yield* graphSyncEncryption.decryptEventBody({
-                      id: event.id,
-                      streamRef: event.streamRef,
-                      createdAt: event.createdAt,
-                      envelope,
-                    });
-
-                    yield* eventRepo.create({
-                      recordId: decrypted.recordId,
-                      payload: decrypted.payload,
-                      createdAt: event.createdAt,
-                      id: event.id,
-                      commitSeq: event.commitSeq,
-                    });
-                  }),
-                });
+            if (event.commitSeq !== lastCommitSeq + 1) {
+              return yield* new GraphSyncMachineErrors.NextCommitSeqMismatchError({
+                expected: lastCommitSeq + 1,
+                actual: event.commitSeq,
               });
-            },
-            { discard: true },
-          ),
+            }
+
+            yield* applyCommittedEvent(event);
+          }),
+          { discard: true },
         );
       },
+      db.transaction,
     );
 
-    /**
-     * Builds the next commit batch from local rows that are still missing a
-     * `commitSeq`, using the current committed prefix as `baseCommitSeq`.
-     */
-    const getPendingCommit = Effect.fn("GraphSyncEventLogService.getPendingCommit")(function* () {
-      const pending = yield* eventRepo.findPending(PUSH_BATCH_SIZE);
+    // Read one snapshot in localSeq order so every pending parent precedes its children.
+    const readPending = Effect.fnUntraced(function* () {
+      const pending = yield* ops.find({ filter: { pending: true }, limit: PUSH_BATCH_SIZE });
 
       if (!Array.isReadonlyArrayNonEmpty(pending)) return Option.none();
 
-      const baseCommitSeq = yield* eventRepo.getLastCommitSeq();
+      const baseCommitSeq = yield* ops.getLastCommitSeq();
+      const parentIdsByOp = yield* parents.findMany(pending.map((op) => op.id));
+
+      return Option.some({ baseCommitSeq, pending, parentIdsByOp });
+    }, db.transaction);
+
+    const getPendingCommit = Effect.fn("GraphSyncEventLogService.getPendingCommit")(function* () {
+      const batch = yield* readPending();
+
+      if (Option.isNone(batch)) return Option.none();
 
       const events = yield* Effect.forEach(
-        pending,
-        Effect.fnUntraced(function* (event) {
-          const streamRef = yield* graphSyncEncryption.deriveRecordStreamRef(event.recordId);
+        batch.value.pending,
+        Effect.fnUntraced(function* (op) {
+          const streamRef = yield* encryption.deriveBranchStreamRef(op.branchId);
 
-          const encryptedPayload = yield* graphSyncEncryption.encryptEventBody({
-            id: event.id,
+          const envelope = yield* encryption.encryptEventBody({
+            id: op.id,
             streamRef,
-            createdAt: event.createdAt,
-            recordId: event.recordId,
-            payload: event.payload,
+            createdAt: op.createdAt,
+            body: GraphSyncEncryptionSchema.makeBody({
+              op,
+              parentIds: batch.value.parentIdsByOp.get(op.id) ?? [],
+            }),
           });
 
-          const encodedEnvelope = yield* GraphSyncEncryptionSchema.encodeEnvelope(encryptedPayload);
-
           return new GraphSyncMessages.PendingEvent({
-            id: event.id,
+            id: op.id,
             streamRef,
-            payload: encodedEnvelope,
-            createdAt: event.createdAt,
+            payload: yield* GraphSyncEncryptionSchema.encodeEnvelope(envelope),
+            createdAt: op.createdAt,
           });
         }),
       );
 
-      return Option.some({
-        baseCommitSeq,
-        events,
-      });
+      return Option.some({ baseCommitSeq: batch.value.baseCommitSeq, events });
     });
 
     return {
       applyCommittedEvents,
       ensureLastCommitSeqEquals,
-      getLastCommitSeq,
+      getLastCommitSeq: ops.getLastCommitSeq,
       getPendingCommit,
+      streamHasPending: () => ops.streamHasPending(),
     };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
-    Layer.provide(OplogDB.Service.layer),
-    Layer.provide(EventRepo.Service.layer),
-    Layer.provide(GraphSyncEncryption.Service.layer),
+    Layer.provide([
+      OplogDB.Service.layer,
+      OpRepo.Service.layer,
+      ParentRepo.Service.layer,
+      Oplog.Service.layer,
+      GraphSyncEncryption.Service.layer,
+    ]),
   );
 }
 
