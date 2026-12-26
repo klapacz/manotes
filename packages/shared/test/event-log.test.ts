@@ -67,10 +67,53 @@ describe("operation parents and branch heads", () => {
         expect(yield* oplog.diff({ sourceHeads: [c.id], targetHeads })).toEqual([]);
         expect(yield* oplog.diff({ sourceHeads: [c.id, d.id], targetHeads })).toEqual([d.id]);
 
-        const e = yield* oplog.append({ op: edit("e", draft), parentIds: [c.id, d.id] });
+        const e = yield* oplog.edit({
+          branchId: draft,
+          recordId: RecordSchema.Id.make("another-note"),
+          payload: encodeParagraph("E"),
+          createdAt,
+        });
+
+        expect(yield* parents.find(e.id)).toEqual([c.id, d.id]);
+        expect(yield* ops.findHeads(main)).toEqual([mergeId]);
         expect(yield* ops.findHeads(draft)).toEqual([e.id]);
         expect(yield* ops.history({ heads: [e.id] })).toEqual([a.id, b.id, c.id, d.id, e.id]);
         expect(yield* oplog.diff({ sourceHeads: [e.id], targetHeads })).toEqual([d.id, e.id]);
+      }),
+    );
+  });
+
+  it("links local events to all main heads and leaves legacy replays and imports parentless", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const events = yield* EventRepo.Service;
+        const ops = yield* OpRepo.Service;
+        const parents = yield* ParentRepo.Service;
+
+        const note = {
+          recordId: RecordSchema.Id.make("note"),
+          payload: encodeParagraph("Note"),
+          createdAt,
+        };
+
+        const first = yield* events.create(note);
+        expect(yield* parents.find(OplogTables.OpId.make(first.id))).toEqual([]);
+        const second = yield* events.create({ ...note, id: "local" });
+        yield* events.markCommitted({ eventId: second.id, commitSeq: 1 });
+        expect(yield* parents.find(OplogTables.OpId.make("local"))).toEqual([first.id]);
+
+        yield* events.create({ ...note, id: "remote", commitSeq: 2 });
+        yield* events.importBackupEvents([{ ...note, id: "backup" }]);
+        expect(yield* parents.find(OplogTables.OpId.make("remote"))).toEqual([]);
+        expect(yield* parents.find(OplogTables.OpId.make("backup"))).toEqual([]);
+
+        const next = yield* events.create({ ...note, recordId: RecordSchema.Id.make("other") });
+        expect(yield* parents.find(OplogTables.OpId.make(next.id))).toEqual([
+          "backup",
+          "local",
+          "remote",
+        ]);
+        expect(yield* ops.findHeads(main)).toEqual([next.id]);
       }),
     );
   });
@@ -410,7 +453,8 @@ describe("oplog/projection split and buffered event log", () => {
 
         // Concurrent write to oplog after fork must stay invisible to the branch snapshot.
         const concurrentId = RecordSchema.Id.make("concurrent");
-        yield* baseEventRepo.create({
+
+        const concurrent = yield* baseEventRepo.create({
           recordId: concurrentId,
           payload: encodeParagraph("Concurrent note"),
           createdAt: DateTime.add(createdAt, { minutes: 1 }),
@@ -453,23 +497,36 @@ describe("oplog/projection split and buffered event log", () => {
         const pendingEvents = yield* buffered.events;
         expect(pendingEvents).toHaveLength(2);
 
-        // Flush buffered events into OplogDB in one transaction (simulating BranchService.publish).
-        yield* oplogDb.transaction(
-          Effect.forEach(
-            pendingEvents,
-            (event) => {
-              return baseEventRepo.create({
-                id: event.id,
-                recordId: event.recordId,
-                payload: event.payload,
-                createdAt: event.createdAt,
-              });
-            },
-            { concurrency: 1, discard: true },
-          ),
+        const flush = Effect.forEach(
+          pendingEvents,
+          (event) => {
+            return baseEventRepo.create({
+              id: event.id,
+              recordId: event.recordId,
+              payload: event.payload,
+              createdAt: event.createdAt,
+            });
+          },
+          { concurrency: 1, discard: true },
         );
 
+        const parents = yield* ParentRepo.Service;
+        const failedPublish = oplogDb.transaction(flush.pipe(Effect.andThen(Effect.fail("abort"))));
+        expect(yield* Effect.flip(failedPublish)).toBe("abort");
+        expect(yield* baseEventRepo.getMaxLocalSeq()).toBe(baseLocalSeq + 1);
+
+        for (const event of pendingEvents) {
+          expect(yield* parents.find(OplogTables.OpId.make(event.id))).toEqual([]);
+        }
+
+        yield* oplogDb.transaction(flush);
         expect(yield* baseEventRepo.getMaxLocalSeq()).toBe(baseLocalSeq + 3);
+        let previousId = concurrent.id;
+
+        for (const event of pendingEvents) {
+          expect(yield* parents.find(OplogTables.OpId.make(event.id))).toEqual([previousId]);
+          previousId = event.id;
+        }
       }),
     );
   });

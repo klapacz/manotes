@@ -1,9 +1,10 @@
-import { Array, Context, DateTime, Effect, Layer, Option, Struct } from "effect";
+import { Array, Context, DateTime, Effect, Layer, Option, Schema, Struct } from "effect";
 import { nanoid } from "nanoid";
 import { OplogDB } from "./oplog-db.service";
 import { OplogTables } from "./oplog.tables";
 import { OpRepo } from "./oplog/op.repo";
 import { ParentRepo } from "./oplog/parent.repo";
+import { RecordSchema } from "./record.schema";
 
 export class Service extends Context.Service<Service>()("Oplog.Service", {
   make: Effect.gen(function* () {
@@ -26,6 +27,33 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
     });
 
     const append = Effect.fn("Oplog.append")(insertWithParents, db.transaction);
+
+    const edit = Effect.fn("Oplog.edit")(function* ({
+      branchId,
+      recordId,
+      payload,
+      createdAt,
+      id,
+    }: {
+      readonly branchId: OplogTables.BranchId;
+      readonly recordId: RecordSchema.Id;
+      readonly payload: Uint8Array;
+      readonly createdAt: DateTime.Utc;
+      readonly id?: OplogTables.OpId;
+    }) {
+      const op = Edit.make({
+        id: id ?? OplogTables.OpId.make(nanoid()),
+        branchId,
+        recordId: yield* Schema.decodeEffect(RecordSchema.CreateId)(recordId),
+        payload,
+        createdAt,
+        commitSeq: null,
+      });
+
+      const parentIds = yield* ops.findHeads(branchId);
+
+      return yield* insertWithParents({ op, parentIds });
+    }, db.transaction);
 
     const diff = Effect.fn("Oplog.diff")(function* ({
       sourceHeads,
@@ -72,13 +100,15 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
       return Option.some(op.id);
     }, db.transaction);
 
-    return { append, diff, merge };
+    return { append, edit, diff, merge };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
     Layer.provide([OplogDB.Service.layer, OpRepo.Service.layer, ParentRepo.Service.layer]),
   );
 }
+
+const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
 
 const Merge = OplogTables.Op.cases.merge.mapFields(Struct.omit(["localSeq"]));
 

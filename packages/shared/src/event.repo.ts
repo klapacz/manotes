@@ -14,6 +14,7 @@ import {
 } from "effect";
 import { nanoid } from "nanoid";
 import { DB } from "./db.service";
+import { Oplog } from "./oplog";
 import type { OpFilter } from "./oplog/op.filter";
 import { OpRepo } from "./oplog/op.repo";
 import { OplogTables } from "./oplog.tables";
@@ -33,6 +34,7 @@ type EventFilter = {
 export class Service extends Context.Service<Service>()("EventRepo.Service", {
   make: Effect.gen(function* () {
     const ops = yield* OpRepo.Service;
+    const oplog = yield* Oplog.Service;
 
     const find = (filter: EventFilter, limit?: number) => {
       return ops.find({ filter: { ...filter, ...MAIN_EDITS }, limit }).pipe(Effect.map(toEvents));
@@ -45,9 +47,22 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     };
 
     const create = Effect.fn("EventRepo.create")(function* (event: Create) {
-      const row = yield* toEdit(event);
+      // Replayed events carry no parents. Local heads may include edits the sender never saw.
+      if (event.commitSeq !== undefined) {
+        const row = yield* toRootEdit(event, event.commitSeq);
 
-      return yield* ops.insert(row).pipe(Effect.flatMap(requireEvent));
+        return yield* requireEvent(yield* ops.insert(row));
+      }
+
+      const op = yield* oplog.edit({
+        branchId: MAIN_EDITS.branchId,
+        id: yield* decodeOpId(event.id ?? nanoid()),
+        recordId: event.recordId,
+        payload: event.payload,
+        createdAt: event.createdAt,
+      });
+
+      return yield* requireEvent(op);
     });
 
     const findByEventId = Effect.fn("EventRepo.findByEventId")(function* (eventId: string) {
@@ -64,7 +79,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       if (events.length === 0) return;
 
       // Validate the entire backup before writing. Imported edits start pending.
-      const rows = yield* Effect.forEach(events, (event) => toEdit(event, null));
+      const rows = yield* Effect.forEach(events, (event) => toRootEdit(event, null));
 
       yield* ops.insertMany(rows);
     });
@@ -130,7 +145,9 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     };
   }),
 }) {
-  static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(OpRepo.Service.layer));
+  static readonly layer = Layer.effect(this, this.make).pipe(
+    Layer.provide([OpRepo.Service.layer, Oplog.Service.layer]),
+  );
 }
 
 export type Repo = (typeof Service)["Service"];
@@ -150,9 +167,11 @@ export type Create = Types.MergeRight<
 
 const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
 
-const toEdit = Effect.fnUntraced(function* (event: Create, commitSeq = event.commitSeq ?? null) {
+const decodeOpId = Schema.decodeEffect(OplogTables.OpId);
+
+const toRootEdit = Effect.fnUntraced(function* (event: Create, commitSeq: number | null) {
   return Edit.make({
-    id: yield* Schema.decodeEffect(OplogTables.OpId)(event.id ?? nanoid()),
+    id: yield* decodeOpId(event.id ?? nanoid()),
     recordId: yield* Schema.decodeEffect(RecordSchema.CreateId)(event.recordId),
     branchId: MAIN_EDITS.branchId,
     payload: event.payload,
