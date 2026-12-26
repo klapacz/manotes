@@ -10,6 +10,7 @@ import { RecordFormat } from "@manotes/shared/record/format";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Errored, For, Show } from "solid-js";
 import { MatchTag } from "../../lib";
+import { cx } from "../../lib/cva";
 import { createStreamRefLabel } from "../../lib/editor/stream-ref/extension";
 import { DescriptionList } from "../ui/description-list";
 import { Surface } from "../ui/surface";
@@ -24,6 +25,7 @@ export function RecordFields(props: {
   return (
     <FieldsSurface
       hasRows={props.fields.length > 0}
+      added
       header={props.header}
       fallbackTitle="Fields"
       highlighted={props.highlighted}
@@ -63,6 +65,7 @@ export function RecordFieldChanges(props: {
 
 function FieldsSurface(props: {
   hasRows: boolean;
+  added?: boolean;
   header?: JSX.Element;
   fallbackTitle: string;
   highlighted?: boolean;
@@ -71,7 +74,12 @@ function FieldsSurface(props: {
   return (
     <Show when={props.hasRows || props.header !== undefined}>
       <div class="px-4 pb-2">
-        <Surface.Root highlighted={props.highlighted}>
+        <Surface.Root
+          highlighted={props.highlighted}
+          class={cx(
+            props.added && "bg-success-control data-[highlighted=true]:bg-success-control-hover",
+          )}
+        >
           <Surface.Header class={props.hasRows ? undefined : "pb-0"}>
             {props.header ?? props.fallbackTitle}
           </Surface.Header>

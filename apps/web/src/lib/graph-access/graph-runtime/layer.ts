@@ -1,6 +1,7 @@
 import { BrowserCrypto } from "@effect/platform-browser";
 import { Effect, Layer, References } from "effect";
 import { LiveDoc } from "../../live-doc.service";
+import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { EventRepo } from "@manotes/shared/event.repo";
 import { GraphSyncConfiguration } from "@manotes/shared/graph-sync/config";
 import { GraphWorkerClient } from "../../graph-worker.client";
@@ -41,6 +42,7 @@ export const makeLayer = (opts: SetupOpts) => {
       const sessionServiceLayer = Layer.succeed(SessionService.Service, opts.sessionService);
 
       return Layer.mergeAll(
+        ClientBranch.Service.layer,
         EventRepo.Service.layer,
         RecordRepo.Service.layer,
         Attrs.Service.layer,

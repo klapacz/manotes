@@ -112,13 +112,7 @@ const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
           { concurrency: 1, discard: true },
         );
 
-        const projection = yield* MaterializerAttrs.project({ yDoc });
-
-        const snapshot: RecordSnapshot = {
-          doc: ProsemirrorMaterializer.yDocToProseMirrorNode({ yDoc }),
-          date: RecordDateExpr.resolveEffectiveDate(projection.props, createdDate),
-          attrs: snapshotAttrsFromProjection(projection),
-        };
+        const snapshot = yield* takeSnapshot({ yDoc, createdDate });
 
         const unchanged = Option.match(state.previous, {
           onNone: () => false,
@@ -145,6 +139,19 @@ const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
       });
     },
   );
+});
+
+export const takeSnapshot = Effect.fn("RecordRevisions.takeSnapshot")(function* (input: {
+  readonly yDoc: Y.Doc;
+  readonly createdDate: string;
+}) {
+  const projection = yield* MaterializerAttrs.project({ yDoc: input.yDoc });
+
+  return {
+    doc: ProsemirrorMaterializer.yDocToProseMirrorNode({ yDoc: input.yDoc }),
+    date: RecordDateExpr.resolveEffectiveDate(projection.props, input.createdDate),
+    attrs: snapshotAttrsFromProjection(projection),
+  };
 });
 
 function makeGroup(events: Array.NonEmptyReadonlyArray<EventRepo.Record>): EventGroup {

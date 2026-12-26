@@ -8,6 +8,7 @@ import { PaneCursor } from "../../lib/record/pane.cursor";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { PaneScroll } from "../../lib/record/pane.scroll";
 import { RecordLinkScope, type RecordLinkRenderer } from "../../lib/record/link-component";
+import { PaneBranches, PaneBranchReview } from "./pane-branches";
 import { PaneRecord } from "./pane-record";
 import { PaneRecordings } from "./pane-recordings";
 import { PaneRevisions } from "./pane-revisions";
@@ -56,6 +57,10 @@ export function Pane(props: { ref: (element: HTMLElement) => void }) {
       <MatchTag
         when={pane()}
         cases={{
+          branches: () => <PaneBranches ref={props.ref} />,
+          branchReview: (review) => (
+            <PaneBranchReview ref={props.ref} clientId={review().clientId} />
+          ),
           recordings: () => <PaneRecordings.Root ref={props.ref} />,
           stream: () => <PaneStream ref={props.ref} />,
           record: () => <PaneRecord ref={props.ref} />,

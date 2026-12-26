@@ -86,6 +86,35 @@ export function PaneHeader(props: ParentProps<PaneActionsProps & { class?: strin
   );
 }
 
+export function PaneRefresh(props: { title: string; disabled: boolean; onRefresh: () => void }) {
+  Focus.useNode().registerShortcuts([
+    {
+      key: [["R"]],
+      enabled: () => !props.disabled,
+      handler: () => {
+        props.onRefresh();
+
+        return true;
+      },
+    },
+  ]);
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="chip"
+      rounded="full"
+      onClick={props.onRefresh}
+      disabled={props.disabled}
+      class="border-warning-border bg-warning-control text-warning-fg hover:bg-warning-control-hover focus-visible:border-warning-border focus-visible:ring-warning-border/30"
+      title={props.title}
+    >
+      Refresh
+    </Button>
+  );
+}
+
 function PaneActions(props: PaneActionsProps) {
   const ctx = PaneCtx.use();
   const navigate = route.useNavigate();

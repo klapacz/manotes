@@ -16,6 +16,7 @@ export {
   House as HouseIcon,
   ArrowUpRight as ArrowUpRightIcon,
   Expand as ArrowsOutIcon,
+  GitBranch as BranchIcon,
   GitPullRequestArrow as RebaseIcon,
   Link as LinkIcon,
   Key as KeyIcon,

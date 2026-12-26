@@ -11,10 +11,12 @@ import { Array, Effect, Equivalence, Option, Record, Stream } from "effect";
 import type { ProseMirrorNode } from "prosekit/pm/model";
 import { createMemo, For, Show } from "solid-js";
 import { MatchTag, RecordCache, useGraphStream } from "../../lib";
+import { cx } from "../../lib/cva";
 import { ReadOnlyDocView } from "./record-diff-doc";
 import { RecordFieldChanges, RecordFields } from "./record-diff-fields";
 
 export type Props = {
+  variant?: "branch" | "revision";
   before: RecordSnapshot | null;
   after: RecordSnapshot;
   header?: JSX.Element;
@@ -26,7 +28,12 @@ export function RecordDiff(props: Props): JSX.Element {
   const after = createMemo(() => props.after, { equals: sameSnapshot });
 
   return (
-    <div class="flex flex-col gap-2">
+    <div
+      class={cx(
+        "flex flex-col gap-2",
+        !before() && "border-l-2 border-success-border bg-success-bg-subtle",
+      )}
+    >
       <Show
         when={before()}
         fallback={
@@ -40,6 +47,7 @@ export function RecordDiff(props: Props): JSX.Element {
         {(prev) => (
           <SnapshotDiffView
             before={prev()}
+            showContext={props.variant === "branch"}
             after={after()}
             header={props.header}
             highlighted={props.highlighted}
@@ -56,22 +64,21 @@ function InitialSnapshotView(props: {
   highlighted?: boolean;
 }): JSX.Element {
   const fields = createMemo(() => RecordDiffEngine.visibleFields(props.snapshot));
-  const emptyDoc = createMemo(() => isEmptyDoc(props.snapshot.doc));
 
   return (
     <>
-      <Show
-        when={!emptyDoc()}
-        fallback={<p class="px-4 py-2 text-sm text-fg-subtle">Empty note</p>}
-      >
-        <ReadOnlyDocView doc={props.snapshot.doc} class="px-4 py-2" />
-      </Show>
-      <RecordFields fields={fields()} header={props.header} highlighted={props.highlighted} />
+      <SnapshotBody doc={props.snapshot.doc} />
+      <RecordFields
+        fields={fields()}
+        header={props.header ?? "Created"}
+        highlighted={props.highlighted}
+      />
     </>
   );
 }
 
 function SnapshotDiffView(props: {
+  showContext: boolean;
   before: RecordSnapshot;
   after: RecordSnapshot;
   header?: JSX.Element;
@@ -96,6 +103,10 @@ function SnapshotDiffView(props: {
             )}
           </For>
         </div>
+      </Show>
+
+      <Show when={props.showContext && !bodyDiff().hasChanges && fieldChanges().length > 0}>
+        <SnapshotBody doc={props.after.doc} muted />
       </Show>
 
       <Show when={fieldChanges().length === 0 && !bodyDiff().hasChanges}>
@@ -162,6 +173,17 @@ function DeletedBlock(props: { doc: ProseMirrorNode }): JSX.Element {
     <div class="record-diff-block-del border-l-2 border-error-border bg-error-bg-subtle">
       <ReadOnlyDocView doc={props.doc} class="px-4 py-1" />
     </div>
+  );
+}
+
+function SnapshotBody(props: { doc: ProseMirrorNode; muted?: boolean }): JSX.Element {
+  return (
+    <Show
+      when={!isEmptyDoc(props.doc)}
+      fallback={<p class="px-4 py-2 text-sm text-fg-subtle">Empty note</p>}
+    >
+      <ReadOnlyDocView doc={props.doc} class={cx("px-4 py-2", props.muted && "text-fg-subtle")} />
+    </Show>
   );
 }
 

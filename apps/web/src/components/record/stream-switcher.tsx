@@ -1,5 +1,8 @@
 import type { PresetRecordRepo } from "@manotes/shared/preset-record.repo";
-import { createMemo, Show } from "solid-js";
+import { getRouteApi } from "@tanstack/solid-router";
+import { PaneCtx } from "../../lib/record/pane.ctx";
+import { Focus } from "./focus";
+import { createMemo, createSignal, Show } from "solid-js";
 import { MenuQuery } from "../../lib/menu-query";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { useIsMobile } from "../../lib/use-mobile";
@@ -7,6 +10,8 @@ import { ChevronsUpDownIcon, PinIcon } from "../icons";
 import { CommandList, CommandScroll } from "../ui/command";
 import { Picker } from "../ui/picker";
 import { Array, flow, Match, Order, pipe } from "effect";
+
+const route = getRouteApi("/$graph/");
 
 const isApple =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
@@ -16,34 +21,50 @@ type SwitcherChoice = Picker.Choice & {
 };
 
 export function StreamSwitcher(props: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onClose?: () => void;
   presets: readonly PresetRecordRepo.Def[];
   matched: StreamSwitch.Choice | undefined;
-  onSelect: (choice: StreamSwitch.Choice, next: boolean) => void;
 }) {
+  const ctx = PaneCtx.use();
+  const focus = Focus.use();
+  const fid = Focus.useId();
+  const navigate = route.useNavigate();
+  const [open, setOpen] = createSignal(false);
+
+  Focus.useNode().registerShortcuts([
+    {
+      key: [["S"]],
+      handler: () => {
+        setOpen(true);
+
+        return true;
+      },
+    },
+  ]);
+
+  const select = (choice: StreamSwitch.Choice, next: boolean) => {
+    const transform = StreamSwitch.switchStream(ctx.pane(), choice, next);
+    void navigate(PaneCtx.linkOptions(ctx, transform));
+
+    if (!next) focus.request(fid.pane());
+  };
+
   // Freeze the checked item once closing starts so the checkmark doesn't jump
   // to the newly selected stream during the popover's exit animation.
   const selected = createMemo<string | undefined>((prev) => {
-    return props.open ? props.matched?.value : prev;
+    return open() ? props.matched?.value : prev;
   });
 
   return (
-    <Picker.Root label="Switch stream" open={props.open} onOpenChange={props.onOpenChange}>
+    <Picker.Root label="Switch stream" open={open()} onOpenChange={setOpen}>
       <Picker.Trigger title="Switch stream (S)">
         <span class="max-w-36 truncate sm:max-w-52">{props.matched?.label ?? "Stream"}</span>
         <ChevronsUpDownIcon class="size-3.5 shrink-0 text-fg-subtle" />
       </Picker.Trigger>
       <Picker.Content
-        onCloseAutoFocus={
-          props.onClose
-            ? (event) => {
-                event.preventDefault();
-                props.onClose?.();
-              }
-            : undefined
-        }
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          focus.request(fid.pane());
+        }}
       >
         {(close) => (
           <StreamSwitcherCommands
@@ -51,13 +72,13 @@ export function StreamSwitcher(props: {
             selected={selected()}
             onSelect={(choice, next) => {
               if (next) {
-                close(() => props.onSelect(choice, true));
+                close(() => select(choice, true));
               } else {
                 // Pass a no-op action so Picker suppresses trigger refocus, and
                 // navigate immediately while EditorPool.preload yields frame 1
                 // (Frame.next) to the GPU-composited popover exit animation.
                 close(() => {});
-                props.onSelect(choice, false);
+                select(choice, false);
               }
             }}
           />
@@ -94,9 +115,12 @@ function StreamSwitcherCommands(props: {
       Array.map(flow(StreamSwitch.presetChoice, toChoice("presets", "Presets"))),
     );
 
+    const systemChoice = toChoice("system", "System");
+
     const choices: readonly SwitcherChoice[] = [
       ...presets,
-      ...StreamSwitch.systemStreams.map(toChoice("system", "System")),
+      ...StreamSwitch.systemStreams.map(systemChoice),
+      systemChoice(StreamSwitch.branches),
     ];
 
     return MenuQuery.choices(() => choices);

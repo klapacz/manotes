@@ -85,6 +85,42 @@ describe("StreamSwitch.switchStream", () => {
     return decodeStreamPane(PaneSchema.make.stream(input));
   };
 
+  it("switches to Branches and back to a preset in the same pane", () => {
+    const current = makeStreamPane({ filter: notesFilter, sort: "updated", view: "snippets" });
+    const trailing = decodePane(PaneSchema.make.record({ id: RecordSchema.Id.make("rec-1") }));
+    const switchToBranches = StreamSwitch.switchStream(current, StreamSwitch.branches, false);
+    const branches = PaneSchema.make.branches({ paneId: current.paneId });
+
+    expect(switchToBranches({ stack: [current, trailing], index: 0 })).toEqual([
+      branches,
+      trailing,
+    ]);
+
+    const pane = decodePane(branches);
+
+    const switchBack = StreamSwitch.switchStream(
+      pane,
+      StreamSwitch.presetChoice(notesPreset),
+      false,
+    );
+
+    expect(switchBack({ stack: [pane, trailing], index: 0 })).toEqual([
+      PaneSchema.make.stream({
+        paneId: current.paneId,
+        filter: notesFilter,
+        ...StreamSettings.defaultDisplay,
+      }),
+      trailing,
+    ]);
+  });
+
+  it("opens Branches beside the current stream with a fresh pane ID", () => {
+    const current = makeStreamPane({ filter: notesFilter, sort: "date" });
+    const open = StreamSwitch.switchStream(current, StreamSwitch.branches, true);
+
+    expect(open({ stack: [current], index: 0 })).toEqual([current, PaneSchema.make.branches({})]);
+  });
+
   it("replaces current pane for a preset, preserving view and sort and clearing source", () => {
     const current = makeStreamPane({
       filter: [],

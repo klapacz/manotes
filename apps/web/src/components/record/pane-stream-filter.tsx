@@ -11,10 +11,9 @@ import { PaneCursor } from "../../lib/record/pane.cursor";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { MatchTag } from "../../lib";
-import { Button } from "../ui/button";
 import { HorizontalScroll } from "../ui/horizontal-scroll";
 import { Focus } from "./focus";
-import { PaneHeader, type RecordControls } from "./shared";
+import { PaneHeader, PaneRefresh, type RecordControls } from "./shared";
 import { PropScope } from "./prop-scope";
 import { RuleTargets } from "./rule-targets";
 import { PresetFilter } from "./preset-filter";
@@ -35,7 +34,6 @@ export function PaneStreamFilter(props: {
   const focus = Focus.use();
   const fid = Focus.useId();
   const [menu, setMenu] = createSignal<FilterMenu>({ open: false });
-  const [switcherOpen, setSwitcherOpen] = createSignal(false);
 
   const showSwitcher = () => pane().source?._tag !== "prop" && pane().source?._tag !== "rule";
   const matchedStream = createMemo(() => StreamSwitch.matchStream(pane().filter, presets()));
@@ -60,27 +58,7 @@ export function PaneStreamFilter(props: {
     });
   };
 
-  const handleSwitchStream = (choice: StreamSwitch.Choice, next: boolean) => {
-    void navigate({
-      ...PaneCtx.linkOptions(ctx, StreamSwitch.switchStream(pane(), choice, next)),
-      replace: false,
-    });
-
-    // Request pane focus synchronously so FocusDOM automatically cancels it if
-    // the user clicks elsewhere, reopens a picker, or navigates again.
-    if (!next) focus.request(fid.pane());
-  };
-
   Focus.useNode().registerShortcuts([
-    {
-      key: [["S"]],
-      enabled: showSwitcher,
-      handler: () => {
-        setSwitcherOpen(true);
-
-        return true;
-      },
-    },
     {
       key: [["F"]],
       handler: () => {
@@ -93,15 +71,6 @@ export function PaneStreamFilter(props: {
       key: [["/"]],
       handler: () => {
         setMenu({ open: true, body: true });
-
-        return true;
-      },
-    },
-    {
-      key: [["R"]],
-      enabled: () => props.dirty,
-      handler: () => {
-        props.onRefresh();
 
         return true;
       },
@@ -132,31 +101,17 @@ export function PaneStreamFilter(props: {
           >
             <HorizontalScroll class="-my-2 -ml-4 -mr-3 flex-1" contentClass="gap-2 py-2">
               <Show when={showSwitcher()}>
-                <StreamSwitcher
-                  open={switcherOpen()}
-                  onOpenChange={setSwitcherOpen}
-                  onClose={() => focus.request(fid.pane())}
-                  presets={presets()}
-                  matched={matchedStream()}
-                  onSelect={handleSwitchStream}
-                />
+                <StreamSwitcher presets={presets()} matched={matchedStream()} />
               </Show>
               {trigger}
               <StreamDisplay.Menu settings={pane()} onChange={changeDisplay} />
               <Loading fallback={null}>
                 <Show when={props.dirty}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="chip"
-                    rounded="full"
-                    onClick={props.onRefresh}
-                    disabled={isPending(() => props.dirty)}
-                    class="border-warning-border bg-warning-control text-warning-fg hover:bg-warning-control-hover focus-visible:border-warning-border focus-visible:ring-warning-border/30"
+                  <PaneRefresh
                     title="Refresh records that moved or no longer match the filters"
-                  >
-                    Refresh
-                  </Button>
+                    onRefresh={props.onRefresh}
+                    disabled={isPending(() => props.dirty)}
+                  />
                 </Show>
               </Loading>
             </HorizontalScroll>

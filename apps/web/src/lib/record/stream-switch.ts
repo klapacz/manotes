@@ -12,6 +12,10 @@ export type Choice = Data.TaggedEnum<{
     readonly filter: AttrsSchema.Filter;
     readonly isDefault: boolean;
   };
+  branches: {
+    readonly value: string;
+    readonly label: string;
+  };
   system: {
     readonly value: string;
     readonly label: string;
@@ -20,6 +24,8 @@ export type Choice = Data.TaggedEnum<{
 }>;
 
 export const Choice = Data.taggedEnum<Choice>();
+
+export const branches = Choice.branches({ value: "system:branches", label: "Branches" });
 
 export const systemStreams = [
   Choice.system({
@@ -71,47 +77,35 @@ export function matchStream(
 }
 
 export function switchStream(
-  pane: PaneSchema.PaneStream,
+  pane: PaneSchema.Pane,
   choice: Choice,
   next: boolean,
 ): PaneCursor.Transform {
-  if (next) {
-    const target = Match.value(choice).pipe(
-      Match.tags({
-        system: ({ settings }) => PaneSchema.make.stream({ ...settings }),
-        preset: ({ filter }) => {
-          return PaneSchema.make.stream({ ...StreamSettings.defaultDisplay, filter });
-        },
-      }),
-      Match.exhaustive,
-    );
+  const current = !next && PaneSchema.Pane.guards.stream(pane) ? pane : undefined;
 
-    return PaneCursor.openNext(target);
-  }
-
-  const updated = Match.value(choice).pipe(
-    Match.tags({
-      system: ({ settings }) => {
+  const target = Match.value(choice).pipe(
+    Match.tagsExhaustive({
+      branches: () => PaneSchema.make.branches({}),
+      system: (stream) => {
         return PaneSchema.make.stream({
-          paneId: pane.paneId,
-          filter: settings.filter,
-          sort: settings.sort,
-          view: pane.view,
+          filter: stream.settings.filter,
+          sort: stream.settings.sort,
+          view: current?.view ?? stream.settings.view,
         });
       },
-      preset: ({ filter }) => {
+      preset: (preset) => {
         return PaneSchema.make.stream({
-          paneId: pane.paneId,
-          filter,
-          sort: pane.sort,
-          view: pane.view,
+          filter: preset.filter,
+          sort: current?.sort ?? StreamSettings.defaultDisplay.sort,
+          view: current?.view ?? StreamSettings.defaultDisplay.view,
         });
       },
     }),
-    Match.exhaustive,
   );
 
-  return PaneCursor.updateCurrent(() => updated);
+  if (next) return PaneCursor.openNext(target);
+
+  return PaneCursor.updateCurrent(() => ({ ...target, paneId: pane.paneId }));
 }
 
 export * as StreamSwitch from "./stream-switch";

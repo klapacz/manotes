@@ -644,6 +644,143 @@ describe("oplog/projection split and buffered event log", () => {
     );
   });
 
+  it("previews main plus client edits and merges only the reviewed heads", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const main = yield* EventRepo.Service;
+        const clientId = RecordSchema.Id.make("alpha");
+        const recordId = RecordSchema.Id.make("existing");
+        const createdAt = yield* DateTime.now;
+        const pending = yield* branches.streamPending();
+
+        yield* main.create({ recordId, createdAt, payload: encodeParagraph("Original") });
+        yield* runDraftScript(
+          yield* branches.fork(clientId),
+          `
+          await api.editRecord("existing", [{ kind: "body.append", markdown: "Addition" }]);
+          await api.createRecord({ _tag: "note", id: "42" }, [{ kind: "body.append", markdown: "New" }]);
+        `,
+        );
+
+        expect(yield* Stream.runHead(pending)).toEqual(Option.some([clientId]));
+        const preview = yield* branches.preview(clientId);
+        expect(yield* Stream.runHead(preview.dirty)).toEqual(Option.some(false));
+        const review = Option.getOrThrow(preview.review);
+        expect(review.changes.map((change) => change.recordId)).toEqual([recordId, "42"]);
+        const edited = Array.getUnsafe(review.changes, 0);
+        expect(edited.before?.doc.textContent).toBe("Original");
+        expect(edited.after.doc.textContent).toContain("Addition");
+        const created = Array.getUnsafe(review.changes, 1);
+        expect(created.before).toBeNull();
+        expect(created.after.doc.textContent).toBe("New");
+
+        yield* runDraftScript(
+          yield* branches.fork(clientId),
+          `
+          await api.editRecord("42", [{ kind: "body.append", markdown: "Later" }]);
+        `,
+        );
+        expect(yield* Stream.runHead(preview.dirty)).toEqual(Option.some(true));
+        expect(yield* review.merge()).toEqual(ClientBranch.MergeResult.Merged());
+        const updated = yield* branches.preview(clientId);
+        expect(yield* Stream.runHead(updated.dirty)).toEqual(Option.some(false));
+        const next = Option.getOrThrow(updated.review);
+        expect(next.changes).toHaveLength(1);
+        const later = Array.getUnsafe(next.changes, 0);
+        expect(later.before?.doc.textContent).toBe("New");
+        expect(later.after.doc.textContent).toContain("Later");
+
+        yield* main.create({
+          recordId: RecordSchema.Id.make("other"),
+          createdAt,
+          payload: encodeParagraph("Other"),
+        });
+        expect(yield* Stream.runHead(updated.dirty)).toEqual(Option.some(true));
+        expect(yield* next.merge()).toEqual(ClientBranch.MergeResult.Stale());
+        const refreshed = Option.getOrThrow((yield* branches.preview(clientId)).review);
+        expect(yield* refreshed.merge()).toEqual(ClientBranch.MergeResult.Merged());
+        expect((yield* branches.preview(clientId)).review).toEqual(Option.none());
+        expect(yield* Stream.runHead(pending)).toEqual(Option.some([]));
+      }),
+    );
+  });
+
+  it("refreshes an empty preview only when that client publishes new work", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const main = yield* EventRepo.Service;
+        const clientId = RecordSchema.Id.make("alpha");
+        const preview = yield* branches.preview(clientId);
+
+        yield* main.create({
+          recordId: RecordSchema.Id.make("note"),
+          createdAt: yield* DateTime.now,
+          payload: encodeParagraph("Main"),
+        });
+        yield* runDraftScript(
+          yield* branches.fork(RecordSchema.Id.make("beta")),
+          `
+          await api.editRecord("note", [{ kind: "body.append", markdown: "Other client" }]);
+        `,
+        );
+        expect(yield* Stream.runHead(preview.dirty)).toEqual(Option.some(false));
+
+        const changes = yield* preview.dirty.pipe(
+          Stream.take(2),
+          Stream.runCollect,
+          Effect.forkScoped,
+        );
+
+        yield* Effect.yieldNow;
+        yield* runDraftScript(
+          yield* branches.fork(clientId),
+          `
+          await api.editRecord("note", [{ kind: "body.append", markdown: "New work" }]);
+        `,
+        );
+        expect(yield* Fiber.join(changes)).toEqual([false, true]);
+      }),
+    );
+  });
+
+  it("shows a property-only edit against the latest main without changing main", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const main = yield* EventRepo.Service;
+        const clientId = RecordSchema.Id.make("alpha");
+        const recordId = RecordSchema.Id.make("garden");
+        const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
+
+        yield* main.create({ recordId, createdAt, payload: encodeParagraph("Garden") });
+        yield* runDraftScript(
+          yield* branches.fork(clientId),
+          `
+          await api.editRecord("garden", [
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2027-03-01" } }
+          ]);
+        `,
+        );
+
+        const latest = yield* main.create({
+          recordId,
+          createdAt,
+          payload: encodeParagraph("Spring"),
+        });
+
+        const review = Option.getOrThrow((yield* branches.preview(clientId)).review);
+        const change = Array.getUnsafe(review.changes, 0);
+        expect(change.before?.doc.textContent).toContain("Spring");
+        expect(change.after.doc.textContent).toBe(change.before?.doc.textContent);
+        expect(change.before?.date).not.toBe("2027-03-01");
+        expect(change.after.date).toBe("2027-03-01");
+        expect(yield* main.getMaxLocalSeq()).toBe(latest.localSeq);
+      }),
+    );
+  });
+
   it("publishes only to the client branch using the heads seen at fork time", async () => {
     await runTest(
       Effect.gen(function* () {

@@ -3,6 +3,7 @@ import {
   Array,
   Context,
   Effect,
+  Equal,
   Equivalence,
   identity,
   Layer,
@@ -141,6 +142,24 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       return reactive.pipe(Stream.mapEffect((rows) => OplogTables.decodeOps(rows)));
     });
 
+    const streamBranchActivity = Effect.fn("OplogOpRepo.streamBranchActivity")(function* (input: {
+      readonly targetBranchId: OplogTables.BranchId;
+    }) {
+      // Only a merge can bring other branches into the target. Ignore ordinary target edits.
+      const activity = yield* db.reactiveQuery(
+        Query.select({ branchId: op.branchId, localSeq: Query.max(op.localSeq) }).pipe(
+          Query.from(op),
+          Query.where(
+            Query.or(Query.neq(op.branchId, input.targetBranchId), Query.eq(op._tag, "merge")),
+          ),
+          Query.groupBy(op.branchId),
+          Query.orderBy(Query.max(op.localSeq), "desc"),
+        ),
+      );
+
+      return activity.pipe(Stream.changesWith((previous, next) => Equal.equals(previous, next)));
+    });
+
     const streamBatchMaxLocalSeq = Effect.fn("OplogOpRepo.streamBatchMaxLocalSeq")(
       function* (input: {
         readonly branchId: OplogTables.BranchId;
@@ -272,6 +291,7 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       insertMany,
       markCommitted,
       stream,
+      streamBranchActivity,
       streamBatchMaxLocalSeq,
       streamHasPending,
     };

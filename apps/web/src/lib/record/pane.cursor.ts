@@ -69,6 +69,8 @@ export const inputMatches = (input: PaneSchema.PaneInput) => {
 
 function normalizeToInput(value: PaneSchema.PaneInput | PaneSchema.Pane) {
   return Match.value(value).pipe(
+    Match.tag("branches", () => PaneSchema.make.branches({})),
+    Match.tag("branchReview", (pane) => PaneSchema.make.branchReview({ clientId: pane.clientId })),
     Match.tag("recordings", () => PaneSchema.make.recordings({})),
     Match.tag("record", ({ id }) => PaneSchema.make.record({ id })),
     Match.tag("revisions", ({ id }) => PaneSchema.make.revisions({ id })),

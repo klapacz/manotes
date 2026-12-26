@@ -40,6 +40,8 @@ export const Source = Schema.TaggedUnion({
 });
 
 export const Pane = Schema.TaggedUnion({
+  branches: { paneId: PaneId },
+  branchReview: { paneId: PaneId, clientId: RecordSchema.Id },
   recordings: { paneId: PaneId },
   record: {
     paneId: PaneId,
