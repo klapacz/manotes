@@ -60,18 +60,21 @@ export const decodeOps = Schema.decodeEffect(Schema.Array(fromRow));
 export const opParent = Table.make("op_parent", {
   opId: Column.text().pipe(Column.schema(OpId)),
   parentId: Column.text().pipe(Column.schema(OpId)),
-}).pipe(
-  PrimaryKey.make((t) => [t.opId, t.parentId]),
-  Table.foreignKey(
-    (t) => [t.opId],
-    () => [op.id],
-  ),
-  Table.foreignKey(
-    (t) => [t.parentId],
-    () => [op.id],
-  ),
-  Index.make((t) => [t.parentId]).pipe(Index.named("op_parent_parent_id_idx")),
-);
+})
+  .pipe(PrimaryKey.make((t) => [t.opId, t.parentId]))
+  .pipe(
+    Table.foreignKey(
+      (t) => [t.opId],
+      () => [op.id],
+    ),
+  )
+  .pipe(
+    Table.foreignKey(
+      (t) => [t.parentId],
+      () => [op.id],
+    ),
+  )
+  .pipe(Index.make((t) => [t.parentId]).pipe(Index.named("op_parent_parent_id_idx")));
 
 export type OpParent = Table.SelectOf<typeof opParent>;
 

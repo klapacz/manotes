@@ -64,6 +64,29 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       return yield* db.query(selectOpsPlan(options)).pipe(Effect.flatMap(OplogTables.decodeOps));
     });
 
+    const findHeads = Effect.fn("OplogOpRepo.findHeads")(function* (
+      branchId: OplogTables.BranchId,
+    ) {
+      const { op, opParent } = OplogTables;
+      const onBranch = OpFilter.filter({ branchId });
+
+      const parents = Query.select({ id: opParent.parentId }).pipe(
+        Query.from(opParent),
+        Query.innerJoin(op, Query.eq(opParent.opId, op.id)),
+        Query.where(onBranch),
+      );
+
+      const heads = yield* db.query(
+        Query.select({ id: op.id }).pipe(
+          Query.from(op),
+          Query.where(Query.and(onBranch, Query.not(Query.inSubquery(op.id, parents)))),
+          Query.orderBy(op.id),
+        ),
+      );
+
+      return Array.map(heads, (head) => head.id);
+    });
+
     const stream = Effect.fn("OplogOpRepo.stream")(function* (options: FindOptions = {}) {
       const reactive = yield* db.reactiveQuery(selectOpsPlan(options));
 
@@ -147,6 +170,7 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
     return {
       countPending,
       find,
+      findHeads,
       getLastCommitSeq,
       getMaxLocalSeq,
       insert,

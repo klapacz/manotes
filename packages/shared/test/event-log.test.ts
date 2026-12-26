@@ -7,20 +7,138 @@ import { EventRepo } from "@manotes/shared/event.repo";
 import { ExecuteApi } from "@manotes/shared/execute-api";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { Migrator } from "@manotes/shared/migrator";
+import { Oplog } from "@manotes/shared/oplog";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
 import { OplogTables } from "@manotes/shared/oplog.tables";
 import { OpRepo } from "@manotes/shared/oplog/op.repo";
+import { ParentRepo } from "@manotes/shared/oplog/parent.repo";
 import { PropDef } from "@manotes/shared/prop-def.service";
 import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
-import { Array, DateTime, Effect, Fiber, Layer, Option, type Scope, Stream } from "effect";
+import { Array, DateTime, Effect, Fiber, Layer, Option, type Scope, Stream, Struct } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { Query } from "effect-qb";
 import { describe, expect, it } from "vite-plus/test";
 import { NodeTestRuntime } from "./node-runtime";
+
+describe("operation parents and branch heads", () => {
+  const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
+  const Merge = OplogTables.Op.cases.merge.mapFields(Struct.omit(["localSeq"]));
+  const main = OplogTables.BranchId.make("main");
+  const draft = OplogTables.BranchId.make("draft");
+  const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
+
+  it("keeps the fork point on main and merges only the approved draft head", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const ops = yield* OpRepo.Service;
+        const parents = yield* ParentRepo.Service;
+
+        expect(yield* ops.findHeads(main)).toEqual([]);
+        const a = yield* Oplog.append({ op: edit("a", main), parentIds: [] });
+        const b = yield* Oplog.append({ op: edit("b", draft), parentIds: [a.id] });
+        expect(yield* parents.find(a.id)).toEqual([]);
+        expect(yield* parents.find(b.id)).toEqual([a.id]);
+        expect(yield* ops.findHeads(main)).toEqual([a.id]);
+        expect(yield* ops.findHeads(draft)).toEqual([b.id]);
+
+        const c = yield* Oplog.append({ op: edit("c", draft), parentIds: [b.id] });
+        const d = yield* Oplog.append({ op: edit("d", draft), parentIds: [b.id] });
+        expect(yield* ops.findHeads(draft)).toEqual([c.id, d.id]);
+
+        const merge = yield* Oplog.append({
+          op: Merge.make({
+            id: OplogTables.OpId.make("merge"),
+            branchId: main,
+            recordId: null,
+            payload: null,
+            createdAt,
+            commitSeq: null,
+          }),
+          parentIds: [a.id, c.id],
+        });
+
+        expect(yield* parents.find(merge.id)).toEqual([a.id, c.id]);
+        expect(yield* ops.findHeads(main)).toEqual([merge.id]);
+        expect(yield* ops.findHeads(draft)).toEqual([c.id, d.id]);
+
+        const e = yield* Oplog.append({ op: edit("e", draft), parentIds: [c.id, d.id] });
+        expect(yield* ops.findHeads(draft)).toEqual([e.id]);
+      }),
+    );
+  });
+
+  it("rolls back the operation and its links if any parent is invalid", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const ops = yield* OpRepo.Service;
+        const parents = yield* ParentRepo.Service;
+        const a = yield* Oplog.append({ op: edit("a", main), parentIds: [] });
+        const b = edit("b", main);
+
+        for (const invalid of [OplogTables.OpId.make("missing"), b.id]) {
+          const error = yield* Effect.flip(Oplog.append({ op: b, parentIds: [a.id, invalid] }));
+
+          expect(error).toBeInstanceOf(ParentRepo.InvalidParentsError);
+          expect(yield* parents.find(b.id)).toEqual([]);
+          expect(yield* ops.findHeads(main)).toEqual([a.id]);
+        }
+
+        yield* Oplog.append({ op: b, parentIds: [a.id] });
+        const cycle = yield* Effect.flip(parents.insert({ opId: a.id, parentIds: [b.id] }));
+        expect(cycle).toBeInstanceOf(ParentRepo.InvalidParentsError);
+        expect(yield* ops.findHeads(main)).toEqual([b.id]);
+      }),
+    );
+  });
+
+  it("can join more heads than fit in one SQLite batch", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const ops = yield* OpRepo.Service;
+        const parents = yield* ParentRepo.Service;
+        const root = edit("root", main);
+
+        const roots = Array.makeBy(1_000, (i) => ({
+          ...root,
+          id: OplogTables.OpId.make(`root-${i}`),
+        }));
+
+        yield* ops.insertMany(roots);
+        const heads = yield* ops.findHeads(main);
+        expect(heads).toHaveLength(roots.length);
+
+        const next = edit("next", main);
+        const missing = OplogTables.OpId.make("missing");
+
+        const error = yield* Effect.flip(
+          Oplog.append({ op: next, parentIds: [...heads, missing] }),
+        );
+
+        expect(error).toBeInstanceOf(ParentRepo.InvalidParentsError);
+        expect(yield* parents.find(next.id)).toEqual([]);
+
+        yield* Oplog.append({ op: next, parentIds: heads });
+        expect(yield* parents.find(next.id)).toEqual(heads);
+        expect(yield* ops.findHeads(main)).toEqual([next.id]);
+      }),
+    );
+  });
+
+  function edit(id: string, branchId: OplogTables.BranchId): OpRepo.Insert {
+    return Edit.make({
+      id: OplogTables.OpId.make(id),
+      branchId,
+      recordId: RecordSchema.Id.make("note"),
+      payload: encodeParagraph(id),
+      createdAt,
+      commitSeq: null,
+    });
+  }
+});
 
 describe("oplog/projection split and buffered event log", () => {
   it("migrates existing events to main without defaulting new operations", async () => {
@@ -112,7 +230,7 @@ describe("oplog/projection split and buffered event log", () => {
     await runTest(
       Effect.gen(function* () {
         const events = yield* EventRepo.Service;
-        const ops = yield* OpRepo.Service.make;
+        const ops = yield* OpRepo.Service;
 
         const edit = {
           recordId: RecordSchema.Id.make("note"),
@@ -322,6 +440,8 @@ function runTest(
     unknown,
     | DB.Service
     | OplogDB.Service
+    | OpRepo.Service
+    | ParentRepo.Service
     | EventLog.Service
     | EventRepo.Service
     | RecordRepo.Service
@@ -335,6 +455,7 @@ function runTest(
 ) {
   return Effect.runPromise(
     program.pipe(
+      Effect.provide(Layer.mergeAll(OpRepo.Service.layer, ParentRepo.Service.layer)),
       Effect.provide(NodeTestRuntime.runtimeLayer),
       Effect.provide(
         Layer.succeed(DB.Config, {
