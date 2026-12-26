@@ -38,6 +38,7 @@ describe("operation parents and branch heads", () => {
         const parents = yield* ParentRepo.Service;
 
         expect(yield* ops.findHeads(main)).toEqual([]);
+        expect(yield* ops.history({ heads: [] })).toEqual([]);
         const a = yield* Oplog.append({ op: edit("a", main), parentIds: [] });
         const b = yield* Oplog.append({ op: edit("b", draft), parentIds: [a.id] });
         expect(yield* parents.find(a.id)).toEqual([]);
@@ -48,6 +49,7 @@ describe("operation parents and branch heads", () => {
         const c = yield* Oplog.append({ op: edit("c", draft), parentIds: [b.id] });
         const d = yield* Oplog.append({ op: edit("d", draft), parentIds: [b.id] });
         expect(yield* ops.findHeads(draft)).toEqual([c.id, d.id]);
+        expect(yield* ops.history({ heads: [d.id, c.id, c.id] })).toEqual([a.id, b.id, c.id, d.id]);
 
         const merge = yield* Oplog.append({
           op: Merge.make({
@@ -63,10 +65,25 @@ describe("operation parents and branch heads", () => {
 
         expect(yield* parents.find(merge.id)).toEqual([a.id, c.id]);
         expect(yield* ops.findHeads(main)).toEqual([merge.id]);
+        expect(yield* ops.history({ heads: [merge.id] })).toEqual([a.id, b.id, c.id, merge.id]);
         expect(yield* ops.findHeads(draft)).toEqual([c.id, d.id]);
 
         const e = yield* Oplog.append({ op: edit("e", draft), parentIds: [c.id, d.id] });
         expect(yield* ops.findHeads(draft)).toEqual([e.id]);
+        expect(yield* ops.history({ heads: [e.id] })).toEqual([a.id, b.id, c.id, d.id, e.id]);
+      }),
+    );
+  });
+
+  it("rejects incomplete history when one of the heads is missing", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const ops = yield* OpRepo.Service;
+        const a = yield* Oplog.append({ op: edit("a", main), parentIds: [] });
+        const missing = OplogTables.OpId.make("missing");
+
+        const error = yield* Effect.flip(ops.history({ heads: [a.id, missing] }));
+        expect(error).toBeInstanceOf(DB.NotFoundError);
       }),
     );
   });
@@ -110,6 +127,7 @@ describe("operation parents and branch heads", () => {
         yield* ops.insertMany(roots);
         const heads = yield* ops.findHeads(main);
         expect(heads).toHaveLength(roots.length);
+        expect(yield* ops.history({ heads })).toEqual(roots.map((op) => op.id));
 
         const next = edit("next", main);
         const missing = OplogTables.OpId.make("missing");

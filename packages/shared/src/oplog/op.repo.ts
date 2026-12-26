@@ -1,5 +1,16 @@
-import { Cast, Query, Type } from "effect-qb";
-import { Array, Context, Effect, Equivalence, identity, Layer, Option, Stream } from "effect";
+import { Cast, type Column, ExpressionAst, Query, Type } from "effect-qb";
+import {
+  Array,
+  Context,
+  Effect,
+  Equivalence,
+  identity,
+  Layer,
+  Option,
+  Schema,
+  Stream,
+} from "effect";
+import { SqlSchema, Statement } from "effect/sql";
 import type { Filters } from "../db.filters";
 import { DB } from "../db.service";
 import { EffectOption } from "../effect/effect-option";
@@ -37,6 +48,8 @@ type MarkCommitted = {
 export class Service extends Context.Service<Service>()("OpRepo.Service", {
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
+    const sql = yield* OplogDB.SqlClient;
+    const { op, opParent } = OplogTables;
 
     const insert = Effect.fn("OplogOpRepo.insert")(function* (row: Insert) {
       return yield* db
@@ -67,7 +80,6 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
     const findHeads = Effect.fn("OplogOpRepo.findHeads")(function* (
       branchId: OplogTables.BranchId,
     ) {
-      const { op, opParent } = OplogTables;
       const onBranch = OpFilter.filter({ branchId });
 
       const parents = Query.select({ id: opParent.parentId }).pipe(
@@ -85,6 +97,40 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       );
 
       return Array.map(heads, (head) => head.id);
+    });
+
+    // UNION visits a shared ancestor only once, even across nested merges.
+    const historyRows = SqlSchema.findAll({
+      Request: Schema.fromJsonString(Schema.Array(OplogTables.OpId)),
+      Result: Schema.Struct({ id: Schema.NullOr(OplogTables.OpId) }),
+      execute: (heads) => {
+        return sql`
+          WITH RECURSIVE history(id) AS (
+            SELECT value FROM json_each(${heads})
+            UNION
+            SELECT ${column(opParent.parentId)}
+            FROM history JOIN ${sql(opParent.name)} ON ${column(opParent.opId)} = history.id
+          )
+          SELECT ${column(op.id)} AS id
+          FROM history LEFT JOIN ${sql(op.name)} ON ${column(op.id)} = history.id
+          ORDER BY ${column(op.localSeq)}
+        `;
+      },
+    });
+
+    const history = Effect.fn("OplogOpRepo.history")(function* ({
+      heads,
+    }: {
+      readonly heads: ReadonlyArray<OplogTables.OpId>;
+    }) {
+      const ids: OplogTables.OpId[] = [];
+
+      for (const { id } of yield* historyRows(heads)) {
+        if (id === null) return yield* new DB.NotFoundError();
+        ids.push(id);
+      }
+
+      return ids;
     });
 
     const stream = Effect.fn("OplogOpRepo.stream")(function* (options: FindOptions = {}) {
@@ -173,6 +219,7 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       findHeads,
       getLastCommitSeq,
       getMaxLocalSeq,
+      history,
       insert,
       insertMany,
       markCommitted,
@@ -182,6 +229,12 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(OplogDB.Service.layer));
+}
+
+function column(field: Column.AnyBound) {
+  const { tableName, columnName } = field[ExpressionAst.TypeId];
+
+  return Statement.identifier(`${tableName}.${columnName}`);
 }
 
 const selectOpsPlan = ({ filter = {}, limit }: FindOptions) => {
