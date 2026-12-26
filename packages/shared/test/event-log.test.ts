@@ -26,7 +26,6 @@ import { NodeTestRuntime } from "./node-runtime";
 
 describe("operation parents and branch heads", () => {
   const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
-  const Merge = OplogTables.Op.cases.merge.mapFields(Struct.omit(["localSeq"]));
   const main = OplogTables.BranchId.make("main");
   const draft = OplogTables.BranchId.make("draft");
   const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
@@ -51,24 +50,19 @@ describe("operation parents and branch heads", () => {
         expect(yield* ops.findHeads(draft)).toEqual([c.id, d.id]);
         expect(yield* ops.history({ heads: [d.id, c.id, c.id] })).toEqual([a.id, b.id, c.id, d.id]);
 
-        const merge = yield* Oplog.append({
-          op: Merge.make({
-            id: OplogTables.OpId.make("merge"),
-            branchId: main,
-            recordId: null,
-            payload: null,
-            createdAt,
-            commitSeq: null,
-          }),
-          parentIds: [a.id, c.id],
-        });
+        const mergeId = Option.getOrThrow(
+          yield* Oplog.merge({ sourceHeads: [c.id], targetBranchId: main }),
+        );
 
-        expect(yield* parents.find(merge.id)).toEqual([a.id, c.id]);
-        expect(yield* ops.findHeads(main)).toEqual([merge.id]);
-        expect(yield* ops.history({ heads: [merge.id] })).toEqual([a.id, b.id, c.id, merge.id]);
+        expect(yield* ops.find({ filter: { tag: "merge" } })).toMatchObject([
+          { id: mergeId, branchId: main, recordId: null, payload: null, commitSeq: null },
+        ]);
+        expect(yield* parents.find(mergeId)).toEqual([a.id, c.id]);
+        expect(yield* ops.findHeads(main)).toEqual([mergeId]);
+        expect(yield* ops.history({ heads: [mergeId] })).toEqual([a.id, b.id, c.id, mergeId]);
         expect(yield* ops.findHeads(draft)).toEqual([c.id, d.id]);
 
-        const targetHeads = [merge.id];
+        const targetHeads = [mergeId];
         expect(yield* Oplog.diff({ sourceHeads: [c.id], targetHeads })).toEqual([]);
         expect(yield* Oplog.diff({ sourceHeads: [c.id, d.id], targetHeads })).toEqual([d.id]);
 
@@ -76,6 +70,75 @@ describe("operation parents and branch heads", () => {
         expect(yield* ops.findHeads(draft)).toEqual([e.id]);
         expect(yield* ops.history({ heads: [e.id] })).toEqual([a.id, b.id, c.id, d.id, e.id]);
         expect(yield* Oplog.diff({ sourceHeads: [e.id], targetHeads })).toEqual([d.id, e.id]);
+      }),
+    );
+  });
+
+  it("merges the reviewed source into all current target heads exactly once", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const ops = yield* OpRepo.Service;
+        const parents = yield* ParentRepo.Service;
+        const a = yield* Oplog.append({ op: edit("a", main), parentIds: [] });
+        const b = yield* Oplog.append({ op: edit("b", draft), parentIds: [a.id] });
+        const reviewed = yield* ops.findHeads(draft);
+
+        const c = yield* Oplog.append({ op: edit("c", main), parentIds: [a.id] });
+        const d = yield* Oplog.append({ op: edit("d", main), parentIds: [a.id] });
+        const e = yield* Oplog.append({ op: edit("e", draft), parentIds: [b.id] });
+
+        const mergeId = Option.getOrThrow(
+          yield* Oplog.merge({ sourceHeads: reviewed, targetBranchId: main }),
+        );
+
+        expect(yield* parents.find(mergeId)).toEqual([b.id, c.id, d.id]);
+        expect(yield* Oplog.diff({ sourceHeads: [e.id], targetHeads: [mergeId] })).toEqual([e.id]);
+        expect(yield* Oplog.merge({ sourceHeads: reviewed, targetBranchId: main })).toEqual(
+          Option.none(),
+        );
+        expect(yield* ops.findHeads(main)).toEqual([mergeId]);
+      }),
+    );
+  });
+
+  it("merges multiple approved heads into a new branch without duplicate parents", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const ops = yield* OpRepo.Service;
+        const parents = yield* ParentRepo.Service;
+        const a = yield* Oplog.append({ op: edit("a", main), parentIds: [] });
+        const b = yield* Oplog.append({ op: edit("b", main), parentIds: [] });
+
+        expect(yield* Oplog.merge({ sourceHeads: [], targetBranchId: draft })).toEqual(
+          Option.none(),
+        );
+
+        const mergeId = Option.getOrThrow(
+          yield* Oplog.merge({ sourceHeads: [b.id, a.id, b.id], targetBranchId: draft }),
+        );
+
+        expect(yield* parents.find(mergeId)).toEqual([a.id, b.id]);
+        expect(yield* ops.findHeads(draft)).toEqual([mergeId]);
+        expect(yield* ops.findHeads(main)).toEqual([a.id, b.id]);
+      }),
+    );
+  });
+
+  it("rolls back a merge if an approved head is missing", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const ops = yield* OpRepo.Service;
+        const a = yield* Oplog.append({ op: edit("a", main), parentIds: [] });
+        const b = yield* Oplog.append({ op: edit("b", draft), parentIds: [a.id] });
+        const missing = OplogTables.OpId.make("missing");
+
+        const error = yield* Effect.flip(
+          Oplog.merge({ sourceHeads: [b.id, missing], targetBranchId: main }),
+        );
+
+        expect(error).toBeInstanceOf(ParentRepo.InvalidParentsError);
+        expect(yield* ops.findHeads(main)).toEqual([a.id]);
+        expect(yield* ops.find({ filter: { tag: "merge" } })).toEqual([]);
       }),
     );
   });
