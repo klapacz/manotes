@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Array, Effect } from "effect";
 import { OplogDB } from "./oplog-db.service";
 import type { OplogTables } from "./oplog.tables";
 import { OpRepo } from "./oplog/op.repo";
@@ -23,6 +23,20 @@ export const append = Effect.fn("Oplog.append")(function* ({
       return inserted;
     }),
   );
+});
+
+export const diff = Effect.fn("Oplog.diff")(function* ({
+  sourceHeads,
+  targetHeads,
+}: {
+  readonly sourceHeads: ReadonlyArray<OplogTables.OpId>;
+  readonly targetHeads: ReadonlyArray<OplogTables.OpId>;
+}) {
+  const ops = yield* OpRepo.Service;
+  const source = yield* ops.history({ heads: sourceHeads });
+  const target = new Set(yield* ops.history({ heads: targetHeads }));
+
+  return Array.filter(source, (id) => !target.has(id));
 });
 
 export * as Oplog from "./oplog";

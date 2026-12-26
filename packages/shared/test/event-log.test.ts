@@ -68,9 +68,34 @@ describe("operation parents and branch heads", () => {
         expect(yield* ops.history({ heads: [merge.id] })).toEqual([a.id, b.id, c.id, merge.id]);
         expect(yield* ops.findHeads(draft)).toEqual([c.id, d.id]);
 
+        const targetHeads = [merge.id];
+        expect(yield* Oplog.diff({ sourceHeads: [c.id], targetHeads })).toEqual([]);
+        expect(yield* Oplog.diff({ sourceHeads: [c.id, d.id], targetHeads })).toEqual([d.id]);
+
         const e = yield* Oplog.append({ op: edit("e", draft), parentIds: [c.id, d.id] });
         expect(yield* ops.findHeads(draft)).toEqual([e.id]);
         expect(yield* ops.history({ heads: [e.id] })).toEqual([a.id, b.id, c.id, d.id, e.id]);
+        expect(yield* Oplog.diff({ sourceHeads: [e.id], targetHeads })).toEqual([d.id, e.id]);
+      }),
+    );
+  });
+
+  it("diffs the selected heads even after the source branch advances", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const a = yield* Oplog.append({ op: edit("a", main), parentIds: [] });
+        const b = yield* Oplog.append({ op: edit("b", draft), parentIds: [a.id] });
+        const c = yield* Oplog.append({ op: edit("c", main), parentIds: [a.id] });
+        const d = yield* Oplog.append({ op: edit("d", draft), parentIds: [b.id] });
+
+        expect(yield* Oplog.diff({ sourceHeads: [b.id], targetHeads: [c.id] })).toEqual([b.id]);
+        expect(yield* Oplog.diff({ sourceHeads: [c.id], targetHeads: [b.id] })).toEqual([c.id]);
+        expect(yield* Oplog.diff({ sourceHeads: [], targetHeads: [c.id] })).toEqual([]);
+        expect(yield* Oplog.diff({ sourceHeads: [d.id], targetHeads: [] })).toEqual([
+          a.id,
+          b.id,
+          d.id,
+        ]);
       }),
     );
   });
