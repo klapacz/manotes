@@ -60,6 +60,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
           ? [
               { pattern: "dust.manotes.dev/api*", zoneName: "manotes.dev" },
               { pattern: "dust.manotes.dev/mcp*", zoneName: "manotes.dev" },
+              { pattern: "dust.manotes.dev/relay/*", zoneName: "manotes.dev" },
             ]
           : undefined;
       }),
