@@ -142,7 +142,7 @@ export const TargetFilter = Schema.Array(TargetFilterExpr);
 
 export type TargetFilter = typeof TargetFilter.Type;
 
-function filterExpr<
+export function filterExpr<
   const Members extends readonly Schema.ConstraintCodec<unknown, unknown, never, never>[],
 >(cmp: Schema.Union<Members>) {
   type Cmp = Schema.Union<Members>;

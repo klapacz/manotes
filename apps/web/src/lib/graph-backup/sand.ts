@@ -4,31 +4,19 @@ import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
-import { Msgpack } from "@manotes/shared/msgpack";
+import { GraphBackupDune } from "./dune";
 import { Filters } from "@manotes/shared/record/filters";
 import { TemporalSchema } from "@manotes/shared/temporal.schema";
 
-// Temporary sand v1 import. After migration, delete this module and its tests,
-// and restore GraphBackupSchema.decodeFile in file.ts.
-export const decodeFile = Effect.fn("GraphBackupSand.decodeFile")(function* (text: string) {
-  const backup = yield* Schema.decodeUnknownEffect(InputFile)(text);
-
-  if (backup.version === 2) return backup;
-
+export const convert = Effect.fn("GraphBackupSand.convert")(function* (backup: typeof Bundle.Type) {
   const events = yield* Effect.try(() => convertEvents(backup.events.map(normalizeEvent)));
 
   return { ...backup, version: 2 as const, events } satisfies GraphBackupSchema.Bundle;
 });
 
-const LegacyEventType = Schema.Literals(["update", "date"]);
-
-const LegacyDatePayload = Msgpack.schema(Schema.Struct({ date: TemporalSchema.PlainDateString }));
-
-const decodeLegacyDatePayload = Schema.decodeSync(LegacyDatePayload);
-
 const SandV1Record = Schema.Struct({
   recordId: AttrsSchema.RecordId,
-  type: LegacyEventType,
+  type: GraphBackupDune.EventType,
   payload: GraphBackupSchema.Record.fields.payload,
   createdAt: GraphBackupSchema.Record.fields.createdAt,
   id: GraphBackupSchema.Record.fields.id,
@@ -36,19 +24,17 @@ const SandV1Record = Schema.Struct({
 
 const LegacyRecord = Schema.Struct({
   noteId: AttrsSchema.RecordId,
-  type: LegacyEventType,
+  type: GraphBackupDune.EventType,
   payload: GraphBackupSchema.Record.fields.payload,
   createdAt: GraphBackupSchema.Record.fields.createdAt,
   id: GraphBackupSchema.Record.fields.id,
 });
 
-const SandV1Bundle = Schema.Struct({
+export const Bundle = Schema.Struct({
   ...GraphBackupSchema.Bundle.fields,
   version: Schema.Literal(1),
   events: Schema.Array(Schema.Union([SandV1Record, LegacyRecord])),
 });
-
-const InputFile = Schema.fromJsonString(Schema.Union([GraphBackupSchema.Bundle, SandV1Bundle]));
 
 // Source: live sand.manotes.dev bundle (noteId events, string filter types) and
 // sand 9e4613359ed6 (recordId events, tagged filter types). Keep only for this import.
@@ -72,9 +58,7 @@ const SandFilter = Schema.Struct({
   props: Schema.optional(Schema.Record(AttrsSchema.RecordId, AttrsSchema.PropVal)),
 });
 
-function normalizeEvent(
-  event: (typeof SandV1Bundle.Type)["events"][number],
-): typeof SandV1Record.Type {
+function normalizeEvent(event: (typeof Bundle.Type)["events"][number]): typeof SandV1Record.Type {
   if ("recordId" in event) return event;
 
   const { noteId, ...rest } = event;
@@ -102,7 +86,7 @@ function convertEvents(events: readonly (typeof SandV1Record.Type)[]): GraphBack
       }
 
       if (type === "date") {
-        const { date } = decodeLegacyDatePayload(new Uint8Array(event.payload));
+        const { date } = GraphBackupDune.decodeDate(new Uint8Array(event.payload));
 
         Effect.runSync(
           Attrs.Service.use((attrs) => {

@@ -1,20 +1,28 @@
-import { Effect } from "effect";
+import { DateTime, Effect, Schema } from "effect";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
+import { GraphBackupDune } from "./dune";
 import { GraphBackupSand } from "./sand";
+
+const decodeFile = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Union([GraphBackupSand.Bundle, GraphBackupDune.Bundle])),
+);
 
 export const readBackupFile = Effect.fn("GraphBackupFile.readBackupFile")(function* (file: File) {
   const text = yield* Effect.tryPromise(() => file.text());
 
-  return yield* GraphBackupSand.decodeFile(text);
+  const backup = yield* decodeFile(text);
+
+  if (backup.version === 1) return yield* GraphBackupSand.convert(backup);
+
+  return yield* GraphBackupDune.convert(backup);
 });
 
 export const downloadBackupFile = Effect.fn("GraphBackupFile.downloadBackupFile")(function* (
   backup: GraphBackupSchema.Bundle,
 ) {
-  const [encoded, fileName] = yield* Effect.all([
-    GraphBackupSchema.encodeFile(backup),
-    getDownloadFileName(backup),
-  ]);
+  const encoded = yield* GraphBackupSchema.encodeFile(backup);
+  const graphName = sanitizeFileName(backup.sourceGraphDisplayName);
+  const exportedAt = DateTime.formatIso(backup.exportedAt).replaceAll(":", "-");
 
   yield* Effect.sync(() => {
     const blob = new Blob([encoded], {
@@ -25,24 +33,11 @@ export const downloadBackupFile = Effect.fn("GraphBackupFile.downloadBackupFile"
     const anchor = document.createElement("a");
 
     anchor.href = url;
-    anchor.download = fileName;
+    anchor.download = `${graphName}-${exportedAt}.manotes-events.json`;
     anchor.click();
 
     URL.revokeObjectURL(url);
   });
-});
-
-const getDownloadFileName = Effect.fn("GraphBackupFile.getDownloadFileName")(function* (
-  backup: GraphBackupSchema.Bundle,
-) {
-  const graphName = sanitizeFileName(backup.sourceGraphDisplayName);
-
-  const exportedAt = (yield* GraphBackupSchema.encodeBundle(backup)).exportedAt.replaceAll(
-    ":",
-    "-",
-  ); // TODO: we encode just to get date as string
-
-  return `${graphName}-${exportedAt}.manotes-events.json`;
 });
 
 function sanitizeFileName(input: string) {
