@@ -12,7 +12,7 @@ import { toast } from "../components/ui/sonner";
 import { MatchAsyncResult, MatchTag } from "../lib";
 import { GraphAccessRuntime } from "../lib/graph-access/runtime";
 import { GraphBackupFile } from "../lib/graph-backup/file";
-import { GraphBackupService } from "../lib/graph-backup/service";
+import { GraphAccessCommandsProvision } from "../lib/graph-access/commands/provision";
 import type { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
 
 export const Route = createFileRoute("/import")({
@@ -30,7 +30,7 @@ const decodeBackupAtom = GraphAccessRuntime.atom.fn(
 
     return {
       backup,
-      displayName: GraphBackupService.getSuggestedGraphName({
+      displayName: GraphBackupFile.getSuggestedGraphName({
         backup,
         fileName: file.name,
       }),
@@ -51,11 +51,13 @@ function RouteComponent() {
     <main class="mx-auto flex w-full max-w-2xl flex-col gap-12 px-6 py-12">
       <header class="space-y-2">
         <h1 class="text-3xl tracking-tight font-title-serif">Import backup</h1>
-        <p class="text-fg-subtle">Create a new local graph from an exported event backup.</p>
+        <p class="text-fg-subtle">Restore a backup as a new local graph.</p>
       </header>
 
       <Alert>
-        <AlertDescription>Supports backups exported from Sand and Dune.</AlertDescription>
+        <AlertDescription>
+          Supports Sand, Dune and Dust backups. Dust backups include pending branches.
+        </AlertDescription>
       </Alert>
 
       <Show when={decodedBackup()} fallback={<SelectBackupFileForm />} keyed>
@@ -127,10 +129,9 @@ function SelectBackupFileForm() {
 
 const importBackupAtom = GraphAccessRuntime.atom.fn(
   Effect.fnUntraced(function* (decodedBackup: DecodedBackup) {
-    return yield* GraphBackupService.importBackupToNewGraph({
-      backup: decodedBackup.backup,
-      displayName: decodedBackup.displayName,
-    });
+    const provision = yield* GraphAccessCommandsProvision.Service;
+
+    return yield* provision.createLocal(decodedBackup);
   }),
 );
 
@@ -192,8 +193,8 @@ function ImportBackupForm(props: { decodedBackup: DecodedBackup }) {
             </p>
           </div>
           <div>
-            <span class="text-fg-subtle">Events</span>
-            <p class="font-medium">{props.decodedBackup.backup.events.length}</p>
+            <span class="text-fg-subtle">Operations</span>
+            <p class="font-medium">{props.decodedBackup.backup.ops.length}</p>
           </div>
         </ListItem>
       </List>

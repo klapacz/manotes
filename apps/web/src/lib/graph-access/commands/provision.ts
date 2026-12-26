@@ -7,11 +7,12 @@ import { LocalRegistry } from "../local-registry";
 import { RemoteRegistryService } from "../remote-registry/service";
 import { SessionService } from "../session/service";
 import type { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
+import { GraphAccessCommandsDelete } from "./delete";
 import { GraphInitialize } from "../graph-runtime/initialize";
 
 export type CreateLocalInput = {
   displayName: string;
-  events?: GraphBackupSchema.Bundle["events"];
+  backup?: GraphBackupSchema.Bundle;
 };
 
 export type CreateSyncedInput = {
@@ -29,10 +30,20 @@ export class Service extends Context.Service<Service>()("GraphAccess.Commands.Pr
 
     const createLocal = Effect.fn("GraphAccessCommandsProvision.createLocal")(function* ({
       displayName,
-      events,
+      backup,
     }: CreateLocalInput) {
+      const graphs = yield* GraphAccessCommandsDelete.Service;
       const graph = yield* LocalRegistry.Repo.insertGraph(makeLocalRecord({ displayName }));
-      yield* GraphInitialize.initialize({ localGraphId: graph.localGraphId, events });
+
+      yield* GraphInitialize.initialize({ localGraphId: graph.localGraphId, backup }).pipe(
+        Effect.onError(() => {
+          return graphs.deleteLocal(graph.localGraphId).pipe(
+            Effect.catchCause((cause) => {
+              return Effect.logError("Failed to clean up the new graph", cause);
+            }),
+          );
+        }),
+      );
 
       return graph;
     });

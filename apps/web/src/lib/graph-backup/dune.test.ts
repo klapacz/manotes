@@ -51,9 +51,11 @@ describe("Dune backup import", () => {
 
       const file = await Effect.runPromise(GraphBackupSchema.encodeFile(backup));
       const exported = await Effect.runPromise(GraphBackupSchema.decodeFile(file));
-      expect(exported.events.map((event) => event.id)).toEqual(["first", "date", "props", "later"]);
+      const edits = exported.ops.filter(GraphBackupSchema.Op.guards.edit);
+      expect(edits.map((event) => event.parentIds)).toEqual([[], ["first"], ["date"], ["props"]]);
+      expect(edits.map((event) => event.id)).toEqual(["first", "date", "props", "later"]);
 
-      for (const event of exported.events) {
+      for (const event of edits) {
         Y.applyUpdate(restored, event.payload);
 
         if (event.id === "props") {
@@ -105,7 +107,8 @@ describe("Dune backup import", () => {
         { ...base, id: "remove", type: "update", payload: Y.encodeStateAsUpdate(source) },
       ]);
 
-      Y.applyUpdate(restored, backup.events[0]!.payload);
+      const edits = backup.ops.filter(GraphBackupSchema.Op.guards.edit);
+      Y.applyUpdate(restored, edits[0]!.payload);
 
       const expected = [
         AttrsSchema.makeFilterExpr.or({
@@ -129,11 +132,11 @@ describe("Dune backup import", () => {
       const node = restored.getXmlFragment("prosemirror").get(0);
       expect(node instanceof Y.XmlElement && node.getAttribute("filter")).toEqual(expected);
 
-      Y.applyUpdate(restored, backup.events[1]!.payload);
+      Y.applyUpdate(restored, edits[1]!.payload);
       expect(restored.getMap("attrs").get("preset_filter")).toEqual([]);
       expect(node instanceof Y.XmlElement && node.getAttribute("filter")).toEqual([]);
 
-      Y.applyUpdate(restored, backup.events[2]!.payload);
+      Y.applyUpdate(restored, edits[2]!.payload);
       expect(restored.getMap("attrs").has("rule_targets")).toBe(false);
       expect(node instanceof Y.XmlElement && node.getAttribute("filter")).toBeUndefined();
     } finally {

@@ -839,7 +839,7 @@ describe("Archived builtin", () => {
           const definitions = yield* PropDef.Service;
           const events = yield* EventRepo.Service;
           const records = yield* RecordRepo.Service;
-          expect(yield* events.listAllForBackup()).toEqual([]);
+          expect(yield* events.allVisibleEdits()).toEqual([]);
           expect(yield* records.findById(BuiltinAttrs.archivedId)).toEqual(Option.none());
           expect(yield* records.findById(BuiltinAttrs.dateId)).toEqual(Option.none());
           expect(
@@ -945,15 +945,9 @@ describe("Archived builtin", () => {
 
             const createError = yield* events.create(event).pipe(Effect.flip);
             expect(createError._tag).toBe("SchemaError");
-
-            const importError = yield* events
-              .importBackupEvents([{ ...event, recordId: RecordSchema.Id.make("ordinary") }, event])
-              .pipe(Effect.flip);
-
-            expect(importError._tag).toBe("SchemaError");
           }
 
-          expect(yield* events.listAllForBackup()).toEqual([]);
+          expect(yield* events.allVisibleEdits()).toEqual([]);
           expect(yield* records.findAllNotes()).toEqual([]);
 
           yield* events.create({
@@ -968,7 +962,7 @@ describe("Archived builtin", () => {
               Query.select({ id: Tables.records.id }).pipe(Query.from(Tables.records)),
             )).map((row) => row.id),
           ).toEqual(["ordinary"]);
-          expect(yield* events.listAllForBackup()).toHaveLength(1);
+          expect(yield* events.allVisibleEdits()).toHaveLength(1);
           expect(
             yield* db.query(
               Query.select({

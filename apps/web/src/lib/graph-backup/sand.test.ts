@@ -86,10 +86,10 @@ describe("temporary sand backup import", () => {
       try {
         appendReference(source, filter);
         const backup = await read([update(source, "first")]);
-        Y.applyUpdate(replay, backup.events[0]!.payload);
+        Y.applyUpdate(replay, edits(backup)[0]!.payload);
 
         expect(settings(replay)).toEqual({ filter: expected, sort: "updated", view: "snippets" });
-        expect(backup.version).toBe(2);
+        expect(backup.version).toBe(3);
       } finally {
         source.destroy();
         replay.destroy();
@@ -114,7 +114,7 @@ describe("temporary sand backup import", () => {
         },
       });
       const backup = await read([update(source, "first")]);
-      Y.applyUpdate(replay, backup.events[0]!.payload);
+      Y.applyUpdate(replay, edits(backup)[0]!.payload);
 
       expect(settings(replay).filter).toEqual([
         cmp({ val: ["_tag", "=", "note"] }),
@@ -178,13 +178,13 @@ describe("temporary sand backup import", () => {
       events.splice(50, 0, dateEvent);
 
       const backup = await read(events);
-      expect(backup.events.map(({ payload: _payload, ...event }) => event)).toEqual(
+      expect(edits(backup)).toMatchObject(
         [events[0]!, events[1]!, events.at(-1)!].map(
           ({ payload: _payload, type: _type, ...event }) => event,
         ),
       );
 
-      for (const event of backup.events) {
+      for (const event of edits(backup)) {
         if (event.recordId === AttrsSchema.RecordId.make("other")) {
           Y.applyUpdate(otherReplay, event.payload);
           continue;
@@ -213,7 +213,7 @@ describe("temporary sand backup import", () => {
       const encoded = await Effect.runPromise(GraphBackupSchema.encodeFile(backup));
       const decoded = await Effect.runPromise(GraphBackupSchema.decodeFile(encoded));
 
-      for (const event of decoded.events) {
+      for (const event of edits(decoded)) {
         if (event.recordId === project) Y.applyUpdate(fresh, event.payload);
       }
 
@@ -248,9 +248,9 @@ describe("temporary sand backup import", () => {
       appendReference(source, []);
       const events = [update(source, "first")];
       const v2Events = events.map(({ type: _type, ...event }) => event);
-      expect((await read(v2Events, 2)).events).toEqual(v2Events);
+      expect(edits(await read(v2Events, 2))).toMatchObject(v2Events);
       const converted = await read(events);
-      Y.applyUpdate(replay, converted.events[0]!.payload);
+      Y.applyUpdate(replay, edits(converted)[0]!.payload);
       expect(settings(replay).filter).toEqual([]);
     } finally {
       source.destroy();
@@ -268,7 +268,7 @@ describe("temporary sand backup import", () => {
       const { type: _type, ...firstEvent } = update(source, "first");
 
       const encoded = Effect.runSync(
-        GraphBackupSchema.encodeBundle({
+        Schema.encodeEffect(GraphBackupSchema.EventBundle)({
           version: 2,
           exportedAt,
           sourceGraphDisplayName: "Friend's graph",
@@ -288,9 +288,9 @@ describe("temporary sand backup import", () => {
       );
 
       const backup = await Effect.runPromise(GraphBackupFile.readBackupFile(v1File));
-      expect(backup.version).toBe(2);
-      expect(backup.events[0]?.recordId).toBe(project);
-      Y.applyUpdate(replay, backup.events[0]!.payload);
+      expect(backup.version).toBe(3);
+      expect(edits(backup)[0]?.recordId).toBe(project);
+      Y.applyUpdate(replay, edits(backup)[0]!.payload);
       expect(settings(replay).filter).toEqual([
         cmp({ val: ["_tag", "=", "note"] }),
         cmp({ val: ["title", "exists", true] }),
@@ -318,7 +318,7 @@ describe("temporary sand backup import", () => {
       const event = update(source, "first");
       await expect(read([event])).rejects.toThrow();
       await expect(read([{ ...event, payload: new Uint8Array([255]) }])).rejects.toThrow();
-      await expect(read([], 3)).rejects.toThrow();
+      await expect(read([], 4)).rejects.toThrow();
     } finally {
       source.destroy();
     }
@@ -367,7 +367,7 @@ function settings(doc: Y.Doc) {
 
 function read(events: readonly (GraphBackupSchema.Record | LegacyEvent)[], version = 1) {
   const encoded = Effect.runSync(
-    GraphBackupSchema.encodeBundle({
+    Schema.encodeEffect(GraphBackupSchema.EventBundle)({
       version: 2,
       exportedAt,
       sourceGraphDisplayName: "Friend's graph",
@@ -392,4 +392,8 @@ function read(events: readonly (GraphBackupSchema.Record | LegacyEvent)[], versi
   );
 
   return Effect.runPromise(GraphBackupFile.readBackupFile(file));
+}
+
+function edits(backup: GraphBackupSchema.Bundle) {
+  return backup.ops.filter(GraphBackupSchema.Op.guards.edit);
 }

@@ -54,17 +54,6 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       return Array.head(yield* find({ opId: opId.value }));
     });
 
-    const importBackupEvents = Effect.fn("EventRepo.importBackupEvents")(function* (
-      events: ReadonlyArray<Create>,
-    ) {
-      if (events.length === 0) return;
-
-      // Validate the entire backup before writing. Imported edits start pending.
-      const rows = yield* Effect.forEach(events, toBackupEdit);
-
-      yield* ops.insertMany(rows);
-    });
-
     const markCommitted = Effect.fn("EventRepo.markCommitted")(function* ({
       eventId,
       commitSeq,
@@ -163,7 +152,6 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
     return {
       create,
       findByEventId,
-      importBackupEvents,
       markCommitted,
       streamForRecord,
       countPending: () => ops.countPending(MAIN_EDITS),
@@ -174,7 +162,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       streamBatchMaxLocalSeq,
       streamUpdatesForRecord,
       findPending: (limit: number) => find({ pending: true }, limit),
-      listAllForBackup: () => allVisibleEdits(),
+      allVisibleEdits,
       findUpdatesForRecord: (recordId: RecordSchema.Id) => allVisibleEdits(recordId),
     };
   }),
@@ -196,20 +184,7 @@ export type Create = Types.MergeRight<
   { readonly id?: Record["id"] }
 >;
 
-const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
-
 const decodeOpId = Schema.decodeEffect(OplogTables.OpId);
-
-const toBackupEdit = Effect.fnUntraced(function* (event: Create) {
-  return Edit.make({
-    id: yield* decodeOpId(event.id ?? nanoid()),
-    recordId: yield* Schema.decodeEffect(RecordSchema.CreateId)(event.recordId),
-    branchId: mainBranchId,
-    payload: event.payload,
-    createdAt: event.createdAt,
-    commitSeq: null,
-  });
-});
 
 const toEvent = (op: OplogTables.Op) => {
   return Filter.tagged("edit")(op).pipe(

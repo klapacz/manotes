@@ -33,6 +33,7 @@
     "./execute-props": "./dist/execute-props.mjs",
     "./execute-script": "./dist/execute-script.mjs",
     "./graph-backup/schema": "./dist/graph-backup/schema.mjs",
+    "./graph-backup/service": "./dist/graph-backup/service.mjs",
     "./graph-encryption": "./dist/graph-encryption.mjs",
     "./graph-registry/contract": "./dist/graph-registry/contract.mjs",
     "./graph-sync/config": "./dist/graph-sync/config.mjs",

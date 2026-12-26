@@ -2,7 +2,7 @@ import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import { DB } from "@manotes/shared/db.service";
 import { DevEnv } from "@manotes/shared/dev-env";
-import { EventRepo } from "@manotes/shared/event.repo";
+import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
 import { GraphRegistryRpc } from "@manotes/shared/graph-registry/contract";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
@@ -81,8 +81,8 @@ const seed = Effect.gen(function* () {
   });
 
   yield* Effect.gen(function* () {
-    const events = yield* EventRepo.Service;
-    yield* events.importBackupEvents(bundle.events);
+    const backups = yield* GraphBackup.Service;
+    yield* backups.restore(bundle);
     yield* syncGraph({
       origin,
       token: Redacted.value(session.sessionToken),
@@ -90,7 +90,7 @@ const seed = Effect.gen(function* () {
       graphKey: key.graphKey,
     });
   }).pipe(
-    Effect.provide(EventRepo.Service.layer),
+    Effect.provide(GraphBackup.Service.layer),
     Effect.provide(NodeTestRuntime.dbLayer),
     Effect.provideService(DB.Config, {
       localGraphId: graph.graphId,

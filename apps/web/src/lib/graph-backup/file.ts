@@ -1,10 +1,13 @@
-import { DateTime, Effect, Schema } from "effect";
+import { DateTime, Effect, Match, Schema } from "effect";
+import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
 import { GraphBackupDune } from "./dune";
 import { GraphBackupSand } from "./sand";
 
 const decodeFile = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Union([GraphBackupSand.Bundle, GraphBackupDune.Bundle])),
+  Schema.fromJsonString(
+    Schema.Union([GraphBackupSand.Bundle, GraphBackupDune.Bundle, GraphBackupSchema.Bundle]),
+  ),
 );
 
 export const readBackupFile = Effect.fn("GraphBackupFile.readBackupFile")(function* (file: File) {
@@ -12,10 +15,32 @@ export const readBackupFile = Effect.fn("GraphBackupFile.readBackupFile")(functi
 
   const backup = yield* decodeFile(text);
 
-  if (backup.version === 1) return yield* GraphBackupSand.convert(backup);
+  if (backup.version === 3) return backup;
 
-  return yield* GraphBackupDune.convert(backup);
+  const legacy = yield* Match.value(backup).pipe(
+    Match.when({ version: 1 }, GraphBackupSand.convert),
+    Match.when({ version: 2 }, GraphBackupDune.convert),
+    Match.exhaustive,
+  );
+
+  return yield* Effect.try(() => GraphBackup.fromEvents(legacy));
 });
+
+export function getSuggestedGraphName({
+  backup,
+  fileName,
+}: {
+  backup: GraphBackupSchema.Bundle;
+  fileName: string;
+}) {
+  const backupName = backup.sourceGraphDisplayName.trim();
+
+  if (backupName.length > 0) return backupName;
+
+  const stem = fileName.replace(/\.[^.]+$/, "").trim();
+
+  return stem.length > 0 ? stem : "Imported graph";
+}
 
 export const downloadBackupFile = Effect.fn("GraphBackupFile.downloadBackupFile")(function* (
   backup: GraphBackupSchema.Bundle,
@@ -33,7 +58,7 @@ export const downloadBackupFile = Effect.fn("GraphBackupFile.downloadBackupFile"
     const anchor = document.createElement("a");
 
     anchor.href = url;
-    anchor.download = `${graphName}-${exportedAt}.manotes-events.json`;
+    anchor.download = `${graphName}-${exportedAt}.manotes.json`;
     anchor.click();
 
     URL.revokeObjectURL(url);

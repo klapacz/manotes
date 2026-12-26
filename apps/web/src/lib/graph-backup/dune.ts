@@ -18,7 +18,7 @@ const Event = Schema.Struct({
 type Event = typeof Event.Type;
 
 export const Bundle = Schema.Struct({
-  ...GraphBackupSchema.Bundle.fields,
+  ...GraphBackupSchema.EventBundle.fields,
   events: Schema.Array(Event),
 });
 

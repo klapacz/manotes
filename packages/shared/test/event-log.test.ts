@@ -8,6 +8,8 @@ import { EventLog } from "@manotes/shared/event-log.service";
 import { EventRepo } from "@manotes/shared/event.repo";
 import { ExecuteApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
+import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
+import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { Migrator } from "@manotes/shared/migrator";
@@ -35,6 +37,104 @@ describe("operation parents and branch heads", () => {
   const main = OplogTables.BranchId.make("main");
   const draft = OplogTables.BranchId.make("draft");
   const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
+
+  it("restores a merged edit and keeps the next client edit open for review", async () => {
+    const clientId = RecordSchema.Id.make("research");
+    const recordId = RecordSchema.Id.make("garden");
+    const sourceGraphDisplayName = "Balcony";
+
+    const file = await runTest(
+      Effect.gen(function* () {
+        const events = yield* EventRepo.Service;
+        const branches = yield* ClientBranch.Service;
+        const backups = yield* GraphBackup.Service;
+
+        const first = yield* events.create({
+          recordId,
+          createdAt,
+          payload: encodeParagraph("Garden"),
+        });
+
+        yield* events.markCommitted({ eventId: first.id, commitSeq: 1 });
+        yield* runDraftScript(
+          yield* branches.fork(clientId),
+          'await api.editRecord("garden", [{ kind: "body.append", markdown: "Basil" }]);',
+        );
+        const review = Option.getOrThrow((yield* branches.preview(clientId)).review);
+        expect(yield* review.merge()).toEqual(ClientBranch.MergeResult.Merged());
+
+        yield* runDraftScript(
+          yield* branches.fork(clientId),
+          'await api.editRecord("garden", [{ kind: "body.append", markdown: "Thyme" }]);',
+        );
+        const backup = yield* backups.exportBackup({ sourceGraphDisplayName });
+
+        return yield* GraphBackupSchema.encodeFile(backup);
+      }),
+    );
+
+    expect(file).not.toContain("localSeq");
+    expect(file).not.toContain("commitSeq");
+
+    await runTest(
+      Effect.gen(function* () {
+        const backups = yield* GraphBackup.Service;
+        const branches = yield* ClientBranch.Service;
+        const ops = yield* OpRepo.Service;
+        const materializer = yield* Materializer.Service;
+        const records = yield* RecordRepo.Service;
+        const backup = yield* GraphBackupSchema.decodeFile(file);
+        expect(backup.sourceGraphDisplayName).toBe(sourceGraphDisplayName);
+        expect(backup.ops.map((op) => op._tag)).toEqual(["edit", "edit", "merge", "edit"]);
+
+        yield* backups.restore(backup);
+        yield* materializer.catchUp();
+        expect((yield* backups.exportBackup({ sourceGraphDisplayName })).ops).toEqual(backup.ops);
+        expect(yield* ops.getLastCommitSeq()).toBe(0);
+        expect(yield* ops.countPending()).toBe(backup.ops.length);
+        const garden = yield* records.getById(recordId);
+        expect(garden.text).toContain("Basil");
+        expect(garden.text).not.toContain("Thyme");
+
+        const pending = yield* branches.streamPending();
+        expect(yield* Stream.runHead(pending)).toEqual(Option.some([clientId]));
+        const review = Option.getOrThrow((yield* branches.preview(clientId)).review);
+        expect(review.changes[0]?.after.doc.textContent).toContain("Thyme");
+        expect(yield* review.merge()).toEqual(ClientBranch.MergeResult.Merged());
+        yield* materializer.catchUp();
+        expect((yield* records.getById(recordId)).text).toContain("Thyme");
+        expect(yield* Stream.runHead(pending)).toEqual(Option.some([]));
+      }),
+    );
+  });
+
+  it("restores a legacy stream across operation and parent batch boundaries", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const backups = yield* GraphBackup.Service;
+        const ops = yield* OpRepo.Service;
+
+        const events = Array.makeBy(1001, (index) => ({
+          id: String(index),
+          recordId: RecordSchema.Id.make("garden"),
+          createdAt,
+          payload: new Uint8Array([0, 0]),
+        }));
+
+        const backup = GraphBackup.fromEvents({
+          version: 2,
+          sourceGraphDisplayName: "Dune",
+          exportedAt: createdAt,
+          events,
+        });
+
+        yield* backups.restore(backup);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual(["1000"]);
+        const exported = yield* backups.exportBackup({ sourceGraphDisplayName: "Dust" });
+        expect(exported.ops).toEqual(backup.ops);
+      }),
+    );
+  });
 
   it("keeps the fork point on main and merges only the approved draft head", async () => {
     await runTest(
@@ -145,7 +245,7 @@ describe("operation parents and branch heads", () => {
           text: "Y",
           lastEventLocalSeq: mergeSeq,
         });
-        expect((yield* events.listAllForBackup()).map((event) => event.id)).toEqual([
+        expect((yield* events.allVisibleEdits()).map((event) => event.id)).toEqual([
           a.id,
           x.id,
           y.id,
@@ -247,7 +347,7 @@ describe("operation parents and branch heads", () => {
     );
   });
 
-  it("links local edits to all main heads, including imported backup edits", async () => {
+  it("links local edits to all main heads, including concurrent edits", async () => {
     await runTest(
       Effect.gen(function* () {
         const events = yield* EventRepo.Service;
@@ -266,11 +366,11 @@ describe("operation parents and branch heads", () => {
         yield* events.markCommitted({ eventId: second.id, commitSeq: 1 });
         expect(yield* parents.find(OplogTables.OpId.make("local"))).toEqual([first.id]);
 
-        yield* events.importBackupEvents([{ ...note, id: "backup" }]);
-        expect(yield* parents.find(OplogTables.OpId.make("backup"))).toEqual([]);
+        const oplog = yield* Oplog.Service;
+        yield* oplog.append({ op: edit("remote", main), parentIds: [] });
 
         const next = yield* events.create({ ...note, recordId: RecordSchema.Id.make("other") });
-        expect(yield* parents.find(OplogTables.OpId.make(next.id))).toEqual(["backup", "local"]);
+        expect(yield* parents.find(OplogTables.OpId.make(next.id))).toEqual(["local", "remote"]);
         expect(yield* ops.findHeads({ branchId: main })).toEqual([next.id]);
       }),
     );
@@ -550,7 +650,7 @@ describe("oplog/projection split and buffered event log", () => {
         yield* materializer.catchUp();
         expect(yield* checkpoint.getLastAppliedLocalSeq()).toBe(mergeSeq);
         expect(yield* events.findUpdatesForRecord(recordId)).toEqual([edit]);
-        expect(yield* events.listAllForBackup()).toEqual([edit]);
+        expect(yield* events.allVisibleEdits()).toEqual([edit]);
         expect(yield* events.findPending(10)).toEqual([edit]);
         expect(yield* events.countPending()).toBe(1);
 
@@ -872,7 +972,7 @@ describe("oplog/projection split and buffered event log", () => {
           ]);
         `,
         );
-        expect(yield* main.listAllForBackup()).toEqual([]);
+        expect(yield* main.allVisibleEdits()).toEqual([]);
         const firstHeads = yield* ops.findHeads({ branchId });
         expect(firstHeads).toHaveLength(1);
 
@@ -1070,11 +1170,12 @@ function encodeParagraph(text: string) {
   ]);
 }
 
-function runTest(
+function runTest<A>(
   program: Effect.Effect<
-    void,
+    A,
     unknown,
     | ClientBranch.Service
+    | GraphBackup.Service
     | Layer.Services<typeof NodeTestRuntime.dbLayer>
     | DB.Service
     | OplogDB.Service
@@ -1098,6 +1199,7 @@ function runTest(
       Effect.provide(
         Layer.mergeAll(
           ClientBranch.Service.layer,
+          GraphBackup.Service.layer,
           MaterializationCheckpointRepo.Service.layer,
           Oplog.Service.layer,
           OpRepo.Service.layer,

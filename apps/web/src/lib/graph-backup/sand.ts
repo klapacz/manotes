@@ -11,7 +11,7 @@ import { TemporalSchema } from "@manotes/shared/temporal.schema";
 export const convert = Effect.fn("GraphBackupSand.convert")(function* (backup: typeof Bundle.Type) {
   const events = yield* Effect.try(() => convertEvents(backup.events.map(normalizeEvent)));
 
-  return { ...backup, version: 2 as const, events } satisfies GraphBackupSchema.Bundle;
+  return { ...backup, version: 2 as const, events } satisfies GraphBackupSchema.EventBundle;
 });
 
 const SandV1Record = Schema.Struct({
@@ -31,7 +31,7 @@ const LegacyRecord = Schema.Struct({
 });
 
 export const Bundle = Schema.Struct({
-  ...GraphBackupSchema.Bundle.fields,
+  ...GraphBackupSchema.EventBundle.fields,
   version: Schema.Literal(1),
   events: Schema.Array(Schema.Union([SandV1Record, LegacyRecord])),
 });

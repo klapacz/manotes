@@ -7,7 +7,7 @@ import { GraphRuntimeContext } from "../lib/graph-access/graph-runtime/context";
 import { KeyStore } from "../lib/graph-access/key-store/service";
 import { LocalRegistry } from "../lib/graph-access/local-registry";
 import { GraphBackupFile } from "../lib/graph-backup/file";
-import { GraphBackupService } from "../lib/graph-backup/service";
+import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { PrimaryColor } from "../lib/primary-color";
 import {
   DropdownMenu,
@@ -38,7 +38,9 @@ import { OpenAIKeyModal } from "./openai-key-modal";
 const ExportBackup = bindRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsGraphMenu.exportBackup")(function* (sourceGraphDisplayName: string) {
-      const backup = yield* GraphBackupService.exportBackup({
+      const backups = yield* GraphBackup.Service;
+
+      const backup = yield* backups.exportBackup({
         sourceGraphDisplayName,
       });
 

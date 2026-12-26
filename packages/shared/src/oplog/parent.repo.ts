@@ -1,5 +1,6 @@
 import { Array, Context, Data, Effect, Layer } from "effect";
 import { Query, Table } from "effect-qb";
+import { DB } from "../db.service";
 import { OplogDB } from "../oplog-db.service";
 import { OplogTables } from "../oplog.tables";
 
@@ -41,6 +42,15 @@ export class Service extends Context.Service<Service>()("ParentRepo.Service", {
       }
     }, db.transaction);
 
+    // Backup files already validate parent order before the graph is created.
+    const insertMany = Effect.fn("OplogParentRepo.insertMany")(function* (
+      edges: ReadonlyArray<OplogTables.OpParent>,
+    ) {
+      for (const batch of Array.chunksOf(edges, PARENT_BATCH_SIZE / 2)) {
+        yield* db.execute(Query.insert(opParent).pipe(Query.from(DB.values(opParent, batch))));
+      }
+    }, db.transaction);
+
     const findMany = Effect.fn("OplogParentRepo.findMany")(function* (
       opIds: ReadonlyArray<OplogTables.OpId>,
     ) {
@@ -72,7 +82,7 @@ export class Service extends Context.Service<Service>()("ParentRepo.Service", {
       return parents.get(opId) ?? [];
     });
 
-    return { insert, find, findMany };
+    return { insert, insertMany, find, findMany };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(OplogDB.Service.layer));

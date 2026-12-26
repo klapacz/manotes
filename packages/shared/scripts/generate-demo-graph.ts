@@ -1,5 +1,5 @@
 /**
- * Generates a Manotes backup file (`.manotes-events.json`) for a prepared demo
+ * Generates a Manotes backup file (`.manotes.json`) for a prepared demo
  * graph. Import the output via the app's import route to get a fresh demo graph.
  *
  * Usage: tsx scripts/generate-demo-graph.ts <output-path>
@@ -14,6 +14,7 @@ import { DateTime, Effect, Predicate, Record } from "effect";
 import { nanoid } from "nanoid";
 import { prosemirrorJSONToYDoc } from "y-prosemirror";
 import * as Y from "yjs";
+import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
 import { RECORD_SCHEMA } from "@manotes/shared/prosemirror/app-schema";
 import { PROSEMIRROR_XML_FRAGMENT_KEY } from "@manotes/shared/prosemirror/yjs";
@@ -141,12 +142,12 @@ for (const entry of ENTRIES) {
 
 events.sort((a, b) => DateTime.toEpochMillis(a.createdAt) - DateTime.toEpochMillis(b.createdAt));
 
-export const bundle: GraphBackupSchema.Bundle = {
+export const bundle = GraphBackup.fromEvents({
   version: 2,
   exportedAt: now,
   sourceGraphDisplayName: SOURCE_GRAPH_DISPLAY_NAME,
   events,
-};
+});
 
 if (import.meta.main) {
   const outputPath = process.argv[2];

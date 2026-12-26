@@ -1,3 +1,4 @@
+import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { BrowserCrypto } from "@effect/platform-browser";
 import { Effect, Layer, References } from "effect";
 import { LiveDoc } from "../../live-doc.service";
@@ -43,6 +44,7 @@ export const makeLayer = (opts: SetupOpts) => {
 
       return Layer.mergeAll(
         ClientBranch.Service.layer,
+        GraphBackup.Service.layer,
         EventRepo.Service.layer,
         RecordRepo.Service.layer,
         Attrs.Service.layer,
