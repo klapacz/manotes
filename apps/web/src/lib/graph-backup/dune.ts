@@ -4,15 +4,13 @@ import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
-import { Msgpack } from "@manotes/shared/msgpack";
 import { TemporalSchema } from "@manotes/shared/temporal.schema";
+import { GraphBackupSand } from "./sand";
 
 // Dune and early Dust both wrote v2. Only Dune tagged each event.
-export const EventType = Schema.Literals(["update", "date"]);
-
 const Event = Schema.Struct({
   ...GraphBackupSchema.Record.fields,
-  type: Schema.optionalKey(EventType),
+  type: Schema.optionalKey(GraphBackupSand.EventType),
 });
 
 type Event = typeof Event.Type;
@@ -21,10 +19,6 @@ export const Bundle = Schema.Struct({
   ...GraphBackupSchema.EventBundle.fields,
   events: Schema.Array(Event),
 });
-
-export const decodeDate = Schema.decodeSync(
-  Msgpack.schema(Schema.Struct({ date: TemporalSchema.PlainDateString })),
-);
 
 export const convert = Effect.fn("GraphBackupDune.convert")(function* (backup: typeof Bundle.Type) {
   if (backup.events.every((event) => event.type === undefined)) return backup;
@@ -81,7 +75,7 @@ const convertRecord = Effect.fnUntraced(function* (
 
   for (const event of events) {
     if (event.type !== "date") continue;
-    const { date } = yield* Effect.try(() => decodeDate(event.payload));
+    const { date } = yield* Effect.try(() => GraphBackupSand.decodeDate(event.payload));
 
     yield* attrs.setProp({
       doc: source,
@@ -105,7 +99,16 @@ const Expression = AttrsSchema.filterExpr(
 
 type Expression = typeof Expression.Type;
 
-const decodeFilter = Schema.decodeUnknownSync(Schema.UndefinedOr(Schema.Array(Expression)));
+const Filter = Schema.Array(Expression);
+
+const decodeFilter = Schema.decodeUnknownSync(Schema.UndefinedOr(Filter));
+
+// Dune histories can contain Sand stream references from before the filter was edited.
+const StreamFilter = Schema.Union([Filter, GraphBackupSand.Filter]);
+
+const decodeStreamFilter = Schema.decodeUnknownSync(Schema.UndefinedOr(StreamFilter));
+
+type StreamReference = Y.XmlElement<{ filter: typeof StreamFilter.Encoded }>;
 
 function convertExpression(expression: Expression): AttrsSchema.FilterExpr {
   return Match.value(expression).pipe(
@@ -132,15 +135,23 @@ function convertFilter(value: readonly Expression[] | undefined) {
 
 function streamRefs(doc: Y.Doc) {
   const nodes = doc.getXmlFragment("prosemirror").createTreeWalker(() => true);
-  const refs: Y.XmlElement<{ filter: AttrsSchema.Filter }>[] = [];
+  const refs: StreamReference[] = [];
 
   for (const node of nodes) {
     if (!(node instanceof Y.XmlElement) || node.nodeName !== "streamRef") continue;
     // SAFETY: y-prosemirror stores validated JSON filters as XML attributes.
-    refs.push(node as Y.XmlElement<{ filter: AttrsSchema.Filter }>);
+    refs.push(node as StreamReference);
   }
 
   return refs;
+}
+
+function convertStreamFilter(reference: StreamReference) {
+  const filter = decodeStreamFilter(reference.getAttribute("filter"));
+
+  if (filter !== undefined && "type" in filter) return GraphBackupSand.convertFilter(filter);
+
+  return convertFilter(filter);
 }
 
 function convertFilters(source: Y.Doc, target: Y.Doc) {
@@ -157,7 +168,7 @@ function convertFilters(source: Y.Doc, target: Y.Doc) {
 
   // Conversion only changes attributes, so the two trees have identical node order.
   for (const [before, after] of Array.zip(streamRefs(source), streamRefs(target))) {
-    const filter = convertFilter(decodeFilter(before.getAttribute("filter")));
+    const filter = convertStreamFilter(before);
 
     if (Equal.equals(filter, after.getAttribute("filter"))) continue;
 

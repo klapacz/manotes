@@ -145,6 +145,44 @@ describe("Dune backup import", () => {
     }
   });
 
+  it("replays an older Sand stream reference before its Dune replacement", async () => {
+    const source = new Y.Doc();
+    const restored = new Y.Doc();
+
+    try {
+      const legacy = { type: "pages", backlinksTo: "garden", search: "basil" };
+      const element = new Y.XmlElement("streamRef");
+      source.getXmlFragment("prosemirror").push([element]);
+      // SAFETY: y-prosemirror writes JSON attributes despite Yjs defaulting to strings.
+      const ref = element as Y.XmlElement<{ filter: typeof legacy | AttrsSchema.Filter }>;
+      ref.setAttribute("filter", legacy);
+      const first = Y.encodeStateAsUpdate(source);
+      const before = Y.encodeStateVector(source);
+      ref.setAttribute("filter", []);
+
+      const backup = await read([
+        { ...base, id: "sand", type: "update", payload: first },
+        { ...base, id: "dune", type: "update", payload: Y.encodeStateAsUpdate(source, before) },
+      ]);
+
+      const edits = backup.ops.filter(GraphBackupSchema.Op.guards.edit);
+      Y.applyUpdate(restored, edits[0]!.payload);
+      const node = restored.getXmlFragment("prosemirror").get(0);
+      expect(node instanceof Y.XmlElement && node.getAttribute("filter")).toEqual(
+        expect.arrayContaining([
+          AttrsSchema.makeFilterExpr.cmp({ val: ["body", "contains", "basil"] }),
+          AttrsSchema.makeFilterExpr.cmp({ val: [["link", "->", recordId], "exists", true] }),
+        ]),
+      );
+
+      Y.applyUpdate(restored, edits[1]!.payload);
+      expect(node instanceof Y.XmlElement && node.getAttribute("filter")).toEqual([]);
+    } finally {
+      source.destroy();
+      restored.destroy();
+    }
+  });
+
   it("rejects malformed dates before provisioning the graph", async () => {
     await expect(
       read([{ ...base, id: "date", type: "date", payload: date({ date: "2026-02-30" }) }]),

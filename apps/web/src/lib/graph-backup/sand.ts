@@ -4,7 +4,7 @@ import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
-import { GraphBackupDune } from "./dune";
+import { Msgpack } from "@manotes/shared/msgpack";
 import { Filters } from "@manotes/shared/record/filters";
 import { TemporalSchema } from "@manotes/shared/temporal.schema";
 
@@ -14,9 +14,15 @@ export const convert = Effect.fn("GraphBackupSand.convert")(function* (backup: t
   return { ...backup, version: 2 as const, events } satisfies GraphBackupSchema.EventBundle;
 });
 
+export const EventType = Schema.Literals(["update", "date"]);
+
+export const decodeDate = Schema.decodeSync(
+  Msgpack.schema(Schema.Struct({ date: TemporalSchema.PlainDateString })),
+);
+
 const SandV1Record = Schema.Struct({
   recordId: AttrsSchema.RecordId,
-  type: GraphBackupDune.EventType,
+  type: EventType,
   payload: GraphBackupSchema.Record.fields.payload,
   createdAt: GraphBackupSchema.Record.fields.createdAt,
   id: GraphBackupSchema.Record.fields.id,
@@ -24,7 +30,7 @@ const SandV1Record = Schema.Struct({
 
 const LegacyRecord = Schema.Struct({
   noteId: AttrsSchema.RecordId,
-  type: GraphBackupDune.EventType,
+  type: EventType,
   payload: GraphBackupSchema.Record.fields.payload,
   createdAt: GraphBackupSchema.Record.fields.createdAt,
   id: GraphBackupSchema.Record.fields.id,
@@ -49,7 +55,7 @@ const SandFilterType = Schema.Union([
   Schema.Literals(["notes", "pages", "prop"]),
 ]);
 
-const SandFilter = Schema.Struct({
+export const Filter = Schema.Struct({
   type: SandFilterType.pipe(Schema.withDecodingDefault(Effect.succeed("notes" as const))),
   backlinksTo: Schema.optional(Schema.String),
   linksFrom: Schema.optional(Schema.String),
@@ -57,6 +63,8 @@ const SandFilter = Schema.Struct({
   search: Schema.optional(Schema.String),
   props: Schema.optional(Schema.Record(AttrsSchema.RecordId, AttrsSchema.PropVal)),
 });
+
+const decodeFilter = Schema.decodeUnknownSync(Filter);
 
 function normalizeEvent(event: (typeof Bundle.Type)["events"][number]): typeof SandV1Record.Type {
   if ("recordId" in event) return event;
@@ -86,7 +94,7 @@ function convertEvents(events: readonly (typeof SandV1Record.Type)[]): GraphBack
       }
 
       if (type === "date") {
-        const { date } = GraphBackupDune.decodeDate(new Uint8Array(event.payload));
+        const { date } = decodeDate(new Uint8Array(event.payload));
 
         Effect.runSync(
           Attrs.Service.use((attrs) => {
@@ -133,14 +141,14 @@ function convertReferences(doc: Y.Doc) {
 
     if (Schema.is(AttrsSchema.Filter)(raw)) continue;
 
-    const filter = convertFilter(Schema.decodeUnknownSync(SandFilter)(raw));
+    const filter = convertFilter(decodeFilter(raw));
     // SAFETY: Yjs traversal types assume strings; this streamRef filter is validated JSON.
     const reference = node as Y.XmlElement<{ filter: AttrsSchema.Filter }>;
     reference.setAttribute("filter", filter);
   }
 }
 
-function convertFilter(filter: typeof SandFilter.Type): AttrsSchema.Filter {
+export function convertFilter(filter: typeof Filter.Type): AttrsSchema.Filter {
   const cmp = AttrsSchema.makeFilterExpr.cmp;
 
   const notesType = () => {
