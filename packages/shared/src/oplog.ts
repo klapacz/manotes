@@ -81,10 +81,22 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
 
     const visibleEdits = Effect.fn("Oplog.visibleEdits")(function* (range: {
       readonly branchId: OplogTables.BranchId;
+      readonly recordId?: RecordSchema.Id;
       readonly afterLocalSeq: number;
       readonly upToLocalSeq: number;
     }) {
       if (range.afterLocalSeq >= range.upToLocalSeq) return [];
+
+      // Ordinary edits only add themselves. A fork or merge can also introduce older edits.
+      const crossesBranches = yield* ops.hasCrossBranchParent(
+        Struct.pick(range, ["branchId", "afterLocalSeq", "upToLocalSeq"]),
+      );
+
+      if (!crossesBranches) {
+        const edits = yield* ops.find({ filter: { ...range, tag: "edit" } });
+
+        return Array.filterMap(edits, Filter.tagged("edit"));
+      }
 
       const beforeHeads = yield* ops.findHeads({
         branchId: range.branchId,
@@ -100,7 +112,7 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
 
       // The cutoff applies to heads. A merge can reveal edits older than the checkpoint.
       const opIds = yield* diff({ sourceHeads: afterHeads, targetHeads: beforeHeads });
-      const newOps = yield* ops.find({ filter: { opIds } });
+      const newOps = yield* ops.find({ filter: { opIds, recordId: range.recordId } });
 
       return Array.filterMap(newOps, Filter.tagged("edit"));
     }, db.transaction);

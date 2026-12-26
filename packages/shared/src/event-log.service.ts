@@ -1,21 +1,11 @@
-import {
-  Array,
-  Boolean,
-  Context,
-  Effect,
-  Layer,
-  pipe,
-  Schema,
-  Stream,
-  SubscriptionRef,
-} from "effect";
+import { Array, Boolean, Context, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect";
 import { nanoid } from "nanoid";
 import { EventRepo } from "./event.repo";
 import { RecordSchema } from "./record.schema";
 
 export type Log = Pick<
   EventRepo.Repo,
-  "create" | "getMaxLocalSeq" | "findForRecordBetweenIds" | "streamAfterGlobalId"
+  "create" | "getMaxLocalSeq" | "visibleEdits" | "streamBatchMaxLocalSeq"
 >;
 
 export class Service extends Context.Service<Service, Log>()("EventLog.Service") {
@@ -28,8 +18,8 @@ export class Service extends Context.Service<Service, Log>()("EventLog.Service")
         Service.of({
           create: repo.create,
           getMaxLocalSeq: repo.getMaxLocalSeq,
-          findForRecordBetweenIds: repo.findForRecordBetweenIds,
-          streamAfterGlobalId: repo.streamAfterGlobalId,
+          visibleEdits: repo.visibleEdits,
+          streamBatchMaxLocalSeq: repo.streamBatchMaxLocalSeq,
         }),
       );
     }),
@@ -77,62 +67,48 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (
     });
   });
 
-  const findForRecordBetweenIds: Log["findForRecordBetweenIds"] = Effect.fn(
-    "EventLog.buffered.findForRecordBetweenIds",
-  )(function* ({ recordId, afterLocalSeq, upToLocalSeq }) {
-    const baseEvents = yield* Boolean.match(afterLocalSeq < baseLocalSeq, {
-      onFalse: () => Effect.succeed(Array.empty<EventRepo.Record>()),
-      onTrue: () => {
-        return base.findForRecordBetweenIds({
-          recordId,
-          afterLocalSeq,
-          upToLocalSeq: Math.min(upToLocalSeq, baseLocalSeq),
-        });
-      },
-    });
-
-    const localEvents = yield* SubscriptionRef.get(buffer).pipe(
-      Effect.map(
-        Array.filter((event) => {
-          return (
-            event.recordId === recordId &&
-            event.localSeq > afterLocalSeq &&
-            event.localSeq <= upToLocalSeq
-          );
-        }),
-      ),
-    );
-
-    return Array.appendAll(baseEvents, localEvents);
-  });
-
-  const streamAfterGlobalId: Log["streamAfterGlobalId"] = (afterLocalSeq, limit) => {
-    return Effect.sync(() => {
-      return SubscriptionRef.changes(buffer).pipe(
-        Stream.mapEffect((localEvents) => {
-          return Effect.gen(function* () {
-            const baseEvents = yield* Boolean.match(afterLocalSeq < baseLocalSeq, {
-              onFalse: () => Effect.succeed(Array.empty<EventRepo.Record>()),
-              onTrue: () => {
-                return base.findBetweenLocalSeq({
-                  afterLocalSeq,
-                  upToLocalSeq: baseLocalSeq,
-                  limit,
-                });
-              },
-            });
-
-            const matchingLocal = Array.filter(
-              localEvents,
-              (event) => event.localSeq > afterLocalSeq,
-            );
-
-            return pipe(baseEvents, Array.appendAll(matchingLocal), Array.take(limit));
+  const visibleEdits: Log["visibleEdits"] = Effect.fn("EventLog.buffered.visibleEdits")(
+    function* (range) {
+      const baseEvents = yield* Boolean.match(range.afterLocalSeq < baseLocalSeq, {
+        onFalse: () => Effect.succeed(Array.empty<EventRepo.Record>()),
+        onTrue: () => {
+          return base.visibleEdits({
+            ...range,
+            upToLocalSeq: Math.min(range.upToLocalSeq, baseLocalSeq),
           });
-        }),
-      );
-    });
-  };
+        },
+      });
+
+      const buffered = yield* SubscriptionRef.get(buffer);
+
+      const localEvents = Array.filter(buffered, (event) => {
+        return (
+          (range.recordId === undefined || event.recordId === range.recordId) &&
+          event.localSeq > range.afterLocalSeq &&
+          event.localSeq <= range.upToLocalSeq
+        );
+      });
+
+      return Array.appendAll(baseEvents, localEvents);
+    },
+  );
+
+  const streamBatchMaxLocalSeq: Log["streamBatchMaxLocalSeq"] = Effect.fn(
+    "EventLog.buffered.streamBatchMaxLocalSeq",
+  )(function* (input) {
+    if (input.afterLocalSeq < baseLocalSeq) {
+      const maxLocalSeq = yield* base.streamBatchMaxLocalSeq(input);
+
+      return maxLocalSeq.pipe(Stream.map((seq) => Math.min(seq, baseLocalSeq)));
+    }
+
+    const end = input.afterLocalSeq + (input.limit ?? Infinity);
+
+    return SubscriptionRef.changes(buffer).pipe(
+      Stream.map((events) => Math.min(baseLocalSeq + events.length, end)),
+      Stream.changes,
+    );
+  });
 
   return {
     layer: Layer.succeed(
@@ -140,8 +116,8 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (
       Service.of({
         create,
         getMaxLocalSeq,
-        findForRecordBetweenIds,
-        streamAfterGlobalId,
+        visibleEdits,
+        streamBatchMaxLocalSeq,
       }),
     ),
     events: SubscriptionRef.get(buffer),

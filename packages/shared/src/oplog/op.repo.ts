@@ -1,4 +1,4 @@
-import { Cast, type Column, ExpressionAst, Query, Type } from "effect-qb";
+import { Cast, type Column, ExpressionAst, Query, Table, Type } from "effect-qb";
 import {
   Array,
   Context,
@@ -141,6 +141,51 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       return reactive.pipe(Stream.mapEffect((rows) => OplogTables.decodeOps(rows)));
     });
 
+    const streamBatchMaxLocalSeq = Effect.fn("OplogOpRepo.streamBatchMaxLocalSeq")(
+      function* (input: {
+        readonly branchId: OplogTables.BranchId;
+        readonly afterLocalSeq: number;
+        readonly limit?: number;
+      }) {
+        // Count operations, including merges, without loading their payloads.
+        const localSeqRows = yield* db.reactiveQuery(
+          localSeqSelect.pipe(
+            Query.from(op),
+            Query.where(
+              OpFilter.filter({ branchId: input.branchId, afterLocalSeq: input.afterLocalSeq }),
+            ),
+            Query.orderBy(op.localSeq, input.limit === undefined ? "desc" : "asc"),
+            Query.limit(input.limit ?? 1),
+          ),
+        );
+
+        return localSeqRows.pipe(
+          Stream.map((rows) => rows.at(-1)?.localSeq ?? input.afterLocalSeq),
+          Stream.changes,
+        );
+      },
+    );
+
+    const hasCrossBranchParent = Effect.fn("OplogOpRepo.hasCrossBranchParent")(function* (range: {
+      readonly branchId: OplogTables.BranchId;
+      readonly afterLocalSeq: number;
+      readonly upToLocalSeq: number;
+    }) {
+      const parent = Table.alias(op, "parent");
+
+      const edge = yield* db.find(
+        Query.select({ id: op.id }).pipe(
+          Query.from(op),
+          Query.innerJoin(opParent, Query.eq(opParent.opId, op.id)),
+          Query.innerJoin(parent, Query.eq(opParent.parentId, parent.id)),
+          Query.where(Query.and(OpFilter.filter(range), Query.neq(parent.branchId, op.branchId))),
+          Query.limit(1),
+        ),
+      );
+
+      return Option.isSome(edge);
+    });
+
     const countPending = Effect.fn("OplogOpRepo.countPending")(function* ({
       branchId,
       tag,
@@ -221,11 +266,13 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       findHeads,
       getLastCommitSeq,
       getMaxLocalSeq,
+      hasCrossBranchParent,
       history,
       insert,
       insertMany,
       markCommitted,
       stream,
+      streamBatchMaxLocalSeq,
       streamHasPending,
     };
   }),

@@ -5,6 +5,7 @@ import { DB } from "@manotes/shared/db.service";
 import { EventLog } from "@manotes/shared/event-log.service";
 import { EventRepo } from "@manotes/shared/event.repo";
 import { ExecuteApi } from "@manotes/shared/execute-api";
+import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { Migrator } from "@manotes/shared/migrator";
 import { Oplog } from "@manotes/shared/oplog";
@@ -79,6 +80,107 @@ describe("operation parents and branch heads", () => {
         expect(yield* ops.findHeads({ branchId: draft })).toEqual([e.id]);
         expect(yield* ops.history({ heads: [e.id] })).toEqual([a.id, b.id, c.id, d.id, e.id]);
         expect(yield* oplog.diff({ sourceHeads: [e.id], targetHeads })).toEqual([d.id, e.id]);
+      }),
+    );
+  });
+
+  it("materializes an approved draft on main even when its edits precede the checkpoint", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const oplog = yield* Oplog.Service;
+        const events = yield* EventRepo.Service;
+        const records = yield* RecordRepo.Service;
+        const materializer = yield* Materializer.Service;
+        const checkpoint = yield* MaterializationCheckpointRepo.Service;
+        const recordId = RecordSchema.Id.make("note");
+        const otherId = RecordSchema.Id.make("other");
+
+        const a = yield* oplog.append({ op: edit("A", main), parentIds: [] });
+        const x = yield* oplog.append({ op: edit("X", draft), parentIds: [a.id] });
+
+        const y = yield* oplog.edit({
+          branchId: draft,
+          recordId: otherId,
+          createdAt,
+          payload: encodeParagraph("Y"),
+        });
+
+        const d = yield* oplog.append({ op: edit("D", main), parentIds: [a.id] });
+        yield* oplog.append({ op: edit("Z", draft), parentIds: [y.id] });
+
+        yield* materializer.catchUp();
+        expect(yield* checkpoint.getLastAppliedLocalSeq()).toBe(d.localSeq);
+        expect((yield* records.getById(recordId)).text).not.toContain("X");
+        expect(yield* records.findById(otherId)).toEqual(Option.none());
+
+        const updates = yield* events.streamUpdatesForRecord({
+          recordId,
+          afterLocalSeq: d.localSeq,
+        });
+
+        const incoming = yield* updates.pipe(
+          Stream.flattenIterable,
+          Stream.take(2),
+          Stream.runCollect,
+          Effect.forkScoped,
+        );
+
+        yield* materializer.start().pipe(Effect.forkScoped);
+        yield* oplog.merge({ sourceHeads: [y.id], targetBranchId: main });
+        const mergeSeq = yield* events.getMaxLocalSeq();
+        yield* checkpoint.waitUntilAtLeast(mergeSeq);
+
+        const note = yield* records.getById(recordId);
+        expect(note.text).toContain("A");
+        expect(note.text).toContain("D");
+        expect(note.text).toContain("X");
+        expect(note.text).not.toContain("Z");
+        expect(note.lastEventLocalSeq).toBe(mergeSeq);
+        expect(yield* records.getById(otherId)).toMatchObject({
+          text: "Y",
+          lastEventLocalSeq: mergeSeq,
+        });
+        expect((yield* events.listAllForBackup()).map((event) => event.id)).toEqual([
+          a.id,
+          x.id,
+          y.id,
+          d.id,
+        ]);
+
+        const next = yield* events.create({
+          recordId,
+          createdAt,
+          payload: encodeParagraph("Next"),
+        });
+
+        expect((yield* Fiber.join(incoming)).map((event) => event.id)).toEqual([x.id, next.id]);
+      }),
+    );
+  });
+
+  it("catches up a record already materialized past the global checkpoint", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const oplog = yield* Oplog.Service;
+        const events = yield* EventRepo.Service;
+        const records = yield* RecordRepo.Service;
+        const materializer = yield* Materializer.Service;
+        const recordId = RecordSchema.Id.make("note");
+
+        const a = yield* oplog.append({ op: edit("A", main), parentIds: [] });
+        const x = yield* oplog.append({ op: edit("X", draft), parentIds: [a.id] });
+        const d = yield* oplog.append({ op: edit("D", main), parentIds: [a.id] });
+        yield* materializer.materializeRecordUpTo({ recordId, upToLocalSeq: d.localSeq });
+
+        yield* oplog.merge({ sourceHeads: [x.id], targetBranchId: main });
+        yield* materializer.catchUp();
+
+        const note = yield* records.getById(recordId);
+        expect(note.text.split("").toSorted()).toEqual(["A", "D", "X"]);
+        expect(note.lastEventLocalSeq).toBe(yield* events.getMaxLocalSeq());
+        const revisions = yield* events.streamForRecord(recordId);
+        const history = Option.getOrThrow(yield* Stream.runHead(revisions));
+        expect(history.map((event) => event.id)).toEqual([a.id, x.id, d.id]);
       }),
     );
   });
@@ -424,6 +526,11 @@ describe("oplog/projection split and buffered event log", () => {
             createdAt,
           }),
         );
+        const materializer = yield* Materializer.Service;
+        const checkpoint = yield* MaterializationCheckpointRepo.Service;
+        yield* materializer.catchUp();
+        expect(yield* checkpoint.getLastAppliedLocalSeq()).toBe(edit.localSeq);
+
         yield* db.execute(
           Query.insert(OplogTables.op, {
             id: OplogTables.OpId.make("merge"),
@@ -433,7 +540,10 @@ describe("oplog/projection split and buffered event log", () => {
           }),
         );
 
-        expect(yield* events.getMaxLocalSeq()).toBe(edit.localSeq);
+        const mergeSeq = yield* events.getMaxLocalSeq();
+        expect(mergeSeq).toBe(edit.localSeq + 2);
+        yield* materializer.catchUp();
+        expect(yield* checkpoint.getLastAppliedLocalSeq()).toBe(mergeSeq);
         expect(yield* events.findUpdatesForRecord(recordId)).toEqual([edit]);
         expect(yield* events.listAllForBackup()).toEqual([edit]);
         expect(yield* events.findPending(10)).toEqual([edit]);
@@ -639,10 +749,14 @@ describe("oplog/projection split and buffered event log", () => {
 
         yield* Effect.gen(function* () {
           const log = yield* EventLog.Service;
-          const stream = yield* log.streamAfterGlobalId(baseLocalSeq, 10);
 
-          const nextNonEmpty = yield* stream.pipe(
-            Stream.filter(Array.isReadonlyArrayNonEmpty),
+          const stream = yield* log.streamBatchMaxLocalSeq({
+            afterLocalSeq: baseLocalSeq,
+            limit: 10,
+          });
+
+          const nextEnd = yield* stream.pipe(
+            Stream.filter((seq) => seq > baseLocalSeq),
             Stream.runHead,
             Effect.forkScoped,
           );
@@ -655,8 +769,11 @@ describe("oplog/projection split and buffered event log", () => {
             createdAt: DateTime.makeUnsafe("2026-05-01T10:00:00.000Z"),
           });
 
-          const batch = yield* Fiber.join(nextNonEmpty);
-          expect(Option.getOrThrow(batch)).toEqual([created]);
+          const upToLocalSeq = Option.getOrThrow(yield* Fiber.join(nextEnd));
+          expect(upToLocalSeq).toBe(created.localSeq);
+          expect(yield* log.visibleEdits({ afterLocalSeq: baseLocalSeq, upToLocalSeq })).toEqual([
+            created,
+          ]);
         }).pipe(Effect.provide(buffered.layer));
       }),
     );
@@ -684,6 +801,7 @@ function runTest(
     | EventLog.Service
     | EventRepo.Service
     | RecordRepo.Service
+    | MaterializationCheckpointRepo.Service
     | Materializer.Service
     | PropDef.Service
     | RuleRecord.Service
@@ -695,7 +813,12 @@ function runTest(
   return Effect.runPromise(
     program.pipe(
       Effect.provide(
-        Layer.mergeAll(Oplog.Service.layer, OpRepo.Service.layer, ParentRepo.Service.layer),
+        Layer.mergeAll(
+          MaterializationCheckpointRepo.Service.layer,
+          Oplog.Service.layer,
+          OpRepo.Service.layer,
+          ParentRepo.Service.layer,
+        ),
       ),
       Effect.provide(NodeTestRuntime.runtimeLayer),
       Effect.provide(

@@ -2,7 +2,6 @@ import {
   Array,
   Context,
   Effect,
-  Equivalence,
   Filter,
   Layer,
   Option,
@@ -23,13 +22,7 @@ import { RecordSchema } from "./record.schema";
 // The event API exposes edits on main.
 const MAIN_EDITS = { branchId: OplogTables.BranchId.make("main"), tag: "edit" } as const;
 
-type EventFilter = {
-  readonly opId?: OpFilter.Filter["opId"];
-  readonly recordId?: OpFilter.Filter["recordId"];
-  readonly pending?: OpFilter.Filter["pending"];
-  readonly afterLocalSeq?: OpFilter.Filter["afterLocalSeq"];
-  readonly upToLocalSeq?: OpFilter.Filter["upToLocalSeq"];
-};
+type EventFilter = Partial<Pick<OpFilter.Filter, "opId" | "pending">>;
 
 export class Service extends Context.Service<Service>()("EventRepo.Service", {
   make: Effect.gen(function* () {
@@ -38,12 +31,6 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
 
     const find = (filter: EventFilter, limit?: number) => {
       return ops.find({ filter: { ...filter, ...MAIN_EDITS }, limit }).pipe(Effect.map(toEvents));
-    };
-
-    const stream = (filter: EventFilter, limit?: number) => {
-      return ops
-        .stream({ filter: { ...filter, ...MAIN_EDITS }, limit })
-        .pipe(Effect.map(Stream.map(toEvents)));
     };
 
     const create = Effect.fn("EventRepo.create")(function* (event: Create) {
@@ -93,13 +80,74 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
         .pipe(Effect.flatMap(requireEvent));
     });
 
+    const getMaxLocalSeq = () => ops.getMaxLocalSeq({ branchId: MAIN_EDITS.branchId });
+
+    const visibleEdits = Effect.fn("EventRepo.visibleEdits")(function* (range: {
+      readonly recordId?: RecordSchema.Id;
+      readonly afterLocalSeq: number;
+      readonly upToLocalSeq: number;
+    }) {
+      const edits = yield* oplog.visibleEdits({ ...range, branchId: MAIN_EDITS.branchId });
+
+      return toEvents(edits);
+    });
+
+    const allVisibleEdits = Effect.fnUntraced(function* (recordId?: RecordSchema.Id) {
+      return yield* visibleEdits({
+        recordId,
+        afterLocalSeq: 0,
+        upToLocalSeq: yield* getMaxLocalSeq(),
+      });
+    });
+
+    const streamBatchMaxLocalSeq = (input: {
+      readonly afterLocalSeq: number;
+      readonly limit?: number;
+    }) => {
+      return ops.streamBatchMaxLocalSeq({ ...input, branchId: MAIN_EDITS.branchId });
+    };
+
+    const streamUpdatesForRecord = Effect.fn("EventRepo.streamUpdatesForRecord")(function* (input: {
+      readonly recordId: RecordSchema.Id;
+      readonly afterLocalSeq: number;
+    }) {
+      const maxLocalSeq = yield* streamBatchMaxLocalSeq({ afterLocalSeq: input.afterLocalSeq });
+
+      // A merge advances the cursor even when every edit it reveals has an older localSeq.
+      return Stream.mapAccumEffect(
+        maxLocalSeq,
+        () => input.afterLocalSeq,
+        Effect.fnUntraced(function* (afterLocalSeq, upToLocalSeq) {
+          const edits = yield* visibleEdits({
+            recordId: input.recordId,
+            afterLocalSeq,
+            upToLocalSeq,
+          });
+
+          return [upToLocalSeq, [edits]] as const;
+        }),
+      );
+    });
+
     const streamForRecord = Effect.fn("EventRepo.streamForRecord")(function* (
       recordId: RecordSchema.Id,
     ) {
-      const updates = yield* stream({ recordId });
+      const updates = yield* streamUpdatesForRecord({ recordId, afterLocalSeq: 0 });
 
-      // SQLite reactivity invalidates on any op write, including sync acknowledgements.
-      return updates.pipe(Stream.changesWith(sameEventSequence));
+      // Revisions use original edit order, even when a merge reveals an older edit.
+      return updates.pipe(
+        Stream.mapAccum(
+          () => Array.empty<Record>(),
+          (history, edits) => {
+            if (edits.length === 0) return [history, [history]] as const;
+
+            const next = Array.appendAll(history, edits).sort((a, b) => a.localSeq - b.localSeq);
+
+            return [next, [next]] as const;
+          },
+        ),
+        Stream.changes,
+      );
     });
 
     return {
@@ -111,29 +159,13 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       countPending: () => ops.countPending(MAIN_EDITS),
       // The sync cursor covers the entire log, across branches and operation types.
       getLastCommitSeq: ops.getLastCommitSeq,
-      getMaxLocalSeq: () => ops.getMaxLocalSeq(MAIN_EDITS),
+      getMaxLocalSeq,
+      visibleEdits,
+      streamBatchMaxLocalSeq,
+      streamUpdatesForRecord,
       findPending: (limit: number) => find({ pending: true }, limit),
-      listAllForBackup: () => find({}),
-      findBetweenLocalSeq: ({
-        limit,
-        ...range
-      }: {
-        afterLocalSeq: number;
-        upToLocalSeq: number;
-        limit: number;
-      }) => find(range, limit),
-      findUpdatesForRecord: (recordId: RecordSchema.Id) => find({ recordId }),
-      findForRecordBetweenIds: (range: {
-        recordId: RecordSchema.Id;
-        afterLocalSeq: number;
-        upToLocalSeq: number;
-      }) => find(range),
-      streamAfterGlobalId: (afterLocalSeq: number, limit: number) => {
-        return stream({ afterLocalSeq }, limit);
-      },
-      streamUpdatesForRecord: (range: { recordId: RecordSchema.Id; afterLocalSeq: number }) => {
-        return stream(range);
-      },
+      listAllForBackup: () => allVisibleEdits(),
+      findUpdatesForRecord: (recordId: RecordSchema.Id) => allVisibleEdits(recordId),
     };
   }),
 }) {
@@ -182,9 +214,5 @@ const toEvents = (ops: ReadonlyArray<OplogTables.Op>): ReadonlyArray<Record> => 
 const requireEvent = (op: OplogTables.Op) => {
   return Effect.fromResult(toEvent(op)).pipe(Effect.mapError(() => new DB.NotFoundError()));
 };
-
-const sameEventSequence = Array.makeEquivalence(
-  Equivalence.mapInput(Equivalence.Number, (event: Record) => event.localSeq),
-);
 
 export * as EventRepo from "./event.repo";

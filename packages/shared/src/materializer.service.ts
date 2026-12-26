@@ -1,18 +1,8 @@
 import { RecordSchema } from "./record.schema";
-import {
-  Array,
-  DateTime,
-  Effect,
-  Layer,
-  Option,
-  Order,
-  pipe,
-  Record,
-  Context,
-  Stream,
-} from "effect";
+import { Array, DateTime, Effect, Layer, Option, pipe, Record, Context, Stream } from "effect";
 import * as Y from "yjs";
 import { DB } from "./db.service";
+import type { EventRepo } from "./event.repo";
 import { EventLog } from "./event-log.service";
 import { MaterializationCheckpointRepo } from "./materialization-checkpoint.repo";
 import { BacklinkService } from "./materializer/backlink/service";
@@ -21,7 +11,7 @@ import { RecordRepo } from "./record.repo";
 import { RecordDoc } from "./record/doc";
 import { ProsemirrorMaterializer } from "./prosemirror-materializer.utils";
 
-const MAX_FETCHED_UNDONE_EVENTS = 100;
+const LIVE_BATCH_SIZE = 100;
 
 // Catch-up drains a fixed backlog (backup imports, CLI, script reads) where many
 // events often interleave across the same records. A larger batch groups those
@@ -39,129 +29,121 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
     const attrsService = yield* MaterializerAttrs.Service;
     const checkpointRepo = yield* MaterializationCheckpointRepo.Service;
 
+    const materialize = Effect.fnUntraced(function* (input: {
+      readonly record: RecordRepo.Record | undefined;
+      readonly edits: ReadonlyArray<EventRepo.Record>;
+      readonly upToLocalSeq: number;
+    }) {
+      if (!Array.isReadonlyArrayNonEmpty(input.edits)) return;
+
+      const recordId = input.edits[0].recordId;
+
+      const yDoc = yield* applyMaterializationUpdates(
+        input.record?.materializedYUpdate ?? null,
+        input.edits,
+      );
+
+      const materialized = buildMaterializedRecordFields({ yDoc });
+      const timestamps = timestampBounds(input.edits, input.record);
+
+      const fields = {
+        title: materialized.title,
+        content: materialized.content,
+        text: materialized.text,
+        materializedYUpdate: materialized.materializedYUpdate,
+        createdAt: timestamps.createdAt,
+        updatedAt: timestamps.updatedAt,
+        lastEventLocalSeq: input.upToLocalSeq,
+      };
+
+      if (input.record) {
+        yield* recordRepo.updateById(recordId, fields);
+      } else {
+        yield* recordRepo.create({ id: recordId, ...fields });
+      }
+
+      yield* backlinkService.replaceForSourceRecord({
+        sourceId: recordId,
+        content: materialized.content,
+      });
+      yield* attrsService.materialize({ recordId, yDoc });
+    });
+
     const materializeRecordUpTo = Effect.fn("MaterializerService.materializeRecordUpTo")(
-      function* ({ recordId, upToLocalSeq }: { recordId: RecordSchema.Id; upToLocalSeq: number }) {
-        const recordOption = yield* recordRepo.findById(recordId);
+      function* (input: { recordId: RecordSchema.Id; upToLocalSeq: number }) {
+        const existing = yield* recordRepo.findById(input.recordId);
+        const record = Option.getOrUndefined(existing);
+        const afterLocalSeq = record?.lastEventLocalSeq ?? 0;
 
-        if (Option.isSome(recordOption)) {
-          const record = recordOption.value;
+        if (afterLocalSeq >= input.upToLocalSeq) return;
 
-          const events = yield* eventLog.findForRecordBetweenIds({
-            recordId,
-            afterLocalSeq: record.lastEventLocalSeq,
-            upToLocalSeq,
-          });
-
-          if (!Array.isReadonlyArrayNonEmpty(events)) return;
-
-          const yDoc = yield* applyMaterializationUpdates(record.materializedYUpdate, events);
-          const materialized = buildMaterializedRecordFields({ yDoc });
-          const timestamps = timestampBounds(events, record);
-
-          yield* recordRepo.updateById(recordId, {
-            title: materialized.title,
-            content: materialized.content,
-            text: materialized.text,
-            materializedYUpdate: materialized.materializedYUpdate,
-            createdAt: timestamps.createdAt,
-            updatedAt: timestamps.updatedAt,
-            lastEventLocalSeq: upToLocalSeq,
-          });
-
-          yield* backlinkService.replaceForSourceRecord({
-            sourceId: recordId,
-            content: materialized.content,
-          });
-
-          yield* attrsService.materialize({ recordId: record.id, yDoc });
-
-          yield* Effect.logInfo(`Materialized record up to event ${upToLocalSeq}`);
-
-          return;
-        }
-
-        const events = yield* eventLog.findForRecordBetweenIds({
-          recordId,
-          afterLocalSeq: 0,
-          upToLocalSeq,
+        const edits = yield* eventLog.visibleEdits({
+          recordId: input.recordId,
+          afterLocalSeq,
+          upToLocalSeq: input.upToLocalSeq,
         });
 
-        if (!Array.isReadonlyArrayNonEmpty(events)) return;
-
-        const yDoc = yield* applyMaterializationUpdates(null, events);
-        const materialized = buildMaterializedRecordFields({ yDoc });
-        const timestamps = timestampBounds(events);
-
-        const record = yield* recordRepo.create({
-          id: recordId,
-          title: materialized.title,
-          content: materialized.content,
-          text: materialized.text,
-          materializedYUpdate: materialized.materializedYUpdate,
-          createdAt: timestamps.createdAt,
-          updatedAt: timestamps.updatedAt,
-          lastEventLocalSeq: upToLocalSeq,
-        });
-
-        yield* backlinkService.replaceForSourceRecord({
-          sourceId: recordId,
-          content: materialized.content,
-        });
-
-        yield* attrsService.materialize({ recordId: record.id, yDoc });
-
-        yield* Effect.logInfo(`Materialized record up to event ${upToLocalSeq}`);
+        yield* materialize({ record, edits, upToLocalSeq: input.upToLocalSeq });
       },
     );
 
-    // Both the CLI and worker use this batch path so record updates and checkpoint
-    // advancement stay in the same transaction.
     const processNextBatch = Effect.fn("MaterializerService.processNextBatch")(function* (
-      lastAppliedLocalSeq: number,
+      afterLocalSeq: number,
       batchSize: number,
     ) {
-      const stream = yield* eventLog.streamAfterGlobalId(lastAppliedLocalSeq, batchSize);
+      const maxLocalSeq = yield* eventLog.streamBatchMaxLocalSeq({
+        afterLocalSeq,
+        limit: batchSize,
+      });
 
-      const nextBatch = yield* stream.pipe(
-        Stream.filter(Array.isReadonlyArrayNonEmpty),
+      const next = yield* maxLocalSeq.pipe(
+        Stream.filter((seq) => seq > afterLocalSeq),
         Stream.runHead,
       );
 
-      if (Option.isNone(nextBatch)) {
-        return yield* Effect.fail(
-          new Error("Event stream ended while materialization was running."),
-        );
+      if (Option.isNone(next)) {
+        return yield* Effect.fail(new Error("Operation stream ended while materializing main."));
       }
 
-      const batch = nextBatch.value;
-      const newestLocalSeq = Array.lastNonEmpty(batch).localSeq;
-      const targets = buildMaterializationTargets(batch);
+      // Checkpoint the operation that made the edits visible, even for an empty merge.
+      const upToLocalSeq = next.value;
+      const edits = yield* eventLog.visibleEdits({ afterLocalSeq, upToLocalSeq });
 
-      // Checkpoint advances only after a batch is fully materialized.
-      // This makes replay idempotent after worker restarts.
+      const groups = pipe(
+        edits,
+        Array.groupBy((edit) => edit.recordId),
+        Record.values,
+      );
+
       yield* db.transaction(
         Effect.gen(function* () {
           yield* Effect.forEach(
-            targets,
-            (target) => {
-              return materializeRecordUpTo({
-                recordId: target.recordId,
-                upToLocalSeq: target.upToLocalSeq,
-              });
-            },
-            {
-              concurrency: 1,
-              discard: true,
-            },
+            groups,
+            Effect.fnUntraced(function* (group) {
+              const recordId = group[0].recordId;
+              const existing = yield* recordRepo.findById(recordId);
+              const record = Option.getOrUndefined(existing);
+              const recordSeq = record?.lastEventLocalSeq ?? 0;
+
+              if (recordSeq >= upToLocalSeq) return;
+
+              // A script already applied part of this batch. Resume at the record's cursor.
+              if (recordSeq > afterLocalSeq) {
+                return yield* materializeRecordUpTo({ recordId, upToLocalSeq });
+              }
+
+              yield* materialize({ record, edits: group, upToLocalSeq });
+            }),
+            { concurrency: 1, discard: true },
           );
 
-          yield* checkpointRepo.setLastAppliedLocalSeq(newestLocalSeq);
+          yield* checkpointRepo.setLastAppliedLocalSeq(upToLocalSeq);
         }),
       );
 
-      yield* Effect.logInfo(`Processed ${batch.length} events up to ${newestLocalSeq}`);
+      yield* Effect.logInfo(`Processed ${edits.length} edits through operation ${upToLocalSeq}`);
 
-      return newestLocalSeq;
+      return upToLocalSeq;
     });
 
     // The CLI drains the backlog observed at entry, then returns to write Markdown.
@@ -184,10 +166,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
       yield* Effect.logInfo(`Starting materializer at global cursor ${lastAppliedLocalSeq}`);
 
       while (true) {
-        lastAppliedLocalSeq = yield* processNextBatch(
-          lastAppliedLocalSeq,
-          MAX_FETCHED_UNDONE_EVENTS,
-        );
+        lastAppliedLocalSeq = yield* processNextBatch(lastAppliedLocalSeq, LIVE_BATCH_SIZE);
       }
     });
 
@@ -248,47 +227,6 @@ function timestampBounds(
     createdAt: DateTime.min(bounds.createdAt, event.createdAt),
     updatedAt: DateTime.max(bounds.updatedAt, event.createdAt),
   }));
-}
-
-type MaterializationTarget = {
-  recordId: RecordSchema.Id;
-  upToLocalSeq: number;
-};
-
-function buildMaterializationTargets(
-  events: ReadonlyArray<{ recordId: RecordSchema.Id; localSeq: number }>,
-): ReadonlyArray<MaterializationTarget> {
-  return pipe(
-    events,
-    // 1) Partition the batch by record so each record is handled once.
-    Array.groupBy((event) => event.recordId),
-    // 2) For each record, keep only the event with the highest localSeq.
-    //    Materializing up to that localSeq implicitly covers earlier events.
-    Record.map((recordEvents) => {
-      return Array.max(
-        recordEvents,
-        pipe(
-          Order.Number,
-          Order.mapInput(
-            (event: { recordId: RecordSchema.Id; localSeq: number }) => event.localSeq,
-          ),
-        ),
-      );
-    }),
-    // 3) Convert the record back into explicit targets.
-    Record.toEntries,
-    Array.map(([recordId, event]) => ({
-      recordId,
-      upToLocalSeq: event.localSeq,
-    })),
-    // 4) Process targets in ascending event localSeq order for deterministic replay.
-    Array.sort(
-      pipe(
-        Order.Number,
-        Order.mapInput((record: MaterializationTarget) => record.upToLocalSeq),
-      ),
-    ),
-  );
 }
 
 export * as Materializer from "./materializer.service";

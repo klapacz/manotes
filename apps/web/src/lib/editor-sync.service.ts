@@ -44,35 +44,17 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
       recordId: RecordSchema.Id,
       initialLastKnownLocalSeq: number,
     ) {
-      let lastKnownLocalSeq = initialLastKnownLocalSeq;
+      const updates = yield* eventRepo.streamUpdatesForRecord({
+        recordId,
+        afterLocalSeq: initialLastKnownLocalSeq,
+      });
 
-      while (true) {
-        yield* Effect.logDebug("Last known localSeq:", lastKnownLocalSeq);
-
-        const reactiveStream = yield* eventRepo.streamUpdatesForRecord({
-          recordId,
-          afterLocalSeq: lastKnownLocalSeq,
-        });
-
-        const firstBatch = yield* reactiveStream.pipe(
-          Stream.filter(Array.isReadonlyArrayNonEmpty),
-          Stream.runHead,
-        );
-
-        if (Option.isNone(firstBatch)) {
-          yield* Effect.logError("Stream ended without events");
-          continue;
-        }
-
-        const events = firstBatch.value;
-        yield* Effect.logDebug("Received batch of events", events.length);
-
-        yield* Effect.forEach(events, (event) => {
+      yield* updates.pipe(
+        Stream.flattenIterable,
+        Stream.runForEach((event) => {
           return Effect.sync(() => Y.applyUpdate(doc, event.payload, REMOTE_ORIGIN));
-        });
-
-        lastKnownLocalSeq = Array.lastNonEmpty(events).localSeq;
-      }
+        }),
+      );
     });
 
     const persistChunk = Effect.fn("persistChunk")(function* (
