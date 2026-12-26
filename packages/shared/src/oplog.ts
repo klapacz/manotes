@@ -11,11 +11,33 @@ import {
   Struct,
 } from "effect";
 import { nanoid } from "nanoid";
+import { EffectTag } from "./effect/tag";
 import { OplogDB } from "./oplog-db.service";
 import { OplogTables } from "./oplog.tables";
 import { OpRepo } from "./oplog/op.repo";
 import { ParentRepo } from "./oplog/parent.repo";
 import { RecordSchema } from "./record.schema";
+
+export const mainBranchId = OplogTables.BranchId.make("main");
+
+export type EditInput = {
+  readonly branchId: OplogTables.BranchId;
+  readonly recordId: RecordSchema.Id;
+  readonly payload: Uint8Array;
+  readonly createdAt: DateTime.Utc;
+  readonly id?: OplogTables.OpId;
+};
+
+export const makeEdit = Effect.fn("Oplog.makeEdit")(function* (input: EditInput) {
+  return Edit.make({
+    id: input.id ?? OplogTables.OpId.make(nanoid()),
+    branchId: input.branchId,
+    recordId: yield* Schema.decodeEffect(RecordSchema.CreateId)(input.recordId),
+    payload: input.payload,
+    createdAt: input.createdAt,
+    commitSeq: null,
+  });
+});
 
 export class Service extends Context.Service<Service>()("Oplog.Service", {
   make: Effect.gen(function* () {
@@ -39,31 +61,11 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
 
     const append = Effect.fn("Oplog.append")(insertWithParents, db.transaction);
 
-    const edit = Effect.fn("Oplog.edit")(function* ({
-      branchId,
-      recordId,
-      payload,
-      createdAt,
-      id,
-    }: {
-      readonly branchId: OplogTables.BranchId;
-      readonly recordId: RecordSchema.Id;
-      readonly payload: Uint8Array;
-      readonly createdAt: DateTime.Utc;
-      readonly id?: OplogTables.OpId;
-    }) {
-      const op = Edit.make({
-        id: id ?? OplogTables.OpId.make(nanoid()),
-        branchId,
-        recordId: yield* Schema.decodeEffect(RecordSchema.CreateId)(recordId),
-        payload,
-        createdAt,
-        commitSeq: null,
-      });
+    const edit = Effect.fn("Oplog.edit")(function* (input: EditInput) {
+      const op = yield* makeEdit(input);
+      const parentIds = yield* ops.findHeads({ branchId: input.branchId });
 
-      const parentIds = yield* ops.findHeads({ branchId });
-
-      return yield* insertWithParents({ op, parentIds });
+      return yield* insertWithParents({ op, parentIds }).pipe(EffectTag.expect("edit"));
     }, db.transaction);
 
     const diff = Effect.fn("Oplog.diff")(function* ({

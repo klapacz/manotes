@@ -3,7 +3,7 @@ import { RecordFormat } from "@manotes/shared/record/format";
 import { RecordRevisions, type RecordRevision } from "@manotes/shared/record/revisions";
 import { DateTime, Stream } from "effect";
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
-import { EventRepo, useGraphStream } from "../../lib";
+import { EventLog, useGraphStream } from "../../lib";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { Focus } from "./focus";
 import { RecordDiff } from "./record-diff";
@@ -18,7 +18,7 @@ export function Root(props: ComponentProps<"section">) {
   const revisions = useGraphStream(() => {
     const id = pane().id;
 
-    return EventRepo.Service.use((repo) => repo.streamForRecord(id)).pipe(
+    return EventLog.Service.use((log) => log.streamForRecord(id)).pipe(
       Stream.unwrap,
       Stream.mapEffect((events) => RecordRevisions.reconstruct(events)),
     );

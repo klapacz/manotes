@@ -9,7 +9,6 @@ import {
   Option,
   Order,
   Record,
-  Schema,
   Stream,
   Struct,
   pipe,
@@ -20,7 +19,6 @@ import { RecordDiffEngine, type RecordSnapshot } from "./record/diff";
 import { RecordRevisions } from "./record/revisions";
 import { toLocalDateString } from "./temporal/utils";
 import { EventLog } from "./event-log.service";
-import { EventRepo } from "./event.repo";
 import { Oplog } from "./oplog";
 import { OplogDB } from "./oplog-db.service";
 import { OpRepo } from "./oplog/op.repo";
@@ -49,13 +47,13 @@ export const branchIdFor = (clientId: RecordSchema.Id) => {
 export class Service extends Context.Service<Service>()("ClientBranch.Service", {
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
-    const events = yield* EventRepo.Service;
+    const events = yield* EventLog.Service;
     const ops = yield* OpRepo.Service;
     const oplog = yield* Oplog.Service;
 
     const snapshot = Effect.fn("ClientBranch.snapshot")(function* (branchId: OplogTables.BranchId) {
       const baseLocalSeq = yield* events.getMaxLocalSeq();
-      const mainHeads = yield* ops.findHeads({ branchId: EventRepo.mainBranchId });
+      const mainHeads = yield* ops.findHeads({ branchId: Oplog.mainBranchId });
       const clientHeads = yield* ops.findHeads({ branchId });
       const clientLocalSeq = yield* ops.getMaxLocalSeq({ branchId });
 
@@ -73,6 +71,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 
       const buffered = yield* EventLog.makeBuffered({
         base: events,
+        branchId,
         baseLocalSeq: base.baseLocalSeq,
         draftEdits,
       });
@@ -87,15 +86,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
           writes,
           () => Array.appendAll(base.mainHeads, base.clientHeads),
           Effect.fnUntraced(function* (parentIds, event) {
-            const op = Edit.make({
-              id: yield* decodeOpId(event.id),
-              branchId,
-              recordId: event.recordId,
-              payload: event.payload,
-              createdAt: event.createdAt,
-              commitSeq: null,
-            });
-
+            const op = Struct.omit(event, ["localSeq"]);
             yield* oplog.append({ op, parentIds });
 
             return [op.id];
@@ -122,14 +113,14 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
     });
 
     const streamPending = Effect.fn("ClientBranch.streamPending")(function* () {
-      const activity = yield* ops.streamBranchActivity({ targetBranchId: EventRepo.mainBranchId });
+      const activity = yield* ops.streamBranchActivity({ targetBranchId: Oplog.mainBranchId });
 
       return activity.pipe(
         Stream.mapEffect(
           Effect.fnUntraced(function* (branches) {
             if (branches.length === 0) return [];
 
-            const mainHeads = yield* ops.findHeads({ branchId: EventRepo.mainBranchId });
+            const mainHeads = yield* ops.findHeads({ branchId: Oplog.mainBranchId });
             const mainOps = new Set(yield* ops.history({ heads: mainHeads }));
 
             return yield* Effect.forEach(
@@ -223,7 +214,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 
         yield* oplog.merge({
           sourceHeads: base.clientHeads,
-          targetBranchId: EventRepo.mainBranchId,
+          targetBranchId: Oplog.mainBranchId,
         });
 
         return MergeResult.Merged();
@@ -237,7 +228,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
     Layer.provide([
-      EventRepo.Service.layer,
+      EventLog.Service.layer,
       OpRepo.Service.layer,
       Oplog.Service.layer,
       OplogDB.Service.layer,
@@ -273,9 +264,5 @@ const previewRecord = Effect.fn("ClientBranch.previewRecord")(function* (input: 
 
   return Option.some<Change>({ recordId: input.updates[0].recordId, before, after });
 }, Effect.scoped);
-
-const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
-
-const decodeOpId = Schema.decodeEffect(OplogTables.OpId);
 
 export * as ClientBranch from "./client-branch.service";

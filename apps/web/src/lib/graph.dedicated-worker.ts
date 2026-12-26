@@ -10,7 +10,6 @@ import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { DB } from "@manotes/shared/db.service";
 import { EventLog } from "@manotes/shared/event-log.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
-import { EventRepo } from "@manotes/shared/event.repo";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { MaterializedEventService } from "./materialized-event.service";
 import { BacklinkService } from "@manotes/shared/materializer/backlink/service";
@@ -193,7 +192,6 @@ function buildServiceLayer(opts: {
   return Layer.mergeAll(
     DB.Service.layer,
     OplogDB.Service.layer,
-    EventRepo.Service.layer,
     RecordRepo.Service.layer,
     Attrs.Service.layer,
     ClientRecordRepo.Service.layer,

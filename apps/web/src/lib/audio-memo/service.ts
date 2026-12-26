@@ -8,7 +8,7 @@ import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { RecordRepo } from "@manotes/shared/record.repo";
-import { EventRepo } from "@manotes/shared/event.repo";
+import { EventLog } from "@manotes/shared/event-log.service";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { RecordDoc } from "@manotes/shared/record/doc";
@@ -89,7 +89,7 @@ const publish = Effect.fn("AudioMemoService.publish")(function* (
   transcript: string,
 ) {
   const db = yield* OplogDB.Service;
-  const events = yield* EventRepo.Service;
+  const events = yield* EventLog.Service;
   const checkpoint = yield* MaterializationCheckpointRepo.Service;
   const categoryId = yield* getCategoryRecordId();
 
@@ -121,7 +121,7 @@ const publish = Effect.fn("AudioMemoService.publish")(function* (
 const CATEGORY_TITLE = "Audio memos";
 
 const getCategoryRecordId = Effect.fn("AudioMemoService.getCategoryRecordId")(function* () {
-  const events = yield* EventRepo.Service;
+  const events = yield* EventLog.Service;
   const records = yield* RecordRepo.Service;
 
   const category = yield* records.findIdByTitle(CATEGORY_TITLE);

@@ -2,7 +2,7 @@ import { RecordSchema } from "./record.schema";
 import { Array, DateTime, Effect, Layer, Option, pipe, Record, Context, Stream } from "effect";
 import * as Y from "yjs";
 import { DB } from "./db.service";
-import type { EventRepo } from "./event.repo";
+import type { OplogTables } from "./oplog.tables";
 import { EventLog } from "./event-log.service";
 import { MaterializationCheckpointRepo } from "./materialization-checkpoint.repo";
 import { BacklinkService } from "./materializer/backlink/service";
@@ -31,7 +31,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
     const materialize = Effect.fnUntraced(function* (input: {
       readonly record: RecordRepo.Record | undefined;
-      readonly edits: ReadonlyArray<EventRepo.Record>;
+      readonly edits: ReadonlyArray<OplogTables.EditOp>;
       readonly upToLocalSeq: number;
     }) {
       if (!Array.isReadonlyArrayNonEmpty(input.edits)) return;

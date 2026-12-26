@@ -4,7 +4,8 @@ import * as Y from "yjs";
 import { prosemirrorToYXmlFragment } from "y-prosemirror";
 import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
-import type { EventRepo } from "../event.repo";
+import { Oplog } from "../oplog";
+import { OplogTables } from "../oplog.tables";
 import { RECORD_SCHEMA } from "../prosemirror/app-schema";
 import { getProsemirrorXmlFragment } from "../prosemirror/yjs";
 import { RecordSchema } from "../record.schema";
@@ -18,15 +19,16 @@ function makeEvent(opts: {
   payload: Uint8Array;
   epochMs: number;
   recordId?: RecordSchema.Id;
-}): EventRepo.Record {
-  return {
+}): OplogTables.EditOp {
+  return OplogTables.Op.cases.edit.make({
     localSeq: opts.localSeq,
-    id: `evt-${opts.localSeq}`,
+    id: OplogTables.OpId.make(`evt-${opts.localSeq}`),
+    branchId: Oplog.mainBranchId,
     recordId: opts.recordId ?? RecordSchema.Id.make("rec-1"),
     payload: opts.payload,
     createdAt: DateTime.makeUnsafe(opts.epochMs),
     commitSeq: null,
-  };
+  });
 }
 
 function captureUpdate(doc: Y.Doc, mutate: () => void): Uint8Array {
@@ -105,7 +107,7 @@ describe("RecordRevisions", () => {
       );
     });
 
-    const events: EventRepo.Record[] = [
+    const events: OplogTables.EditOp[] = [
       makeEvent({ localSeq: 1, payload: u1, epochMs: t0 }),
       makeEvent({ localSeq: 2, payload: u2, epochMs: t0 + 10_000 }),
       makeEvent({ localSeq: 3, payload: u3, epochMs: t0 + 20_000 }),

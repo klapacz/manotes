@@ -4,8 +4,8 @@ import { SqliteClient } from "@effect/sql-sqlite-node";
 import { EffectDbSqliteFiles } from "@manotes/effect-db-sqlite/files";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { DB } from "@manotes/shared/db.service";
+import { OpRepo } from "@manotes/shared/oplog/op.repo";
 import { EventLog } from "@manotes/shared/event-log.service";
-import { EventRepo } from "@manotes/shared/event.repo";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { Migrator } from "@manotes/shared/migrator";
@@ -91,7 +91,7 @@ export const dbLayer = Layer.effectContext(
 );
 
 export const runtimeLayer = Layer.mergeAll(
-  EventRepo.Service.layer,
+  OpRepo.Service.layer,
   RecordRepo.Service.layer,
   Materializer.Service.layer,
   PropDef.Service.layer,

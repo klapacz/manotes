@@ -5,7 +5,6 @@ import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { DB } from "@manotes/shared/db.service";
 import { EventLog } from "@manotes/shared/event-log.service";
-import { EventRepo } from "@manotes/shared/event.repo";
 import { ExecuteApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
@@ -45,9 +44,11 @@ describe("operation parents and branch heads", () => {
 
     const file = await runTest(
       Effect.gen(function* () {
-        const events = yield* EventRepo.Service;
+        const events = yield* EventLog.Service;
         const branches = yield* ClientBranch.Service;
         const backups = yield* GraphBackup.Service;
+
+        const ops = yield* OpRepo.Service;
 
         const first = yield* events.create({
           recordId,
@@ -55,7 +56,7 @@ describe("operation parents and branch heads", () => {
           payload: encodeParagraph("Garden"),
         });
 
-        yield* events.markCommitted({ eventId: first.id, commitSeq: 1 });
+        yield* ops.markCommitted({ opId: first.id, commitSeq: 1 });
         yield* runDraftScript(
           yield* branches.fork(clientId),
           'await api.editRecord("garden", [{ kind: "body.append", markdown: "Basil" }]);',
@@ -193,7 +194,7 @@ describe("operation parents and branch heads", () => {
     await runTest(
       Effect.gen(function* () {
         const oplog = yield* Oplog.Service;
-        const events = yield* EventRepo.Service;
+        const events = yield* EventLog.Service;
         const records = yield* RecordRepo.Service;
         const materializer = yield* Materializer.Service;
         const checkpoint = yield* MaterializationCheckpointRepo.Service;
@@ -267,7 +268,7 @@ describe("operation parents and branch heads", () => {
     await runTest(
       Effect.gen(function* () {
         const oplog = yield* Oplog.Service;
-        const events = yield* EventRepo.Service;
+        const events = yield* EventLog.Service;
         const records = yield* RecordRepo.Service;
         const materializer = yield* Materializer.Service;
         const recordId = RecordSchema.Id.make("note");
@@ -350,7 +351,7 @@ describe("operation parents and branch heads", () => {
   it("links local edits to all main heads, including concurrent edits", async () => {
     await runTest(
       Effect.gen(function* () {
-        const events = yield* EventRepo.Service;
+        const events = yield* EventLog.Service;
         const ops = yield* OpRepo.Service;
         const parents = yield* ParentRepo.Service;
 
@@ -361,16 +362,16 @@ describe("operation parents and branch heads", () => {
         };
 
         const first = yield* events.create(note);
-        expect(yield* parents.find(OplogTables.OpId.make(first.id))).toEqual([]);
-        const second = yield* events.create({ ...note, id: "local" });
-        yield* events.markCommitted({ eventId: second.id, commitSeq: 1 });
+        expect(yield* parents.find(first.id)).toEqual([]);
+        const second = yield* events.create({ ...note, id: OplogTables.OpId.make("local") });
+        yield* ops.markCommitted({ opId: second.id, commitSeq: 1 });
         expect(yield* parents.find(OplogTables.OpId.make("local"))).toEqual([first.id]);
 
         const oplog = yield* Oplog.Service;
         yield* oplog.append({ op: edit("remote", main), parentIds: [] });
 
         const next = yield* events.create({ ...note, recordId: RecordSchema.Id.make("other") });
-        expect(yield* parents.find(OplogTables.OpId.make(next.id))).toEqual(["local", "remote"]);
+        expect(yield* parents.find(next.id)).toEqual(["local", "remote"]);
         expect(yield* ops.findHeads({ branchId: main })).toEqual([next.id]);
       }),
     );
@@ -607,11 +608,12 @@ describe("oplog/projection split and buffered event log", () => {
     );
   });
 
-  it("only exposes edits on main to the existing event log", async () => {
+  it("advances the main cursor past merges without exposing unrelated edits", async () => {
     await runTest(
       Effect.gen(function* () {
-        const events = yield* EventRepo.Service;
+        const events = yield* EventLog.Service;
         const db = yield* OplogDB.Service;
+        const ops = yield* OpRepo.Service;
         const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
         const recordId = RecordSchema.Id.make("note");
 
@@ -649,16 +651,19 @@ describe("oplog/projection split and buffered event log", () => {
         expect(mergeSeq).toBe(edit.localSeq + 2);
         yield* materializer.catchUp();
         expect(yield* checkpoint.getLastAppliedLocalSeq()).toBe(mergeSeq);
-        expect(yield* events.findUpdatesForRecord(recordId)).toEqual([edit]);
+        expect(yield* events.allVisibleEdits(recordId)).toEqual([edit]);
         expect(yield* events.allVisibleEdits()).toEqual([edit]);
-        expect(yield* events.findPending(10)).toEqual([edit]);
-        expect(yield* events.countPending()).toBe(1);
+        expect(yield* ops.countPending()).toBe(3);
 
-        for (const eventId of ["draft-edit", "merge"]) {
-          expect(yield* events.findByEventId(eventId)).toEqual(Option.none());
-          const error = yield* Effect.flip(events.markCommitted({ eventId, commitSeq: 1 }));
+        const mainEdits = { branchId: Oplog.mainBranchId, tag: "edit" } as const;
+        expect(yield* ops.countPending(mainEdits)).toBe(1);
+
+        for (const id of ["draft-edit", "merge"]) {
+          const opId = OplogTables.OpId.make(id);
+          expect(yield* ops.find({ filter: { ...mainEdits, opId } })).toEqual([]);
+          const error = yield* Effect.flip(ops.markCommitted({ ...mainEdits, opId, commitSeq: 1 }));
           expect(error).toBeInstanceOf(DB.NotFoundError);
-          expect(yield* events.getLastCommitSeq()).toBe(0);
+          expect(yield* ops.getLastCommitSeq()).toBe(0);
         }
       }),
     );
@@ -667,7 +672,7 @@ describe("oplog/projection split and buffered event log", () => {
   it("applies oplog filters before limiting reads and streams", async () => {
     await runTest(
       Effect.gen(function* () {
-        const events = yield* EventRepo.Service;
+        const events = yield* EventLog.Service;
         const ops = yield* OpRepo.Service;
 
         const edit = {
@@ -678,11 +683,11 @@ describe("oplog/projection split and buffered event log", () => {
 
         const first = yield* events.create(edit);
         const second = yield* events.create(edit);
-        yield* events.markCommitted({ eventId: second.id, commitSeq: 1 });
+        yield* ops.markCommitted({ opId: second.id, commitSeq: 1 });
         const third = yield* events.create(edit);
-        yield* events.markCommitted({ eventId: third.id, commitSeq: 2 });
+        yield* ops.markCommitted({ opId: third.id, commitSeq: 2 });
 
-        expect(yield* events.findPending(10)).toEqual([first]);
+        expect(yield* ops.find({ filter: { pending: true }, limit: 10 })).toEqual([first]);
         expect(yield* ops.find({ filter: { upToLocalSeq: 0 } })).toEqual([]);
         const range = { afterLocalSeq: first.localSeq, upToLocalSeq: second.localSeq };
         expect(yield* ops.find({ filter: range })).toMatchObject([{ id: second.id }]);
@@ -720,7 +725,7 @@ describe("oplog/projection split and buffered event log", () => {
     await runTest(
       Effect.gen(function* () {
         const attrs = yield* Attrs.Service;
-        const events = yield* EventRepo.Service;
+        const events = yield* EventLog.Service;
         const materializer = yield* Materializer.Service;
         const clients = yield* ClientRecordRepo.Service;
         const id = RecordSchema.Id.make("alpha");
@@ -748,7 +753,7 @@ describe("oplog/projection split and buffered event log", () => {
     await runTest(
       Effect.gen(function* () {
         const branches = yield* ClientBranch.Service;
-        const main = yield* EventRepo.Service;
+        const main = yield* EventLog.Service;
         const clientId = RecordSchema.Id.make("alpha");
         const recordId = RecordSchema.Id.make("existing");
         const createdAt = yield* DateTime.now;
@@ -810,7 +815,7 @@ describe("oplog/projection split and buffered event log", () => {
     await runTest(
       Effect.gen(function* () {
         const branches = yield* ClientBranch.Service;
-        const main = yield* EventRepo.Service;
+        const main = yield* EventLog.Service;
         const clientId = RecordSchema.Id.make("alpha");
         const preview = yield* branches.preview(clientId);
 
@@ -849,7 +854,7 @@ describe("oplog/projection split and buffered event log", () => {
     await runTest(
       Effect.gen(function* () {
         const branches = yield* ClientBranch.Service;
-        const main = yield* EventRepo.Service;
+        const main = yield* EventLog.Service;
         const clientId = RecordSchema.Id.make("alpha");
         const recordId = RecordSchema.Id.make("garden");
         const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
@@ -884,7 +889,7 @@ describe("oplog/projection split and buffered event log", () => {
   it("publishes only to the client branch using the heads seen at fork time", async () => {
     await runTest(
       Effect.gen(function* () {
-        const baseEventRepo = yield* EventRepo.Service;
+        const baseLog = yield* EventLog.Service;
         const branches = yield* ClientBranch.Service;
         const ops = yield* OpRepo.Service;
         const parents = yield* ParentRepo.Service;
@@ -894,19 +899,19 @@ describe("oplog/projection split and buffered event log", () => {
 
         const existingId = RecordSchema.Id.make("existing");
 
-        const original = yield* baseEventRepo.create({
+        const original = yield* baseLog.create({
           recordId: existingId,
           payload: encodeParagraph("Existing note"),
           createdAt,
         });
 
-        const baseLocalSeq = yield* baseEventRepo.getMaxLocalSeq();
+        const baseLocalSeq = yield* baseLog.getMaxLocalSeq();
         const draft = yield* branches.fork(clientId);
 
         // Concurrent write to oplog after fork must stay invisible to the branch snapshot.
         const concurrentId = RecordSchema.Id.make("concurrent");
 
-        yield* baseEventRepo.create({
+        yield* baseLog.create({
           recordId: concurrentId,
           payload: encodeParagraph("Concurrent note"),
           createdAt: DateTime.add(createdAt, { minutes: 1 }),
@@ -935,7 +940,7 @@ describe("oplog/projection split and buffered event log", () => {
         }).pipe(Effect.provide(draftLayer(draft)));
 
         // Nothing from the buffered script has touched OplogDB yet.
-        expect(yield* baseEventRepo.getMaxLocalSeq()).toBe(baseLocalSeq + 1);
+        expect(yield* baseLog.getMaxLocalSeq()).toBe(baseLocalSeq + 1);
         expect(yield* ops.findHeads({ branchId })).toEqual([]);
         yield* draft.publish();
 
@@ -945,7 +950,7 @@ describe("oplog/projection split and buffered event log", () => {
         const second = Array.getUnsafe(writes, 1);
         expect(yield* parents.find(first.id)).toEqual([original.id]);
         expect(yield* parents.find(second.id)).toEqual([first.id]);
-        expect(yield* baseEventRepo.getMaxLocalSeq()).toBe(baseLocalSeq + 1);
+        expect(yield* baseLog.getMaxLocalSeq()).toBe(baseLocalSeq + 1);
       }),
     );
   });
@@ -954,7 +959,7 @@ describe("oplog/projection split and buffered event log", () => {
     await runTest(
       Effect.gen(function* () {
         const branches = yield* ClientBranch.Service;
-        const main = yield* EventRepo.Service;
+        const main = yield* EventLog.Service;
         const ops = yield* OpRepo.Service;
         const parents = yield* ParentRepo.Service;
         const oplog = yield* Oplog.Service;
@@ -1014,7 +1019,7 @@ describe("oplog/projection split and buffered event log", () => {
         const secondId = Array.getUnsafe(writes, 1).id;
         expect(yield* parents.find(secondId)).toEqual(Array.append(firstHeads, d.id).toSorted());
 
-        yield* oplog.merge({ sourceHeads: [secondId], targetBranchId: EventRepo.mainBranchId });
+        yield* oplog.merge({ sourceHeads: [secondId], targetBranchId: Oplog.mainBranchId });
         const merged = yield* branches.fork(clientId);
         const log = yield* Effect.service(EventLog.Service).pipe(Effect.provide(merged.layer));
         expect(yield* log.getMaxLocalSeq()).toBe(yield* main.getMaxLocalSeq());
@@ -1032,7 +1037,7 @@ describe("oplog/projection split and buffered event log", () => {
     await runTest(
       Effect.gen(function* () {
         const branches = yield* ClientBranch.Service;
-        const main = yield* EventRepo.Service;
+        const main = yield* EventLog.Service;
         const ops = yield* OpRepo.Service;
         const parents = yield* ParentRepo.Service;
         const recordId = RecordSchema.Id.make("note");
@@ -1042,7 +1047,7 @@ describe("oplog/projection split and buffered event log", () => {
         const draft = yield* branches.fork(RecordSchema.Id.make("alpha"));
         yield* Effect.gen(function* () {
           const log = yield* EventLog.Service;
-          yield* log.create({ id: "first", recordId, createdAt, payload });
+          yield* log.create({ id: OplogTables.OpId.make("first"), recordId, createdAt, payload });
           yield* log.create({ id: original.id, recordId, createdAt, payload });
         }).pipe(Effect.provide(draft.layer));
 
@@ -1056,7 +1061,7 @@ describe("oplog/projection split and buffered event log", () => {
   it("streams new writes after the draft and keeps only those writes pending", async () => {
     await runTest(
       Effect.gen(function* () {
-        const baseEventRepo = yield* EventRepo.Service;
+        const baseLog = yield* EventLog.Service;
         const oplog = yield* Oplog.Service;
         const branchId = ClientBranch.branchIdFor(RecordSchema.Id.make("alpha"));
         const recordId = RecordSchema.Id.make("streamed");
@@ -1069,13 +1074,13 @@ describe("oplog/projection split and buffered event log", () => {
           createdAt,
         });
 
-        const main = yield* baseEventRepo.create({
+        const main = yield* baseLog.create({
           recordId,
           payload: encodeParagraph("Main"),
           createdAt,
         });
 
-        const baseLocalSeq = yield* baseEventRepo.getMaxLocalSeq();
+        const baseLocalSeq = yield* baseLog.getMaxLocalSeq();
 
         const draftEdits = yield* oplog.visibleEdits({
           branchId,
@@ -1084,7 +1089,8 @@ describe("oplog/projection split and buffered event log", () => {
         });
 
         const buffered = yield* EventLog.makeBuffered({
-          base: baseEventRepo,
+          base: baseLog,
+          branchId,
           baseLocalSeq,
           draftEdits,
         });
@@ -1094,6 +1100,10 @@ describe("oplog/projection split and buffered event log", () => {
           const draftEnd = yield* log.getMaxLocalSeq();
           expect(draftEnd).toBe(baseLocalSeq + 1);
           expect(yield* buffered.pendingWrites).toEqual([]);
+
+          const revisions = yield* log.streamForRecord(recordId);
+          const initial = Option.getOrThrow(yield* Stream.runHead(revisions));
+          expect(initial.map((edit) => edit.id)).toEqual([main.id, previous.id]);
 
           const stream = yield* log.streamBatchMaxLocalSeq({
             afterLocalSeq: draftEnd,
@@ -1118,6 +1128,9 @@ describe("oplog/projection split and buffered event log", () => {
           expect(created.localSeq).toBe(draftEnd + 1);
           expect(upToLocalSeq).toBe(created.localSeq);
           expect(yield* buffered.pendingWrites).toEqual([created]);
+          expect(created.branchId).toBe(branchId);
+          const history = Option.getOrThrow(yield* Stream.runHead(revisions));
+          expect(history.map((edit) => edit.id)).toEqual([main.id, previous.id, created.id]);
           const visible = yield* log.visibleEdits({ afterLocalSeq: 0, upToLocalSeq });
           expect(visible.map((event) => event.id)).toEqual([main.id, previous.id, created.id]);
           expect(yield* log.visibleEdits({ afterLocalSeq: draftEnd, upToLocalSeq })).toEqual([
@@ -1183,7 +1196,6 @@ function runTest<A>(
     | OpRepo.Service
     | ParentRepo.Service
     | EventLog.Service
-    | EventRepo.Service
     | RecordRepo.Service
     | MaterializationCheckpointRepo.Service
     | Materializer.Service

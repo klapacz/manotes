@@ -3,7 +3,7 @@ import { BrowserCrypto } from "@effect/platform-browser";
 import { Effect, Layer, References } from "effect";
 import { LiveDoc } from "../../live-doc.service";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
-import { EventRepo } from "@manotes/shared/event.repo";
+import { EventLog } from "@manotes/shared/event-log.service";
 import { GraphSyncConfiguration } from "@manotes/shared/graph-sync/config";
 import { GraphWorkerClient } from "../../graph-worker.client";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
@@ -45,7 +45,6 @@ export const makeLayer = (opts: SetupOpts) => {
       return Layer.mergeAll(
         ClientBranch.Service.layer,
         GraphBackup.Service.layer,
-        EventRepo.Service.layer,
         RecordRepo.Service.layer,
         Attrs.Service.layer,
         PresetRecordRepo.Service.layer,
@@ -63,6 +62,7 @@ export const makeLayer = (opts: SetupOpts) => {
         GraphRuntimeSyncSessionWatcher.Service.layer,
         Layer.succeed(References.MinimumLogLevel, "Debug"),
       ).pipe(
+        Layer.provideMerge(EventLog.Service.layer),
         Layer.provide(graphSyncConfigLayer),
         Layer.provideMerge(GraphDatabase.layer(opts)),
         Layer.provideMerge(sessionServiceLayer),

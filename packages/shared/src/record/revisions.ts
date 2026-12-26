@@ -1,6 +1,6 @@
 import { Array, DateTime, Effect, Option } from "effect";
 import * as Y from "yjs";
-import type { EventRepo } from "../event.repo";
+import type { OplogTables } from "../oplog.tables";
 import { MaterializerAttrs } from "../materializer/attrs.service";
 import { ProsemirrorMaterializer } from "../prosemirror-materializer.utils";
 import { toLocalDateString } from "../temporal/utils";
@@ -11,7 +11,7 @@ import { RecordDoc } from "./doc";
 export const DEFAULT_REVISION_GAP_MS = 5_000;
 
 export type EventGroup = {
-  readonly events: Array.NonEmptyReadonlyArray<EventRepo.Record>;
+  readonly events: Array.NonEmptyReadonlyArray<OplogTables.EditOp>;
   readonly startedAt: DateTime.Utc;
   readonly endedAt: DateTime.Utc;
   readonly firstLocalSeq: number;
@@ -34,14 +34,14 @@ export type RecordRevision = {
  * separated by at least `gapMs` milliseconds.
  */
 export function groupEvents(
-  events: ReadonlyArray<EventRepo.Record>,
+  events: ReadonlyArray<OplogTables.EditOp>,
   options?: { readonly gapMs?: number },
 ): readonly EventGroup[] {
   if (!Array.isReadonlyArrayNonEmpty(events)) return [];
 
   const gapMs = options?.gapMs ?? DEFAULT_REVISION_GAP_MS;
 
-  const initial: Array.NonEmptyReadonlyArray<Array.NonEmptyReadonlyArray<EventRepo.Record>> = [
+  const initial: Array.NonEmptyReadonlyArray<Array.NonEmptyReadonlyArray<OplogTables.EditOp>> = [
     Array.of(Array.headNonEmpty(events)),
   ];
 
@@ -66,7 +66,7 @@ export function groupEvents(
  * returning revisions newest-first with the initial creation at the bottom.
  */
 export const reconstruct = Effect.fn("RecordRevisions.reconstruct")(function* (
-  events: ReadonlyArray<EventRepo.Record>,
+  events: ReadonlyArray<OplogTables.EditOp>,
   options?: { readonly gapMs?: number },
 ) {
   const groups = groupEvents(events, options);
@@ -154,7 +154,7 @@ export const takeSnapshot = Effect.fn("RecordRevisions.takeSnapshot")(function* 
   };
 });
 
-function makeGroup(events: Array.NonEmptyReadonlyArray<EventRepo.Record>): EventGroup {
+function makeGroup(events: Array.NonEmptyReadonlyArray<OplogTables.EditOp>): EventGroup {
   const first = Array.headNonEmpty(events);
   const last = Array.lastNonEmpty(events);
 

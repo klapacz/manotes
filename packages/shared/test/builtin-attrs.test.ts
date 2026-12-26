@@ -8,7 +8,7 @@ import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { EnumOptionRepo } from "@manotes/shared/enum-option.repo";
 import { DB } from "@manotes/shared/db.service";
 import { Tables } from "@manotes/shared/db.tables";
-import { EventRepo } from "@manotes/shared/event.repo";
+import { EventLog } from "@manotes/shared/event-log.service";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
 import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/service";
 import { GraphSyncEventLog } from "@manotes/shared/graph-sync/event-log.service";
@@ -45,7 +45,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const materializer = yield* Materializer.Service;
           const options = yield* EnumOptionRepo.Service;
           const records = yield* RecordRepo.Service;
@@ -146,7 +146,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
 
@@ -202,7 +202,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
           const definitions = yield* PropRecordRepo.Service;
@@ -343,7 +343,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
 
@@ -527,7 +527,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
           const first = RecordSchema.Id.make("rule:first");
@@ -666,7 +666,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const materializer = yield* Materializer.Service;
           const defsRepo = yield* PropDef.Service;
           const db = yield* DB.Service;
@@ -755,7 +755,7 @@ describe("Archived builtin", () => {
       Effect.gen(function* () {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const materializer = yield* Materializer.Service;
           const repo = yield* PropRecordRepo.Service;
           const records = yield* RecordRepo.Service;
@@ -837,7 +837,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const definitions = yield* PropDef.Service;
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const records = yield* RecordRepo.Service;
           expect(yield* events.allVisibleEdits()).toEqual([]);
           expect(yield* records.findById(BuiltinAttrs.archivedId)).toEqual(Option.none());
@@ -856,7 +856,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
           const recordId = RecordSchema.Id.make("dated-note");
@@ -926,7 +926,7 @@ describe("Archived builtin", () => {
       Effect.gen(function* () {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
-          const events = yield* EventRepo.Service;
+          const events = yield* EventLog.Service;
           const records = yield* RecordRepo.Service;
           const materializer = yield* Materializer.Service;
           const db = yield* DB.Service;

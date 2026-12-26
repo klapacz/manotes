@@ -8,7 +8,7 @@ export * as OplogTables from "./oplog.tables";
 
 export * as Migrator from "./migrator";
 
-export * as EventRepo from "@manotes/shared/event.repo";
+export * as EventLog from "@manotes/shared/event-log.service";
 
 export * as RecordSchema from "@manotes/shared/record.schema";
 
