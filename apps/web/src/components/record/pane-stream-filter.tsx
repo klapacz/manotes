@@ -13,6 +13,7 @@ import { StreamSwitch } from "../../lib/record/stream-switch";
 import { MatchTag } from "../../lib";
 import { HorizontalScroll } from "../ui/horizontal-scroll";
 import { Focus } from "./focus";
+import { ReviewChangesButton } from "./pane-branches";
 import { PaneHeader, PaneRefresh, type RecordControls } from "./shared";
 import { PropScope } from "./prop-scope";
 import { RuleTargets } from "./rule-targets";
@@ -114,6 +115,7 @@ export function PaneStreamFilter(props: {
                   />
                 </Show>
               </Loading>
+              <ReviewChangesButton />
             </HorizontalScroll>
           </PaneHeader>
           {filters}

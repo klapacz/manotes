@@ -14,10 +14,10 @@ import {
   Show,
   type Accessor,
 } from "solid-js";
-import { bindRt, useGraphStream } from "../../lib";
+import { bindRt, createAtomStore, useGraphStream } from "../../lib";
 import { AtomUtils } from "../../lib/atom";
 import { createEffectValue } from "../../lib/atom-bridge";
-import { useAtom } from "../../lib/atom-solid";
+import { useAtom, useAtomResource } from "../../lib/atom-solid";
 import { GraphRuntimeContext } from "../../lib/graph-access/graph-runtime/context";
 import { usePresets } from "../../lib/filters";
 import { StreamSwitch } from "../../lib/record/stream-switch";
@@ -32,13 +32,29 @@ import { RecordDiff } from "./record-diff";
 import { RecordLabel } from "./record-label";
 import { PaneEmptyState, PaneHeader, PaneRefresh, PaneShell, RecordShell } from "./shared";
 
+const PendingClients = bindRt((rt) => {
+  return rt.atom(
+    ClientBranch.Service.use((branches) => branches.streamPending()).pipe(Stream.unwrap),
+  );
+});
+
+export function ReviewChangesButton() {
+  const clients = createAtomStore(PendingClients, []);
+  const openNext = PaneNavigate.useOpenNext();
+
+  return (
+    <Show when={clients.value.length > 0}>
+      <Button type="button" size="xs" onClick={() => openNext(PaneSchema.make.branches({}))}>
+        <BranchIcon />
+        Review
+      </Button>
+    </Show>
+  );
+}
+
 export function PaneBranches(props: ComponentProps<"section">) {
   const presets = usePresets();
-
-  const clients = useGraphStream(() => {
-    return ClientBranch.Service.use((branches) => branches.streamPending()).pipe(Stream.unwrap);
-  });
-
+  const [clients] = useAtomResource(PendingClients);
   const list = createRecordList(clients);
 
   return (
