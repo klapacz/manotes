@@ -1,59 +1,54 @@
-import { Array, DateTime, Effect, Option, Struct } from "effect";
+import { Array, Context, DateTime, Effect, Layer, Option, Struct } from "effect";
 import { nanoid } from "nanoid";
 import { OplogDB } from "./oplog-db.service";
 import { OplogTables } from "./oplog.tables";
 import { OpRepo } from "./oplog/op.repo";
 import { ParentRepo } from "./oplog/parent.repo";
 
-export const append = Effect.fn("Oplog.append")(function* ({
-  op,
-  parentIds,
-}: {
-  readonly op: OpRepo.Insert;
-  readonly parentIds: ReadonlyArray<OplogTables.OpId>;
-}) {
-  const db = yield* OplogDB.Service;
-  const ops = yield* OpRepo.Service;
-  const parents = yield* ParentRepo.Service;
+export class Service extends Context.Service<Service>()("Oplog.Service", {
+  make: Effect.gen(function* () {
+    const db = yield* OplogDB.Service;
+    const ops = yield* OpRepo.Service;
+    const parents = yield* ParentRepo.Service;
 
-  return yield* db.transaction(
-    Effect.gen(function* () {
+    const insertWithParents = Effect.fnUntraced(function* ({
+      op,
+      parentIds,
+    }: {
+      readonly op: OpRepo.Insert;
+      readonly parentIds: ReadonlyArray<OplogTables.OpId>;
+    }) {
       const inserted = yield* ops.insert(op);
-      yield* parents.insert({ opId: inserted.id, parentIds });
+
+      if (parentIds.length > 0) yield* parents.insert({ opId: inserted.id, parentIds });
 
       return inserted;
-    }),
-  );
-});
+    });
 
-export const diff = Effect.fn("Oplog.diff")(function* ({
-  sourceHeads,
-  targetHeads,
-}: {
-  readonly sourceHeads: ReadonlyArray<OplogTables.OpId>;
-  readonly targetHeads: ReadonlyArray<OplogTables.OpId>;
-}) {
-  const ops = yield* OpRepo.Service;
-  const sourceOps = yield* ops.history({ heads: sourceHeads });
-  const targetOps = new Set(yield* ops.history({ heads: targetHeads }));
+    const append = Effect.fn("Oplog.append")(insertWithParents, db.transaction);
 
-  return Array.filter(sourceOps, (id) => !targetOps.has(id));
-});
+    const diff = Effect.fn("Oplog.diff")(function* ({
+      sourceHeads,
+      targetHeads,
+    }: {
+      readonly sourceHeads: ReadonlyArray<OplogTables.OpId>;
+      readonly targetHeads: ReadonlyArray<OplogTables.OpId>;
+    }) {
+      const sourceOps = yield* ops.history({ heads: sourceHeads });
+      const targetOps = new Set(yield* ops.history({ heads: targetHeads }));
 
-export const merge = Effect.fn("Oplog.merge")(function* ({
-  sourceHeads,
-  targetBranchId,
-}: {
-  readonly sourceHeads: ReadonlyArray<OplogTables.OpId>;
-  readonly targetBranchId: OplogTables.BranchId;
-}) {
-  if (sourceHeads.length === 0) return Option.none();
+      return Array.filter(sourceOps, (id) => !targetOps.has(id));
+    });
 
-  const db = yield* OplogDB.Service;
-  const ops = yield* OpRepo.Service;
+    const merge = Effect.fn("Oplog.merge")(function* ({
+      sourceHeads,
+      targetBranchId,
+    }: {
+      readonly sourceHeads: ReadonlyArray<OplogTables.OpId>;
+      readonly targetBranchId: OplogTables.BranchId;
+    }) {
+      if (sourceHeads.length === 0) return Option.none();
 
-  return yield* db.transaction(
-    Effect.gen(function* () {
       const targetHeads = yield* ops.findHeads(targetBranchId);
       const targetOps = new Set(yield* ops.history({ heads: targetHeads }));
 
@@ -72,12 +67,18 @@ export const merge = Effect.fn("Oplog.merge")(function* ({
         payload: null,
       });
 
-      yield* append({ op, parentIds: [...targetHeads, ...unmergedSourceHeads] });
+      yield* insertWithParents({ op, parentIds: [...targetHeads, ...unmergedSourceHeads] });
 
       return Option.some(op.id);
-    }),
+    }, db.transaction);
+
+    return { append, diff, merge };
+  }),
+}) {
+  static readonly layer = Layer.effect(this, this.make).pipe(
+    Layer.provide([OplogDB.Service.layer, OpRepo.Service.layer, ParentRepo.Service.layer]),
   );
-});
+}
 
 const Merge = OplogTables.Op.cases.merge.mapFields(Struct.omit(["localSeq"]));
 
