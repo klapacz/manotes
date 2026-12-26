@@ -1,24 +1,28 @@
 import { ExecuteApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
+import type { RecordSchema } from "@manotes/shared/record.schema";
 import { Console, Effect, Exit } from "effect";
 import { BranchService } from "../branch.service";
-import { MAIN_BRANCH } from "../db/sql-live";
 import { ScriptSandbox } from "./sandbox";
 
-/** Runs a script atomically against a forked branch. Runs in the leader dedicated worker, beside the materializer. */
-export const run = Effect.fn("ScriptRun.run")(function* (source: string, label: string) {
+/** Publish the run's buffered writes to the client's branch only after the sandbox exits successfully. */
+export const run = Effect.fn("ScriptRun.run")(function* (input: {
+  readonly clientId: RecordSchema.Id;
+  readonly source: string;
+  readonly label: string;
+}) {
   const branches = yield* BranchService.Service;
   const output: string[] = [];
-  const branch = yield* branches.fork(MAIN_BRANCH);
+  const branch = yield* branches.fork(input.clientId);
 
   return yield* Effect.gen(function* () {
     const error = yield* Effect.gen(function* () {
-      const branchContext = yield* branches.open(branch.name);
+      const branchContext = yield* branches.open(branch);
 
       return yield* Effect.gen(function* () {
         const api = yield* ExecuteApi.makeApi();
 
-        return yield* ExecuteScript.run(source, label, api).pipe(
+        return yield* ExecuteScript.run(input.source, input.label, api).pipe(
           Effect.provideService(ExecuteScript.Sandbox, ScriptSandbox.browserSandbox),
           Effect.provideService(Console.Console, {
             ...console,

@@ -19,8 +19,9 @@ import { OpRepo } from "./oplog/op.repo";
 import { OplogTables } from "./oplog.tables";
 import { RecordSchema } from "./record.schema";
 
-// The event API exposes edits on main.
-const MAIN_EDITS = { branchId: OplogTables.BranchId.make("main"), tag: "edit" } as const;
+export const mainBranchId = OplogTables.BranchId.make("main");
+
+const MAIN_EDITS = { branchId: mainBranchId, tag: "edit" } as const;
 
 type EventFilter = Partial<Pick<OpFilter.Filter, "opId" | "pending">>;
 
@@ -35,7 +36,7 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
 
     const create = Effect.fn("EventRepo.create")(function* (event: Create) {
       const op = yield* oplog.edit({
-        branchId: MAIN_EDITS.branchId,
+        branchId: mainBranchId,
         id: yield* decodeOpId(event.id ?? nanoid()),
         recordId: event.recordId,
         payload: event.payload,
@@ -80,14 +81,19 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
         .pipe(Effect.flatMap(requireEvent));
     });
 
-    const getMaxLocalSeq = () => ops.getMaxLocalSeq({ branchId: MAIN_EDITS.branchId });
+    const getMaxLocalSeq = () => ops.getMaxLocalSeq({ branchId: mainBranchId });
 
     const visibleEdits = Effect.fn("EventRepo.visibleEdits")(function* (range: {
       readonly recordId?: RecordSchema.Id;
       readonly afterLocalSeq: number;
       readonly upToLocalSeq: number;
     }) {
-      const edits = yield* oplog.visibleEdits({ ...range, branchId: MAIN_EDITS.branchId });
+      const edits = yield* oplog.visibleEdits({
+        branchId: mainBranchId,
+        recordId: range.recordId,
+        afterLocalSeq: range.afterLocalSeq,
+        upToLocalSeq: range.upToLocalSeq,
+      });
 
       return toEvents(edits);
     });
@@ -104,7 +110,11 @@ export class Service extends Context.Service<Service>()("EventRepo.Service", {
       readonly afterLocalSeq: number;
       readonly limit?: number;
     }) => {
-      return ops.streamBatchMaxLocalSeq({ ...input, branchId: MAIN_EDITS.branchId });
+      return ops.streamBatchMaxLocalSeq({
+        branchId: mainBranchId,
+        afterLocalSeq: input.afterLocalSeq,
+        limit: input.limit,
+      });
     };
 
     const streamUpdatesForRecord = Effect.fn("EventRepo.streamUpdatesForRecord")(function* (input: {
@@ -194,7 +204,7 @@ const toBackupEdit = Effect.fnUntraced(function* (event: Create) {
   return Edit.make({
     id: yield* decodeOpId(event.id ?? nanoid()),
     recordId: yield* Schema.decodeEffect(RecordSchema.CreateId)(event.recordId),
-    branchId: MAIN_EDITS.branchId,
+    branchId: mainBranchId,
     payload: event.payload,
     createdAt: event.createdAt,
     commitSeq: null,

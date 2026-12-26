@@ -15,6 +15,7 @@ JS
 ```
 
 A connected Manotes device runs the script in a sandbox and returns the encrypted output. Scripts cannot import modules or access the filesystem, network, or Node globals.
+Each run sees the latest main snapshot plus this client's unmerged edits. A successful run saves all its writes together on the client's branch for review. A failed run leaves earlier work intact. Describe successful edits as pending review until merged into main.
 The following TypeScript describes the API; scripts themselves must be JavaScript.
 
 ## API

@@ -1,4 +1,4 @@
-import { Array, Context, Effect, Layer, Predicate, Result } from "effect";
+import { Array, Context, Effect, Layer, Option, Predicate } from "effect";
 import { Query } from "effect-qb";
 import * as Y from "yjs";
 import { AttrsSchema } from "./attrs.schema";
@@ -10,6 +10,7 @@ import { Filters } from "./record/filters";
 import { YSchema } from "./y-schema";
 
 const clientRowsPlan = Query.select({
+  id: Tables.records.id,
   materializedYUpdate: Tables.records.materializedYUpdate,
 }).pipe(
   Query.from(Tables.records),
@@ -29,15 +30,18 @@ export class Service extends Context.Service<Service>()("ClientRecordRepo.Servic
     const listKeys = Effect.fn("ClientRecordRepo.listKeys")(function* () {
       const rows = yield* db.query(clientRowsPlan);
 
-      const updates = Array.filterMap(rows, (row) => {
-        if (row.materializedYUpdate === null) return Result.failVoid;
+      const clients = yield* Effect.forEach(
+        rows,
+        Effect.fnUntraced(function* (row) {
+          if (row.materializedYUpdate === null) return Option.none();
 
-        return Result.succeed(row.materializedYUpdate);
-      });
+          const key = yield* readClientKey(row.materializedYUpdate).pipe(Effect.option);
 
-      return yield* Effect.forEach(updates, (update) => {
-        return readClientKey(update).pipe(Effect.option);
-      }).pipe(Effect.map(Array.getSomes));
+          return Option.map(key, (value) => ({ id: row.id, key: value }));
+        }),
+      );
+
+      return Array.getSomes(clients);
     });
 
     return { listKeys };

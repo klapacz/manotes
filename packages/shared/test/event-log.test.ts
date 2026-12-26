@@ -1,10 +1,13 @@
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { Attrs } from "@manotes/shared/attrs.service";
+import { ClientBranch } from "@manotes/shared/client-branch.service";
+import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { DB } from "@manotes/shared/db.service";
 import { EventLog } from "@manotes/shared/event-log.service";
 import { EventRepo } from "@manotes/shared/event.repo";
 import { ExecuteApi } from "@manotes/shared/execute-api";
+import { ExecuteScript } from "@manotes/shared/execute-script";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { Migrator } from "@manotes/shared/migrator";
@@ -17,12 +20,14 @@ import { PropDef } from "@manotes/shared/prop-def.service";
 import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RecordSchema } from "@manotes/shared/record.schema";
+import { RecordDoc } from "@manotes/shared/record/doc";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { Array, DateTime, Effect, Fiber, Layer, Option, type Scope, Stream, Struct } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { Query } from "effect-qb";
 import { describe, expect, it } from "vite-plus/test";
+import * as Y from "yjs";
 import { NodeTestRuntime } from "./node-runtime";
 
 describe("operation parents and branch heads", () => {
@@ -611,41 +616,64 @@ describe("oplog/projection split and buffered event log", () => {
     );
   });
 
-  it("buffers script writes over a bounded oplog snapshot and flushes atomically on publish", async () => {
+  it("keeps the active client record ID alongside its relay key", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const attrs = yield* Attrs.Service;
+        const events = yield* EventRepo.Service;
+        const materializer = yield* Materializer.Service;
+        const clients = yield* ClientRecordRepo.Service;
+        const id = RecordSchema.Id.make("alpha");
+        const key = new Uint8Array(32).fill(1);
+
+        const client = yield* Effect.acquireRelease(Effect.sync(RecordDoc.make), (client) => {
+          return Effect.sync(() => client.doc.destroy());
+        });
+
+        yield* attrs.initializeClient({ doc: client.doc, key });
+        yield* events.create({
+          recordId: id,
+          createdAt: yield* DateTime.now,
+          payload: Y.encodeStateAsUpdate(client.doc),
+        });
+        yield* materializer.catchUp();
+
+        expect(yield* clients.listKeys()).toEqual([{ id, key }]);
+        expect(ClientBranch.branchIdFor(id)).toBe("client:alpha");
+      }).pipe(Effect.provide(ClientRecordRepo.Service.layer)),
+    );
+  });
+
+  it("publishes only to the client branch using the heads seen at fork time", async () => {
     await runTest(
       Effect.gen(function* () {
         const baseEventRepo = yield* EventRepo.Service;
-        const oplogDb = yield* OplogDB.Service;
+        const branches = yield* ClientBranch.Service;
+        const ops = yield* OpRepo.Service;
+        const parents = yield* ParentRepo.Service;
+        const clientId = RecordSchema.Id.make("alpha");
+        const branchId = ClientBranch.branchIdFor(clientId);
         const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
 
         const existingId = RecordSchema.Id.make("existing");
-        yield* baseEventRepo.create({
+
+        const original = yield* baseEventRepo.create({
           recordId: existingId,
           payload: encodeParagraph("Existing note"),
           createdAt,
         });
 
         const baseLocalSeq = yield* baseEventRepo.getMaxLocalSeq();
-        const buffered = yield* EventLog.makeBuffered(baseEventRepo, baseLocalSeq);
+        const draft = yield* branches.fork(clientId);
 
         // Concurrent write to oplog after fork must stay invisible to the branch snapshot.
         const concurrentId = RecordSchema.Id.make("concurrent");
 
-        const concurrent = yield* baseEventRepo.create({
+        yield* baseEventRepo.create({
           recordId: concurrentId,
           payload: encodeParagraph("Concurrent note"),
           createdAt: DateTime.add(createdAt, { minutes: 1 }),
         });
-
-        const branchLayer = Layer.fresh(
-          Layer.mergeAll(
-            RecordRepo.Service.layer,
-            Materializer.Service.layer,
-            PropDef.Service.layer,
-            RuleRecord.Service.layer,
-            Attrs.Service.layer,
-          ).pipe(Layer.provideMerge(buffered.layer)),
-        );
 
         yield* Effect.gen(function* () {
           const api: ExecuteApi.Api = yield* ExecuteApi.makeApi();
@@ -667,96 +695,176 @@ describe("oplog/projection split and buffered event log", () => {
             [createdId, existingId].toSorted(),
           );
           expect(afterList.find((item) => item.id === existingId)?.markdown).toContain("Updated");
-        }).pipe(Effect.provide(branchLayer));
+        }).pipe(Effect.provide(draftLayer(draft)));
 
         // Nothing from the buffered script has touched OplogDB yet.
         expect(yield* baseEventRepo.getMaxLocalSeq()).toBe(baseLocalSeq + 1);
-        const pendingEvents = yield* buffered.events;
-        expect(pendingEvents).toHaveLength(2);
+        expect(yield* ops.findHeads({ branchId })).toEqual([]);
+        yield* draft.publish();
 
-        const flush = Effect.forEach(
-          pendingEvents,
-          (event) => {
-            return baseEventRepo.create({
-              id: event.id,
-              recordId: event.recordId,
-              payload: event.payload,
-              createdAt: event.createdAt,
-            });
-          },
-          { concurrency: 1, discard: true },
-        );
-
-        const parents = yield* ParentRepo.Service;
-        const failedPublish = oplogDb.transaction(flush.pipe(Effect.andThen(Effect.fail("abort"))));
-        expect(yield* Effect.flip(failedPublish)).toBe("abort");
+        const writes = yield* ops.find({ filter: { branchId } });
+        expect(writes).toHaveLength(2);
+        const first = Array.getUnsafe(writes, 0);
+        const second = Array.getUnsafe(writes, 1);
+        expect(yield* parents.find(first.id)).toEqual([original.id]);
+        expect(yield* parents.find(second.id)).toEqual([first.id]);
         expect(yield* baseEventRepo.getMaxLocalSeq()).toBe(baseLocalSeq + 1);
-
-        for (const event of pendingEvents) {
-          expect(yield* parents.find(OplogTables.OpId.make(event.id))).toEqual([]);
-        }
-
-        yield* oplogDb.transaction(flush);
-        expect(yield* baseEventRepo.getMaxLocalSeq()).toBe(baseLocalSeq + 3);
-        let previousId = concurrent.id;
-
-        for (const event of pendingEvents) {
-          expect(yield* parents.find(OplogTables.OpId.make(event.id))).toEqual([previousId]);
-          previousId = event.id;
-        }
       }),
     );
   });
 
-  it("drops buffered writes without modifying OplogDB when discarded", async () => {
+  it("reopens a client's draft on newer main without republishing old or discarded edits", async () => {
     await runTest(
       Effect.gen(function* () {
-        const baseEventRepo = yield* EventRepo.Service;
-        const baseLocalSeq = yield* baseEventRepo.getMaxLocalSeq();
-        const buffered = yield* EventLog.makeBuffered(baseEventRepo, baseLocalSeq);
+        const branches = yield* ClientBranch.Service;
+        const main = yield* EventRepo.Service;
+        const ops = yield* OpRepo.Service;
+        const parents = yield* ParentRepo.Service;
+        const oplog = yield* Oplog.Service;
+        const clientId = RecordSchema.Id.make("alpha");
+        const branchId = ClientBranch.branchIdFor(clientId);
+        const recordId = RecordSchema.Id.make("note");
+        const createdAt = yield* DateTime.now;
 
-        const branchLayer = Layer.fresh(
-          Layer.mergeAll(
-            RecordRepo.Service.layer,
-            Materializer.Service.layer,
-            PropDef.Service.layer,
-            RuleRecord.Service.layer,
-            Attrs.Service.layer,
-          ).pipe(Layer.provideMerge(buffered.layer)),
+        const first = yield* branches.fork(clientId);
+        yield* runDraftScript(
+          first,
+          `
+          await api.createRecord({ _tag: "note", id: "note" }, [
+            { kind: "body.append", markdown: "Draft" },
+          ]);
+        `,
+        );
+        expect(yield* main.listAllForBackup()).toEqual([]);
+        const firstHeads = yield* ops.findHeads({ branchId });
+        expect(firstHeads).toHaveLength(1);
+
+        const d = yield* main.create({ recordId, createdAt, payload: encodeParagraph("Main") });
+        const other = yield* branches.fork(RecordSchema.Id.make("beta"));
+        const otherMarkdown = yield* readDraft(other);
+        expect(otherMarkdown).toContain("Main");
+        expect(otherMarkdown).not.toContain("Draft");
+
+        const discarded = yield* branches.fork(clientId);
+
+        const failure = yield* Effect.flip(
+          runDraftScript(
+            discarded,
+            `
+          await api.editRecord("note", [{ kind: "body.append", markdown: "Discarded" }]);
+          throw new Error("cancel changes");
+        `,
+          ),
         );
 
-        yield* Effect.gen(function* () {
-          const api: ExecuteApi.Api = yield* ExecuteApi.makeApi();
-          const noteInit = ExecuteApi.CreateInit.members[0].make({});
-          yield* Effect.promise(() => {
-            return api.createRecord(noteInit, [{ kind: "body.append", markdown: "Aborted" }]);
-          });
-        }).pipe(Effect.provide(branchLayer));
+        expect(failure).toMatchObject({ message: expect.stringContaining("cancel changes") });
+        expect(yield* ops.findHeads({ branchId })).toEqual(firstHeads);
 
-        expect(yield* buffered.events).toHaveLength(1);
-        expect(yield* baseEventRepo.getMaxLocalSeq()).toBe(baseLocalSeq);
-        expect(yield* baseEventRepo.listAllForBackup()).toEqual([]);
+        const second = yield* branches.fork(clientId);
+        const markdown = yield* readDraft(second);
+        expect(markdown).toContain("Draft");
+        expect(markdown).toContain("Main");
+        expect(markdown).not.toContain("Discarded");
+
+        yield* runDraftScript(
+          second,
+          `
+          await api.editRecord("note", [{ kind: "body.replace", text: "Draft", with: "Next" }]);
+        `,
+        );
+        const writes = yield* ops.find({ filter: { branchId } });
+        expect(writes).toHaveLength(2);
+        const secondId = Array.getUnsafe(writes, 1).id;
+        expect(yield* parents.find(secondId)).toEqual(Array.append(firstHeads, d.id).toSorted());
+
+        yield* oplog.merge({ sourceHeads: [secondId], targetBranchId: EventRepo.mainBranchId });
+        const merged = yield* branches.fork(clientId);
+        const log = yield* Effect.service(EventLog.Service).pipe(Effect.provide(merged.layer));
+        expect(yield* log.getMaxLocalSeq()).toBe(yield* main.getMaxLocalSeq());
+        const mergedMarkdown = yield* readDraft(merged);
+        expect(mergedMarkdown).toContain("Next");
+        expect(mergedMarkdown).toContain("Main");
+        expect(mergedMarkdown).not.toContain("Draft");
+        yield* merged.publish();
+        expect(yield* ops.find({ filter: { branchId } })).toEqual(writes);
       }),
     );
   });
 
-  it("streams newly buffered events reactively when already caught up", async () => {
+  it("rolls back all client writes and parents if a later edit fails to publish", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const main = yield* EventRepo.Service;
+        const ops = yield* OpRepo.Service;
+        const parents = yield* ParentRepo.Service;
+        const recordId = RecordSchema.Id.make("note");
+        const createdAt = yield* DateTime.now;
+        const payload = encodeParagraph("Main");
+        const original = yield* main.create({ recordId, createdAt, payload });
+        const draft = yield* branches.fork(RecordSchema.Id.make("alpha"));
+        yield* Effect.gen(function* () {
+          const log = yield* EventLog.Service;
+          yield* log.create({ id: "first", recordId, createdAt, payload });
+          yield* log.create({ id: original.id, recordId, createdAt, payload });
+        }).pipe(Effect.provide(draft.layer));
+
+        yield* Effect.flip(draft.publish());
+        expect(yield* ops.getMaxLocalSeq()).toBe(original.localSeq);
+        expect(yield* parents.find(OplogTables.OpId.make("first"))).toEqual([]);
+      }),
+    );
+  });
+
+  it("streams new writes after the draft and keeps only those writes pending", async () => {
     await runTest(
       Effect.gen(function* () {
         const baseEventRepo = yield* EventRepo.Service;
+        const oplog = yield* Oplog.Service;
+        const branchId = ClientBranch.branchIdFor(RecordSchema.Id.make("alpha"));
+        const recordId = RecordSchema.Id.make("streamed");
+        const createdAt = yield* DateTime.now;
+
+        const previous = yield* oplog.edit({
+          branchId,
+          recordId,
+          payload: encodeParagraph("Previous run"),
+          createdAt,
+        });
+
+        const main = yield* baseEventRepo.create({
+          recordId,
+          payload: encodeParagraph("Main"),
+          createdAt,
+        });
+
         const baseLocalSeq = yield* baseEventRepo.getMaxLocalSeq();
-        const buffered = yield* EventLog.makeBuffered(baseEventRepo, baseLocalSeq);
+
+        const draftEdits = yield* oplog.visibleEdits({
+          branchId,
+          afterLocalSeq: 0,
+          upToLocalSeq: previous.localSeq,
+        });
+
+        const buffered = yield* EventLog.makeBuffered({
+          base: baseEventRepo,
+          baseLocalSeq,
+          draftEdits,
+        });
 
         yield* Effect.gen(function* () {
           const log = yield* EventLog.Service;
+          const draftEnd = yield* log.getMaxLocalSeq();
+          expect(draftEnd).toBe(baseLocalSeq + 1);
+          expect(yield* buffered.pendingWrites).toEqual([]);
 
           const stream = yield* log.streamBatchMaxLocalSeq({
-            afterLocalSeq: baseLocalSeq,
+            afterLocalSeq: draftEnd,
             limit: 10,
           });
 
           const nextEnd = yield* stream.pipe(
-            Stream.filter((seq) => seq > baseLocalSeq),
+            Stream.filter((seq) => seq > draftEnd),
             Stream.runHead,
             Effect.forkScoped,
           );
@@ -764,20 +872,56 @@ describe("oplog/projection split and buffered event log", () => {
           yield* Effect.yieldNow;
 
           const created = yield* log.create({
-            recordId: RecordSchema.Id.make("streamed"),
+            recordId,
             payload: encodeParagraph("Arrived later"),
-            createdAt: DateTime.makeUnsafe("2026-05-01T10:00:00.000Z"),
+            createdAt,
           });
 
           const upToLocalSeq = Option.getOrThrow(yield* Fiber.join(nextEnd));
+          expect(created.localSeq).toBe(draftEnd + 1);
           expect(upToLocalSeq).toBe(created.localSeq);
-          expect(yield* log.visibleEdits({ afterLocalSeq: baseLocalSeq, upToLocalSeq })).toEqual([
+          expect(yield* buffered.pendingWrites).toEqual([created]);
+          const visible = yield* log.visibleEdits({ afterLocalSeq: 0, upToLocalSeq });
+          expect(visible.map((event) => event.id)).toEqual([main.id, previous.id, created.id]);
+          expect(yield* log.visibleEdits({ afterLocalSeq: draftEnd, upToLocalSeq })).toEqual([
             created,
           ]);
         }).pipe(Effect.provide(buffered.layer));
       }),
     );
   });
+});
+
+function draftLayer(draft: ClientBranch.Fork) {
+  // A fresh in-memory projection simulates a fork whose main checkpoint is still zero.
+  return Layer.mergeAll(
+    RecordRepo.Service.layer,
+    Materializer.Service.layer,
+    PropDef.Service.layer,
+    RuleRecord.Service.layer,
+    Attrs.Service.layer,
+  ).pipe(Layer.provideMerge(draft.layer), Layer.provide(NodeTestRuntime.dbLayer), Layer.fresh);
+}
+
+const runDraftScript = Effect.fnUntraced(function* (draft: ClientBranch.Fork, source: string) {
+  yield* Effect.gen(function* () {
+    const api = yield* ExecuteApi.makeApi();
+    yield* ExecuteScript.run(source, "agent", api);
+  }).pipe(
+    Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
+    Effect.provide(draftLayer(draft)),
+  );
+
+  yield* draft.publish();
+});
+
+const readDraft = Effect.fnUntraced(function* (draft: ClientBranch.Fork) {
+  return yield* Effect.gen(function* () {
+    const api = yield* ExecuteApi.makeApi();
+    const records = yield* Effect.promise(() => api.list());
+
+    return records[0]?.markdown;
+  }).pipe(Effect.provide(draftLayer(draft)));
 });
 
 function encodeParagraph(text: string) {
@@ -793,6 +937,8 @@ function runTest(
   program: Effect.Effect<
     void,
     unknown,
+    | ClientBranch.Service
+    | Layer.Services<typeof NodeTestRuntime.dbLayer>
     | DB.Service
     | OplogDB.Service
     | Oplog.Service
@@ -814,6 +960,7 @@ function runTest(
     program.pipe(
       Effect.provide(
         Layer.mergeAll(
+          ClientBranch.Service.layer,
           MaterializationCheckpointRepo.Service.layer,
           Oplog.Service.layer,
           OpRepo.Service.layer,

@@ -29,7 +29,7 @@ Write plain JavaScript with top-level `await` to a file (e.g. `/tmp/script.js`),
    ```
 
 Scripts cannot import modules or access the filesystem, network, or Node globals.
-Scripts run atomically: an unhandled throw or error rolls back all creates and edits made during the run.
+Each run sees the latest main snapshot plus this client's unmerged edits. A successful run saves all its writes together on the client's branch for review. A failed run leaves earlier work intact. Describe successful edits as pending review until merged into main.
 The following TypeScript describes the API; scripts themselves must be JavaScript.
 
 ## API

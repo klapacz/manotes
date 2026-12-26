@@ -39,9 +39,9 @@ export const layer = Layer.effect(
         return Option.none();
       }
 
-      const keys = yield* clientRepo.listKeys().pipe(Effect.orElseSucceed(() => []));
+      const clients = yield* clientRepo.listKeys().pipe(Effect.orElseSucceed(() => []));
 
-      if (!Array.isReadonlyArrayNonEmpty(keys)) {
+      if (!Array.isReadonlyArrayNonEmpty(clients)) {
         yield* Effect.logWarning("Dropped relay request with no active client keys");
 
         return Option.none();
@@ -50,13 +50,18 @@ export const layer = Layer.effect(
       const requestAad = McpRelay.requestAad(request.requestId);
 
       const matched = yield* pipe(
-        Array.map(keys, (key) => {
-          return McpEncryption.decrypt({
-            key,
-            envelope: envelope.value,
-            aad: requestAad,
-          }).pipe(Effect.map((plaintext) => ({ key, plaintext })));
-        }),
+        Array.map(
+          clients,
+          Effect.fnUntraced(function* (client) {
+            const plaintext = yield* McpEncryption.decrypt({
+              key: client.key,
+              envelope: envelope.value,
+              aad: requestAad,
+            });
+
+            return { client, plaintext };
+          }),
+        ),
         Effect.firstSuccessOf,
         Effect.option,
       );
@@ -75,7 +80,13 @@ export const layer = Layer.effect(
         return Option.none();
       }
 
-      const result = yield* serial.withPermit(ScriptRun.run(payload.value.script, "agent")).pipe(
+      const run = ScriptRun.run({
+        clientId: matched.value.client.id,
+        source: payload.value.script,
+        label: "agent",
+      });
+
+      const result = yield* serial.withPermit(run).pipe(
         Effect.catchCause((cause) => {
           const failed: McpRelay.AnswerPayload = {
             output: [],
@@ -87,7 +98,7 @@ export const layer = Layer.effect(
       );
 
       const answerEnvelope = yield* McpEncryption.encrypt({
-        key: matched.value.key,
+        key: matched.value.client.key,
         plaintext: encodeAnswer(result),
         aad: McpRelay.answerAad(request.requestId),
       }).pipe(Effect.option);

@@ -1,6 +1,7 @@
 import { Array, Boolean, Context, Effect, Layer, Schema, Stream, SubscriptionRef } from "effect";
 import { nanoid } from "nanoid";
 import { EventRepo } from "./event.repo";
+import type { OplogTables } from "./oplog.tables";
 import { RecordSchema } from "./record.schema";
 
 export type Log = Pick<
@@ -28,34 +29,44 @@ export class Service extends Context.Service<Service, Log>()("EventLog.Service")
 
 export type Buffered = {
   readonly layer: Layer.Layer<Service>;
-  readonly events: Effect.Effect<ReadonlyArray<EventRepo.Record>>;
+  readonly pendingWrites: Effect.Effect<ReadonlyArray<EventRepo.Record>>;
 };
 
-/**
- * Overlays in-memory event writes on top of a snapshot of `base` up to `baseLocalSeq`.
- * Used for atomic ephemeral branch execution: scripts materialize into a COW projection
- * fork and only flush buffered events to `OplogDB` on publish.
- */
-export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (
-  base: EventRepo.Repo,
-  baseLocalSeq: number,
-): Effect.fn.Return<Buffered> {
+export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (input: {
+  readonly base: EventRepo.Repo;
+  readonly baseLocalSeq: number;
+  readonly draftEdits: ReadonlyArray<OplogTables.EditOp>;
+}): Effect.fn.Return<Buffered> {
+  const baseLocalSeq = input.baseLocalSeq;
+
+  // Only the temporary projection sees these positions. Draft edits can predate main's checkpoint.
+  const draft = Array.map(input.draftEdits, (edit, index): EventRepo.Record => ({
+    id: edit.id,
+    localSeq: baseLocalSeq + index + 1,
+    recordId: edit.recordId,
+    payload: edit.payload,
+    createdAt: edit.createdAt,
+    commitSeq: edit.commitSeq,
+  }));
+
+  const draftEndLocalSeq = baseLocalSeq + draft.length;
   const buffer = yield* SubscriptionRef.make<ReadonlyArray<EventRepo.Record>>([]);
+  const pendingWrites = SubscriptionRef.get(buffer);
 
   const getMaxLocalSeq: Log["getMaxLocalSeq"] = Effect.fn("EventLog.buffered.getMaxLocalSeq")(
     function* () {
-      const events = yield* SubscriptionRef.get(buffer);
+      const writes = yield* pendingWrites;
 
-      return baseLocalSeq + events.length;
+      return draftEndLocalSeq + writes.length;
     },
   );
 
   const create: Log["create"] = Effect.fn("EventLog.buffered.create")(function* (event) {
     yield* Schema.decodeEffect(RecordSchema.CreateId)(event.recordId);
 
-    return yield* SubscriptionRef.modify(buffer, (events) => {
+    return yield* SubscriptionRef.modify(buffer, (writes) => {
       const created: EventRepo.Record = {
-        localSeq: baseLocalSeq + events.length + 1,
+        localSeq: draftEndLocalSeq + writes.length + 1,
         recordId: event.recordId,
         payload: event.payload,
         createdAt: event.createdAt,
@@ -63,7 +74,7 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (
         commitSeq: null,
       };
 
-      return [created, Array.append(events, created)];
+      return [created, Array.append(writes, created)];
     });
   });
 
@@ -72,40 +83,48 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (
       const baseEvents = yield* Boolean.match(range.afterLocalSeq < baseLocalSeq, {
         onFalse: () => Effect.succeed(Array.empty<EventRepo.Record>()),
         onTrue: () => {
-          return base.visibleEdits({
-            ...range,
+          return input.base.visibleEdits({
+            recordId: range.recordId,
+            afterLocalSeq: range.afterLocalSeq,
             upToLocalSeq: Math.min(range.upToLocalSeq, baseLocalSeq),
           });
         },
       });
 
-      const buffered = yield* SubscriptionRef.get(buffer);
+      if (range.upToLocalSeq <= baseLocalSeq) return baseEvents;
 
-      const localEvents = Array.filter(buffered, (event) => {
+      const matches = (event: EventRepo.Record) => {
         return (
           (range.recordId === undefined || event.recordId === range.recordId) &&
           event.localSeq > range.afterLocalSeq &&
           event.localSeq <= range.upToLocalSeq
         );
-      });
+      };
 
-      return Array.appendAll(baseEvents, localEvents);
+      const writes = yield* pendingWrites;
+      const newEvents = Array.filter(writes, matches);
+
+      if (range.afterLocalSeq >= draftEndLocalSeq) return newEvents;
+
+      const draftEvents = Array.filter(draft, matches);
+
+      return Array.flatten([baseEvents, draftEvents, newEvents]);
     },
   );
 
   const streamBatchMaxLocalSeq: Log["streamBatchMaxLocalSeq"] = Effect.fn(
     "EventLog.buffered.streamBatchMaxLocalSeq",
-  )(function* (input) {
-    if (input.afterLocalSeq < baseLocalSeq) {
-      const maxLocalSeq = yield* base.streamBatchMaxLocalSeq(input);
+  )(function* (batch) {
+    if (batch.afterLocalSeq < baseLocalSeq) {
+      const maxLocalSeq = yield* input.base.streamBatchMaxLocalSeq(batch);
 
       return maxLocalSeq.pipe(Stream.map((seq) => Math.min(seq, baseLocalSeq)));
     }
 
-    const end = input.afterLocalSeq + (input.limit ?? Infinity);
+    const end = batch.afterLocalSeq + (batch.limit ?? Infinity);
 
     return SubscriptionRef.changes(buffer).pipe(
-      Stream.map((events) => Math.min(baseLocalSeq + events.length, end)),
+      Stream.map((writes) => Math.min(draftEndLocalSeq + writes.length, end)),
       Stream.changes,
     );
   });
@@ -120,7 +139,7 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (
         streamBatchMaxLocalSeq,
       }),
     ),
-    events: SubscriptionRef.get(buffer),
+    pendingWrites,
   };
 });
 
