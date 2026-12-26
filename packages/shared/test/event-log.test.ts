@@ -37,18 +37,18 @@ describe("operation parents and branch heads", () => {
         const ops = yield* OpRepo.Service;
         const parents = yield* ParentRepo.Service;
 
-        expect(yield* ops.findHeads(main)).toEqual([]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([]);
         expect(yield* ops.history({ heads: [] })).toEqual([]);
         const a = yield* oplog.append({ op: edit("a", main), parentIds: [] });
         const b = yield* oplog.append({ op: edit("b", draft), parentIds: [a.id] });
         expect(yield* parents.find(a.id)).toEqual([]);
         expect(yield* parents.find(b.id)).toEqual([a.id]);
-        expect(yield* ops.findHeads(main)).toEqual([a.id]);
-        expect(yield* ops.findHeads(draft)).toEqual([b.id]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([a.id]);
+        expect(yield* ops.findHeads({ branchId: draft })).toEqual([b.id]);
 
         const c = yield* oplog.append({ op: edit("c", draft), parentIds: [b.id] });
         const d = yield* oplog.append({ op: edit("d", draft), parentIds: [b.id] });
-        expect(yield* ops.findHeads(draft)).toEqual([c.id, d.id]);
+        expect(yield* ops.findHeads({ branchId: draft })).toEqual([c.id, d.id]);
         expect(yield* ops.history({ heads: [d.id, c.id, c.id] })).toEqual([a.id, b.id, c.id, d.id]);
 
         const mergeId = Option.getOrThrow(
@@ -59,9 +59,9 @@ describe("operation parents and branch heads", () => {
           { id: mergeId, branchId: main, recordId: null, payload: null, commitSeq: null },
         ]);
         expect(yield* parents.find(mergeId)).toEqual([a.id, c.id]);
-        expect(yield* ops.findHeads(main)).toEqual([mergeId]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([mergeId]);
         expect(yield* ops.history({ heads: [mergeId] })).toEqual([a.id, b.id, c.id, mergeId]);
-        expect(yield* ops.findHeads(draft)).toEqual([c.id, d.id]);
+        expect(yield* ops.findHeads({ branchId: draft })).toEqual([c.id, d.id]);
 
         const targetHeads = [mergeId];
         expect(yield* oplog.diff({ sourceHeads: [c.id], targetHeads })).toEqual([]);
@@ -75,10 +75,67 @@ describe("operation parents and branch heads", () => {
         });
 
         expect(yield* parents.find(e.id)).toEqual([c.id, d.id]);
-        expect(yield* ops.findHeads(main)).toEqual([mergeId]);
-        expect(yield* ops.findHeads(draft)).toEqual([e.id]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([mergeId]);
+        expect(yield* ops.findHeads({ branchId: draft })).toEqual([e.id]);
         expect(yield* ops.history({ heads: [e.id] })).toEqual([a.id, b.id, c.id, d.id, e.id]);
         expect(yield* oplog.diff({ sourceHeads: [e.id], targetHeads })).toEqual([d.id, e.id]);
+      }),
+    );
+  });
+
+  it("reveals older edits at the merge that first brings them onto a branch", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const oplog = yield* Oplog.Service;
+        const ops = yield* OpRepo.Service;
+        const a = yield* oplog.append({ op: edit("a", main), parentIds: [] });
+        const b = yield* oplog.append({ op: edit("b", main), parentIds: [a.id] });
+        const x = yield* oplog.append({ op: edit("x", draft), parentIds: [b.id] });
+        const y = yield* oplog.append({ op: edit("y", draft), parentIds: [x.id] });
+        const d = yield* oplog.append({ op: edit("d", main), parentIds: [b.id] });
+        const z = yield* oplog.append({ op: edit("z", draft), parentIds: [y.id] });
+
+        yield* oplog.merge({ sourceHeads: [y.id], targetBranchId: main });
+        const firstMerge = yield* ops.getMaxLocalSeq();
+        yield* oplog.merge({ sourceHeads: [z.id], targetBranchId: main });
+        const secondMerge = yield* ops.getMaxLocalSeq();
+
+        // Read both checkpoints after the branch has advanced past the first merge.
+        expect(
+          yield* oplog.visibleEdits({
+            branchId: main,
+            afterLocalSeq: d.localSeq,
+            upToLocalSeq: firstMerge,
+          }),
+        ).toEqual([x, y]);
+        expect(
+          yield* oplog.visibleEdits({
+            branchId: main,
+            afterLocalSeq: firstMerge,
+            upToLocalSeq: secondMerge,
+          }),
+        ).toEqual([z]);
+        expect(
+          yield* oplog.visibleEdits({
+            branchId: main,
+            afterLocalSeq: 0,
+            upToLocalSeq: firstMerge,
+          }),
+        ).toEqual([a, b, x, y, d]);
+        expect(
+          yield* oplog.visibleEdits({
+            branchId: draft,
+            afterLocalSeq: 0,
+            upToLocalSeq: x.localSeq,
+          }),
+        ).toEqual([a, b, x]);
+        expect(
+          yield* oplog.visibleEdits({
+            branchId: draft,
+            afterLocalSeq: z.localSeq,
+            upToLocalSeq: secondMerge,
+          }),
+        ).toEqual([]);
       }),
     );
   });
@@ -107,7 +164,7 @@ describe("operation parents and branch heads", () => {
 
         const next = yield* events.create({ ...note, recordId: RecordSchema.Id.make("other") });
         expect(yield* parents.find(OplogTables.OpId.make(next.id))).toEqual(["backup", "local"]);
-        expect(yield* ops.findHeads(main)).toEqual([next.id]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([next.id]);
       }),
     );
   });
@@ -120,7 +177,7 @@ describe("operation parents and branch heads", () => {
         const parents = yield* ParentRepo.Service;
         const a = yield* oplog.append({ op: edit("a", main), parentIds: [] });
         const b = yield* oplog.append({ op: edit("b", draft), parentIds: [a.id] });
-        const reviewed = yield* ops.findHeads(draft);
+        const reviewed = yield* ops.findHeads({ branchId: draft });
 
         const c = yield* oplog.append({ op: edit("c", main), parentIds: [a.id] });
         const d = yield* oplog.append({ op: edit("d", main), parentIds: [a.id] });
@@ -131,11 +188,18 @@ describe("operation parents and branch heads", () => {
         );
 
         expect(yield* parents.find(mergeId)).toEqual([b.id, c.id, d.id]);
+        expect(
+          yield* oplog.visibleEdits({
+            branchId: main,
+            afterLocalSeq: d.localSeq,
+            upToLocalSeq: yield* ops.getMaxLocalSeq(),
+          }),
+        ).toEqual([b]);
         expect(yield* oplog.diff({ sourceHeads: [e.id], targetHeads: [mergeId] })).toEqual([e.id]);
         expect(yield* oplog.merge({ sourceHeads: reviewed, targetBranchId: main })).toEqual(
           Option.none(),
         );
-        expect(yield* ops.findHeads(main)).toEqual([mergeId]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([mergeId]);
       }),
     );
   });
@@ -158,8 +222,8 @@ describe("operation parents and branch heads", () => {
         );
 
         expect(yield* parents.find(mergeId)).toEqual([a.id, b.id]);
-        expect(yield* ops.findHeads(draft)).toEqual([mergeId]);
-        expect(yield* ops.findHeads(main)).toEqual([a.id, b.id]);
+        expect(yield* ops.findHeads({ branchId: draft })).toEqual([mergeId]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([a.id, b.id]);
       }),
     );
   });
@@ -178,7 +242,7 @@ describe("operation parents and branch heads", () => {
         );
 
         expect(error).toBeInstanceOf(ParentRepo.InvalidParentsError);
-        expect(yield* ops.findHeads(main)).toEqual([a.id]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([a.id]);
         expect(yield* ops.find({ filter: { tag: "merge" } })).toEqual([]);
       }),
     );
@@ -233,13 +297,13 @@ describe("operation parents and branch heads", () => {
 
           expect(error).toBeInstanceOf(ParentRepo.InvalidParentsError);
           expect(yield* parents.find(b.id)).toEqual([]);
-          expect(yield* ops.findHeads(main)).toEqual([a.id]);
+          expect(yield* ops.findHeads({ branchId: main })).toEqual([a.id]);
         }
 
         yield* oplog.append({ op: b, parentIds: [a.id] });
         const cycle = yield* Effect.flip(parents.insert({ opId: a.id, parentIds: [b.id] }));
         expect(cycle).toBeInstanceOf(ParentRepo.InvalidParentsError);
-        expect(yield* ops.findHeads(main)).toEqual([b.id]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([b.id]);
       }),
     );
   });
@@ -258,9 +322,17 @@ describe("operation parents and branch heads", () => {
         }));
 
         yield* ops.insertMany(roots);
-        const heads = yield* ops.findHeads(main);
+        const heads = yield* ops.findHeads({ branchId: main });
         expect(heads).toHaveLength(roots.length);
         expect(yield* ops.history({ heads })).toEqual(roots.map((op) => op.id));
+
+        const visible = yield* oplog.visibleEdits({
+          branchId: main,
+          afterLocalSeq: 0,
+          upToLocalSeq: yield* ops.getMaxLocalSeq(),
+        });
+
+        expect(visible.map((op) => op.id)).toEqual(roots.map((op) => op.id));
 
         const next = edit("next", main);
         const missing = OplogTables.OpId.make("missing");
@@ -274,7 +346,7 @@ describe("operation parents and branch heads", () => {
 
         yield* oplog.append({ op: next, parentIds: heads });
         expect(yield* parents.find(next.id)).toEqual(heads);
-        expect(yield* ops.findHeads(main)).toEqual([next.id]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([next.id]);
       }),
     );
   });

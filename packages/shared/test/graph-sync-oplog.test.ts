@@ -48,7 +48,7 @@ it("keeps offline edits as siblings when a device pulls before pushing", async (
       for (const { sync, ops, parents } of [laptop, phone]) {
         expect(yield* parents.find(b.id)).toEqual([a.id]);
         expect(yield* parents.find(c.id)).toEqual([a.id]);
-        expect(yield* ops.findHeads(main)).toEqual([b.id, c.id].toSorted());
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([b.id, c.id].toSorted());
         expect(yield* sync.getLastCommitSeq()).toBe(3);
         expect(yield* sync.getPendingCommit()).toEqual(Option.none());
       }
@@ -93,8 +93,8 @@ it("syncs a draft and a merge while keeping later draft work out of main", async
 
       for (const { sync, ops, parents, oplog } of [laptop, phone]) {
         expect(yield* parents.find(mergeId)).toEqual([a.id, x.id].toSorted());
-        expect(yield* ops.findHeads(main)).toEqual([mergeId]);
-        expect(yield* ops.findHeads(draft)).toEqual([y.id]);
+        expect(yield* ops.findHeads({ branchId: main })).toEqual([mergeId]);
+        expect(yield* ops.findHeads({ branchId: draft })).toEqual([y.id]);
         expect(yield* oplog.diff({ sourceHeads: [y.id], targetHeads: [mergeId] })).toEqual([y.id]);
         expect(yield* sync.getPendingCommit()).toEqual(Option.none());
         expect(yield* sync.getLastCommitSeq()).toBe(4);
@@ -123,7 +123,7 @@ it("sends a parent before its child across the commit batch limit", async () => 
       expect(second.map((event) => event.id)).toEqual([child.id]);
       yield* phone.sync.applyCommittedEvents(second);
       expect(yield* phone.parents.find(child.id)).toEqual([Array.lastNonEmpty(first).id]);
-      expect(yield* phone.ops.findHeads(draft)).toEqual([child.id]);
+      expect(yield* phone.ops.findHeads({ branchId: draft })).toEqual([child.id]);
     }).pipe(Effect.scoped),
   );
 });
@@ -147,10 +147,10 @@ it("skips duplicates during replay and rolls back the batch on a gap", async () 
       const failure = yield* Effect.flip(phone.sync.applyCommittedEvents([first, second, gap]));
       expect(failure).toBeInstanceOf(GraphSyncMachineErrors.NextCommitSeqMismatchError);
       expect(failure).toMatchObject({ expected: 3, actual: 4 });
-      expect(yield* phone.ops.findHeads(main)).toEqual([a.id]);
+      expect(yield* phone.ops.findHeads({ branchId: main })).toEqual([a.id]);
 
       yield* phone.sync.applyCommittedEvents([first, second, second, third]);
-      expect(yield* phone.ops.findHeads(main)).toEqual([c.id]);
+      expect(yield* phone.ops.findHeads({ branchId: main })).toEqual([c.id]);
       expect(yield* phone.sync.getLastCommitSeq()).toBe(3);
     }).pipe(Effect.scoped),
   );
@@ -189,7 +189,7 @@ it("rolls back the entire replay and cursor if a parent is missing", async () =>
       expect(yield* phone.ops.find()).toEqual([]);
 
       yield* phone.sync.applyCommittedEvents(events);
-      expect(yield* phone.ops.findHeads(main)).toEqual([c.id]);
+      expect(yield* phone.ops.findHeads({ branchId: main })).toEqual([c.id]);
       expect(yield* phone.sync.getLastCommitSeq()).toBe(3);
     }).pipe(Effect.scoped),
   );

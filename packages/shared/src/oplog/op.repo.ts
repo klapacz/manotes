@@ -77,10 +77,12 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       return yield* db.query(selectOpsPlan(options)).pipe(Effect.flatMap(OplogTables.decodeOps));
     });
 
-    const findHeads = Effect.fn("OplogOpRepo.findHeads")(function* (
-      branchId: OplogTables.BranchId,
-    ) {
-      const onBranch = OpFilter.filter({ branchId });
+    const findHeads = Effect.fn("OplogOpRepo.findHeads")(function* (filter: {
+      readonly branchId: OpFilter.Filter["branchId"];
+      readonly upToLocalSeq?: OpFilter.Filter["upToLocalSeq"];
+    }) {
+      // Only a child already present at the cutoff can displace a head.
+      const onBranch = OpFilter.filter(filter);
 
       const parents = Query.select({ id: opParent.parentId }).pipe(
         Query.from(opParent),

@@ -1,4 +1,15 @@
-import { Array, Context, DateTime, Effect, Layer, Option, Schema, Struct } from "effect";
+import {
+  Array,
+  Context,
+  DateTime,
+  Effect,
+  Equal,
+  Filter,
+  Layer,
+  Option,
+  Schema,
+  Struct,
+} from "effect";
 import { nanoid } from "nanoid";
 import { OplogDB } from "./oplog-db.service";
 import { OplogTables } from "./oplog.tables";
@@ -50,7 +61,7 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
         commitSeq: null,
       });
 
-      const parentIds = yield* ops.findHeads(branchId);
+      const parentIds = yield* ops.findHeads({ branchId });
 
       return yield* insertWithParents({ op, parentIds });
     }, db.transaction);
@@ -68,6 +79,32 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
       return Array.filter(sourceOps, (id) => !targetOps.has(id));
     });
 
+    const visibleEdits = Effect.fn("Oplog.visibleEdits")(function* (range: {
+      readonly branchId: OplogTables.BranchId;
+      readonly afterLocalSeq: number;
+      readonly upToLocalSeq: number;
+    }) {
+      if (range.afterLocalSeq >= range.upToLocalSeq) return [];
+
+      const beforeHeads = yield* ops.findHeads({
+        branchId: range.branchId,
+        upToLocalSeq: range.afterLocalSeq,
+      });
+
+      const afterHeads = yield* ops.findHeads({
+        branchId: range.branchId,
+        upToLocalSeq: range.upToLocalSeq,
+      });
+
+      if (Equal.equals(beforeHeads, afterHeads)) return [];
+
+      // The cutoff applies to heads. A merge can reveal edits older than the checkpoint.
+      const opIds = yield* diff({ sourceHeads: afterHeads, targetHeads: beforeHeads });
+      const newOps = yield* ops.find({ filter: { opIds } });
+
+      return Array.filterMap(newOps, Filter.tagged("edit"));
+    }, db.transaction);
+
     const merge = Effect.fn("Oplog.merge")(function* ({
       sourceHeads,
       targetBranchId,
@@ -77,7 +114,7 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
     }) {
       if (sourceHeads.length === 0) return Option.none();
 
-      const targetHeads = yield* ops.findHeads(targetBranchId);
+      const targetHeads = yield* ops.findHeads({ branchId: targetBranchId });
       const targetOps = new Set(yield* ops.history({ heads: targetHeads }));
 
       // Each approved head brings its ancestors with it.
@@ -100,7 +137,7 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
       return Option.some(op.id);
     }, db.transaction);
 
-    return { append, edit, diff, merge };
+    return { append, edit, diff, visibleEdits, merge };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
