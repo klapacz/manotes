@@ -8,7 +8,7 @@ import { OplogDB } from "@manotes/shared/oplog-db.service";
 
 export const MAIN_BRANCH = "main";
 
-export const SqlLive = Layer.effectContext(
+export const main = Layer.effectContext(
   Effect.gen(function* () {
     const config = yield* DB.Config;
 
@@ -23,7 +23,7 @@ export const SqlLive = Layer.effectContext(
   }),
 );
 
-export const OplogSqlLive = Layer.effect(
+export const oplog = Layer.effect(
   OplogDB.SqlClient,
   Effect.gen(function* () {
     const config = yield* DB.Config;
@@ -49,17 +49,31 @@ export const forkMain = Effect.fn("SqlLive.forkMain")(function* (
   return name;
 });
 
-export function branchSqlLayer(branchName: string) {
+export const forkScoped = Effect.fn("SqlLive.forkScoped")(function* () {
+  const sqlite = yield* SqliteWasmClient.SqliteClient;
+  const config = yield* DB.Config;
+
+  const name = yield* Effect.acquireRelease(forkMain(sqlite), (name) => {
+    return sqlite.branch.remove(name).pipe(
+      Effect.catchCause((cause) => {
+        return Effect.logWarning(`Failed to remove preview ${name}`, cause);
+      }),
+    );
+  });
+
+  return branch({ name, config });
+});
+
+export function branch(input: {
+  readonly name: string;
+  readonly config: typeof DB.Config.Service;
+}) {
   return Layer.effect(
     SqlClient.SqlClient,
-    Effect.gen(function* () {
-      const config = yield* DB.Config;
-
-      return yield* makeSqlClient({
-        workerName: `wa-sqlite-worker-${config.localGraphId}-${branchName}`,
-        dbName: config.databasePath,
-        branch: branchName,
-      });
+    makeSqlClient({
+      workerName: `wa-sqlite-worker-${input.config.localGraphId}-${input.name}`,
+      dbName: input.config.databasePath,
+      branch: input.name,
     }),
   );
 }
@@ -83,3 +97,5 @@ const makeSqlClient = Effect.fn("SqlLive.makeSqlClient")(function* (opts: {
     installReactivityHooks: true,
   }).pipe(Effect.provide(Reactivity.layer));
 });
+
+export * as SqlLive from "./sql-live";

@@ -1,7 +1,7 @@
 import { Context, Effect, Layer } from "effect";
 import { DB } from "@manotes/shared/db.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
-import { OplogSqlLive, SqlLive } from "../db/sql-live";
+import { SqlLive } from "../db/sql-live";
 import { Migrator } from "../migrator";
 import { GraphDBResolution } from "./graph-db-resolution";
 
@@ -17,12 +17,12 @@ export const layer = Effect.fnUntraced(function* (opts: { readonly localGraphId:
   );
 
   const projectionLayer = DB.Service.layer.pipe(
-    Layer.provideMerge(SqlLive),
+    Layer.provideMerge(SqlLive.main),
     Layer.provideMerge(configLayer),
   );
 
   const oplogLayer = OplogDB.Service.layer.pipe(
-    Layer.provideMerge(OplogSqlLive),
+    Layer.provideMerge(SqlLive.oplog),
     Layer.provideMerge(configLayer),
   );
 

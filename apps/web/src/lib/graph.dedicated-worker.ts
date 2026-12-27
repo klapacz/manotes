@@ -26,7 +26,7 @@ import { GraphDedicatedRpc, GraphDedicatedInitialMessage } from "./graph.worker-
 import { SyncStatusCloud, SyncStatusLocal } from "@manotes/shared/graph-sync/status.schema";
 import { GraphSyncStatus } from "@manotes/shared/graph-sync/status";
 import { GraphDBResolution } from "./graph-access/graph-db-resolution";
-import { OplogSqlLive, SqlLive } from "./db/sql-live";
+import { SqlLive } from "./db/sql-live";
 import { GraphSyncConfiguration } from "@manotes/shared/graph-sync/config";
 
 const bootstrapEffect = Effect.gen(function* () {
@@ -181,7 +181,7 @@ function buildServiceLayer(opts: {
     }),
   );
 
-  const DBWithConfigLayer = Layer.mergeAll(SqlLive, OplogSqlLive).pipe(
+  const DBWithConfigLayer = Layer.mergeAll(SqlLive.main, SqlLive.oplog).pipe(
     Layer.provideMerge(ConfigLayer),
   );
 

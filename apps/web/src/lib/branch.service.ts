@@ -10,7 +10,7 @@ import type { RecordSchema } from "@manotes/shared/record.schema";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
 import { Context, Effect, Layer } from "effect";
-import { branchSqlLayer, forkMain } from "./db/sql-live";
+import { SqlLive } from "./db/sql-live";
 
 export interface Branch {
   readonly name: string;
@@ -24,7 +24,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
     const mainSqlite = yield* SqliteWasmClient.SqliteClient;
 
     const fork = Effect.fn("BranchService.fork")(function* (clientId: RecordSchema.Id) {
-      const name = yield* forkMain(mainSqlite);
+      const name = yield* SqlLive.forkMain(mainSqlite);
 
       // Capture the oplog after copying main so the fork's checkpoint cannot be ahead.
       const draft = yield* clientBranches
@@ -35,9 +35,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
     });
 
     const open = Effect.fn("BranchService.open")(function* (branch: Branch) {
-      const sqlLayer = branchSqlLayer(branch.name).pipe(
-        Layer.provide(Layer.succeed(DB.Config, config)),
-      );
+      const sqlLayer = SqlLive.branch({ name: branch.name, config });
 
       const branchLayer = Layer.mergeAll(
         DB.Service.layer,
