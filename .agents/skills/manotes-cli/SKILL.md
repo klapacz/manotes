@@ -69,8 +69,8 @@ await api.showList("full", records);
 ```
 
 The filter array means AND. Nest `{ _tag: "or", val: [expr1, expr2] }` or `"and"` for alternatives and groups.
-The only title comparison is `["title", "exists", true]` for pages or `false` for ordinary notes.
-For an exact title, search `body` with `contains` as above, then filter with `records.filter(r => r.title === name)`.
+Use `["title", "=", "Kind"]` for an exact, case-sensitive title or `["title", "contains", "kin"]` for a literal substring. Like body search, `contains` ignores ASCII case.
+For notes, `["title", "exists", true]` selects pages and `false` selects ordinary notes.
 Check for duplicate titles before editing. Use `["id", "=", id]` for one record.
 For links, `[["link", "->", id], "exists", true]` finds records linking to that ID. Reverse with `"<-"`.
 Use `showList` only with records returned by `api.list()`. Choose `"oneline"`, `"short"` or `"full"`.

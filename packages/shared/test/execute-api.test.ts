@@ -935,6 +935,38 @@ describe("ExecuteApi.createRecord", () => {
 });
 
 describe("ExecuteApi.list", () => {
+  it("matches exact titles and literal title substrings without searching the body", async () => {
+    await runIntegration(
+      Effect.gen(function* () {
+        yield* seedRecord(Model.RecordId.make("first"), "# Kind");
+        yield* seedRecord(Model.RecordId.make("second"), "# Kind", 2);
+        yield* seedRecord(Model.RecordId.make("longer"), "# Other kind 50%_!", 3);
+        yield* seedRecord(Model.RecordId.make("similar"), "# 50XY!", 4);
+        yield* seedRecord(Model.RecordId.make("untitled"), "Kind 50%_!", 5);
+
+        const matches = yield* runTestScript(dedent`
+          async function titles(operator, value) {
+            const records = await api.list({ filter: [{ _tag: "cmp", val: ["title", operator, value] }] });
+            return records.map(record => record.id).sort();
+          }
+          return {
+            exact: await titles("=", "Kind"),
+            lowercase: await titles("=", "kind"),
+            partial: await titles("contains", "IND"),
+            literal: await titles("contains", "50%_!"),
+          };
+        `);
+
+        expect(matches).toEqual({
+          exact: ["first", "second"],
+          lowercase: [],
+          partial: ["first", "longer", "second"],
+          literal: ["longer"],
+        });
+      }),
+    );
+  });
+
   it("uses nested text, link and property filters and resolves labels outside the result", async () => {
     await runIntegration(
       Effect.gen(function* () {
@@ -1394,7 +1426,8 @@ describe("ExecuteScript.run with ExecuteApi", () => {
 function runTestScript(source: string) {
   return Effect.gen(function* () {
     const api = yield* ExecuteApi.makeApi();
-    yield* ExecuteScript.run(source, "edit.js", api).pipe(
+
+    return yield* ExecuteScript.run(source, "edit.js", api).pipe(
       Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
     );
   });

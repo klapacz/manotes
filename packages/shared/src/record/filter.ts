@@ -180,6 +180,12 @@ function comparisonPredicate(comparison: Model.FilterCmp, metadata: Metadata): R
     Match.when(["title", "exists", Match.boolean], ([, , exists]) => {
       return exists ? Query.isNotNull(Tables.records.title) : Query.isNull(Tables.records.title);
     }),
+    Match.when(["title", "=", Match.string], ([, , title]) => {
+      return Query.eq(Tables.records.title, title);
+    }),
+    Match.when(["title", "contains", Match.string], ([, , text]) => {
+      return containsPredicate(Tables.records.title, text);
+    }),
     Match.when(["body", "contains", Match.string], ([, , text]) => {
       return containsPredicate(Tables.records.text, text);
     }),

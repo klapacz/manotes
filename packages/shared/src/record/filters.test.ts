@@ -272,6 +272,21 @@ describe("Filters definitions and Outline operations", () => {
     }
   });
 
+  it("round-trips title text with distinct labels for each operator", () => {
+    for (const [operator, label] of [
+      ["=", "Title is"],
+      ["contains", "Title contains"],
+    ] as const) {
+      const expression = expr.cmp({ val: ["title", operator, "Kind"] });
+      const group = Option.getOrThrow(registry.findGroup(expression));
+      expect(Filters.renderLabel(group.label)).toBe(label);
+      expect(group.entries[0]!.select("Kind")).toEqual(Option.some(expression));
+      expect(Filters.renderLabel(Option.getOrThrow(registry.getLabel(expression)))).toBe(
+        `${label} “Kind”`,
+      );
+    }
+  });
+
   it("removes only the selected expression, drops empty groups and unwraps single children", () => {
     const notes = expr.cmp({ val: ["_tag", "=", "note"] });
     const archived = Filters.aliases.unarchived.make();

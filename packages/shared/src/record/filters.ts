@@ -286,7 +286,7 @@ const kind = comparison({
   }),
 });
 
-const title = comparison({
+const titleExists = comparison({
   when: ["title", "exists", Match.boolean],
   make: (value: boolean) => ["title", "exists", value] as const,
   getLabel: ([, , value]) => Label.Literal({ val: value ? "Title is set" : "Title is unset" }),
@@ -304,6 +304,21 @@ const title = comparison({
       },
     ],
   }),
+});
+
+const titleText = (["=", "contains"] as const).map((operator) => {
+  const label = operator === "=" ? "Title is" : "Title contains";
+
+  return comparison({
+    when: ["title", operator, Match.string],
+    make: (value: string) => ["title", operator, value] as const,
+    getLabel: ([, , value]) => Label.Literal({ val: `${label} “${value}”` }),
+    picker: Picker.Text({
+      label,
+      map: identity,
+      unmap: Schema.decodeUnknownOption(Schema.String),
+    }),
+  });
 });
 
 const links = (["->", "<-"] as const).map((direction) => {
@@ -373,9 +388,7 @@ const ruleViolationGroup = group({ label: "Rule violations", entries: [ruleViola
 export const groups = [
   group({ label: kind.picker.label, entries: [kind] }),
   group({ label: "Body", entries: [body] }),
-  group({ label: "Title", entries: [title] }),
-  ...links.map((entry) => group({ label: entry.picker.label, entries: [entry] })),
-  ...[ownedType, ownedParent, propType].map((entry) => {
+  ...[titleExists, ...titleText, ...links, ownedType, ownedParent, propType].map((entry) => {
     return group({ label: entry.picker.label, entries: [entry] });
   }),
 ];

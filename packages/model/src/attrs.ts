@@ -69,6 +69,8 @@ export const TargetFilterCmp = Schema.Union([
   Schema.Tuple([Schema.Literal("owned_type"), Schema.Literal("="), Schema.Literal("enum_option")]),
   Schema.Tuple([Schema.Literal("owned_parent"), Schema.Literal("="), RecordId]),
   Schema.Tuple([Schema.Literal("title"), Schema.Literal("exists"), Schema.Boolean]),
+  Schema.Tuple([Schema.Literal("title"), Schema.Literal("="), Schema.String]),
+  Schema.Tuple([Schema.Literal("title"), Schema.Literal("contains"), Schema.String]),
   Schema.Tuple([Schema.Literal("body"), Schema.Literal("contains"), Schema.String]),
   Schema.Tuple([LinkTarget, Schema.Literal("exists"), Schema.Literal(true)]),
   Schema.Tuple([PropTarget, Schema.Literal("="), PropValue]),

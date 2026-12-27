@@ -37,6 +37,8 @@ type Cmp =
   | ["id", "=", RecordId]
   | ["_tag", "=", RecordTag] // "note" includes ordinary notes and pages.
   | ["title", "exists", boolean] // Pages have a title; ordinary notes do not.
+  | ["title", "=", string] // Exact, case-sensitive title.
+  | ["title", "contains", string] // Literal substring, ignores ASCII case.
   | ["body", "contains", string] // Literal text, including titles.
   | ["prop_type", "=", PropType]
   | ["owned_type", "=", "enum_option"]
