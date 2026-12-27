@@ -19,7 +19,7 @@ import {
 } from "../../components/ui/dialog";
 import { AppForm, useAppForm, afterSubmit } from "../../components/ui/form";
 import { MatchAsyncResult } from "../../lib";
-import { GraphAccessRuntime } from "../../lib/graph-access/runtime";
+import { GraphAccessRt } from "../../lib/graph-access/graph-access-rt";
 import { SessionAtom } from "../../lib/graph-access/session/atom";
 
 type OtpRequest = {
@@ -62,8 +62,8 @@ export function WaitlistDialog<T extends ValidComponent = typeof Button>(
                 request={request}
                 onBack={() => setOtpRequest(null)}
                 onVerified={() => {
-                  GraphAccessRuntime.registry.refresh(SessionAtom.get);
-                  GraphAccessRuntime.registry.refresh(SessionAtom.find);
+                  GraphAccessRt.registry.refresh(SessionAtom.get);
+                  GraphAccessRt.registry.refresh(SessionAtom.find);
                   setOpen(false);
                 }}
               />

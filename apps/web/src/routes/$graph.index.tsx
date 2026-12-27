@@ -8,8 +8,8 @@ import { RecordSearch } from "@manotes/shared/record/search";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Pane } from "../components/record/pane";
 import { Focus } from "../components/record/focus";
-import { GraphRuntime } from "../lib/graph-access/graph-runtime";
-import { GraphAccessRuntime } from "../lib/graph-access/runtime";
+import { GraphRtManager } from "../lib/graph-access/graph-rt-manager";
+import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 import { PaneCtx } from "../lib/record/pane.ctx";
 import { PaneScroll } from "../lib/record/pane.scroll";
 
@@ -19,13 +19,13 @@ export const Route = createFileRoute("/$graph/")({
   beforeLoad: async ({ params, search }) => {
     if (search.panes !== undefined) return;
 
-    const state = await GraphAccessRuntime.rt.runPromise(
-      GraphRuntime.Manager.Service.use((manager) => manager.find(params.graph)),
+    const state = await GraphAccessRt.managed.runPromise(
+      GraphRtManager.Service.use((manager) => manager.find(params.graph)),
     );
 
-    if (!GraphRuntime.Manager.State.$is("Ready")(state)) return;
+    if (!GraphRtManager.State.$is("Ready")(state)) return;
 
-    const presets = await state.runtime.runPromise(
+    const presets = await state.rt.runPromise(
       PresetRecordRepo.Service.use((repo) => repo.listDefs().exec),
     );
 

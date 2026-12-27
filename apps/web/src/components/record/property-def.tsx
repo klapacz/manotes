@@ -10,7 +10,7 @@ import { Data, Effect, Match, Option } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Show } from "solid-js";
 import type * as Y from "yjs";
-import { bindBranchRt } from "../../lib";
+import { BranchRt } from "../../lib";
 import { CommandList, CommandScroll } from "../ui/command";
 import { DescriptionList } from "../ui/description-list";
 import { Picker } from "../ui/picker";
@@ -236,7 +236,7 @@ export function Root(props: {
   );
 }
 
-const Edit = bindBranchRt((rt) => {
+const Edit = BranchRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordPropertyDef.edit")(function* (opts: {
       readonly doc: Y.Doc;

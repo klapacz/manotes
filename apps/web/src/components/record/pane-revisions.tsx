@@ -3,7 +3,7 @@ import { RecordFormat } from "@manotes/shared/record/format";
 import { RecordRevisions, type RecordRevision } from "@manotes/shared/record/revisions";
 import { DateTime, Stream } from "effect";
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
-import { OpLog, useBranchStream } from "../../lib";
+import { OpLog, BranchRt } from "../../lib";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { Focus } from "./focus";
 import { RecordDiff } from "./record-diff";
@@ -15,7 +15,7 @@ export function Root(props: ComponentProps<"section">) {
   const focus = Focus.use();
   const fid = Focus.useId();
 
-  const revisions = useBranchStream(() => {
+  const revisions = BranchRt.useStream(() => {
     const id = pane().id;
 
     return OpLog.Service.useSync((log) => log.streamForRecord(id)).pipe(

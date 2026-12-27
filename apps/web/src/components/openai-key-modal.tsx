@@ -2,7 +2,7 @@ import { useAtom } from "../lib/atom-solid";
 import { Schema } from "effect";
 import { createSignal } from "solid-js";
 import { toast } from "./ui/sonner";
-import { GraphAccessRuntime } from "../lib/graph-access/runtime";
+import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 import { SettingsRepo } from "../lib/settings/repo";
 import { KeyIcon } from "./icons";
 import { DropdownMenuItem } from "./ui/dropdown-menu";
@@ -20,7 +20,7 @@ const FormSchema = Schema.Struct({ key: Schema.NonEmptyString }).pipe(Schema.toS
 
 export function Root() {
   const [open, setOpen] = createSignal(false);
-  const saveAtom = GraphAccessRuntime.atom.fn(SettingsRepo.setOpenAIKey);
+  const saveAtom = GraphAccessRt.atom.fn(SettingsRepo.setOpenAIKey);
   const [, save] = useAtom(() => saveAtom, { mode: "promise" });
 
   const form = useAppForm(() => ({

@@ -2,12 +2,12 @@ import { Attrs } from "@manotes/shared/attrs.service";
 import { Effect, Predicate, Stream } from "effect";
 import { createMemo, type Accessor } from "solid-js";
 import type * as Y from "yjs";
-import { useBranchStream } from "..";
+import { BranchRt } from "..";
 
 export function use(opts: { doc: Accessor<Y.Doc | undefined> }) {
   // The caller supplies a document only after its initial Yjs updates have loaded.
   // Changing it interrupts the previous attrs stream before the new snapshot resolves.
-  const record = useBranchStream(() => {
+  const record = BranchRt.useStream(() => {
     const doc = opts.doc();
 
     if (!doc) return Stream.succeed(undefined);

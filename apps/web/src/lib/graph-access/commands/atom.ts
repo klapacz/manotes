@@ -1,12 +1,12 @@
 import { Effect } from "effect";
-import { GraphAccessRuntime } from "../runtime";
+import { GraphAccessRt } from "../graph-access-rt";
 import { GraphAccessCommandsDelete } from "./delete";
 import { GraphAccessCommandsProvision } from "./provision";
 import { GraphAccessCommandsSync } from "./sync";
 import { GraphAccessCommandsUnlock } from "./unlock";
 import { GraphAccessCommandsRename } from "./rename";
 
-export const deleteLocal = GraphAccessRuntime.atom.fn(
+export const deleteLocal = GraphAccessRt.atom.fn(
   Effect.fn("GraphAccessCommandsAtom.deleteLocal")(function* (localGraphId: string) {
     const service = yield* GraphAccessCommandsDelete.Service;
     yield* service.deleteLocal(localGraphId);
@@ -15,7 +15,7 @@ export const deleteLocal = GraphAccessRuntime.atom.fn(
 
 export type OpenCloudOnDeviceInput = GraphAccessCommandsProvision.OpenCloudOnDeviceInput;
 
-export const openCloudOnDevice = GraphAccessRuntime.atom.fn(
+export const openCloudOnDevice = GraphAccessRt.atom.fn(
   Effect.fn("GraphAccessCommandsAtom.openCloudOnDevice")(function* (opts: OpenCloudOnDeviceInput) {
     const service = yield* GraphAccessCommandsProvision.Service;
 
@@ -25,7 +25,7 @@ export const openCloudOnDevice = GraphAccessRuntime.atom.fn(
 
 export type UploadInput = GraphAccessCommandsSync.UploadInput;
 
-export const upload = GraphAccessRuntime.atom.fn(
+export const upload = GraphAccessRt.atom.fn(
   Effect.fn("GraphAccessCommandsAtom.upload")(function* (opts: UploadInput) {
     const service = yield* GraphAccessCommandsSync.Service;
 
@@ -35,7 +35,7 @@ export const upload = GraphAccessRuntime.atom.fn(
 
 export type DetachInput = GraphAccessCommandsSync.DetachInput;
 
-export const detach = GraphAccessRuntime.atom.fn(
+export const detach = GraphAccessRt.atom.fn(
   Effect.fn("GraphAccessCommandsAtom.detach")(function* (opts: DetachInput) {
     const service = yield* GraphAccessCommandsSync.Service;
 
@@ -45,7 +45,7 @@ export const detach = GraphAccessRuntime.atom.fn(
 
 export type UnlockCloudGraphInput = GraphAccessCommandsUnlock.UnlockCloudGraphInput;
 
-export const unlockCloudGraph = GraphAccessRuntime.atom.fn(
+export const unlockCloudGraph = GraphAccessRt.atom.fn(
   Effect.fn("GraphAccessCommandsAtom.unlockCloudGraph")(function* (opts: UnlockCloudGraphInput) {
     const service = yield* GraphAccessCommandsUnlock.Service;
 
@@ -55,7 +55,7 @@ export const unlockCloudGraph = GraphAccessRuntime.atom.fn(
 
 export type RenameGraphInput = GraphAccessCommandsRename.RenameGraphInput;
 
-export const renameGraph = GraphAccessRuntime.atom.fn(
+export const renameGraph = GraphAccessRt.atom.fn(
   Effect.fn("GraphAccessCommandsAtom.renameGraph")(function* (opts: RenameGraphInput) {
     const service = yield* GraphAccessCommandsRename.Service;
 

@@ -1,5 +1,5 @@
 import { Data, Effect, Match, Schema, Types } from "effect";
-import { GraphAccessResolution } from "../resolution/service";
+import { GraphAccessResolution } from "./resolution/service";
 
 export type Fingerprint = Data.TaggedEnum<{
   Local: {
@@ -16,7 +16,7 @@ export const Fingerprint = Data.taggedEnum<Fingerprint>();
 
 const encodeGraphKeyId = Schema.encodeEffect(Schema.Uint8ArrayFromBase64);
 
-export const create = Effect.fn("GraphRuntimeFingerprint.create")(function* (
+export const create = Effect.fn("GraphRtFingerprint.create")(function* (
   resolution: Types.ExtractTag<GraphAccessResolution.Resolution, "CloudUnlocked" | "Local">,
 ) {
   const result: Fingerprint = yield* Match.value(resolution).pipe(
@@ -43,4 +43,4 @@ export const create = Effect.fn("GraphRuntimeFingerprint.create")(function* (
   return result;
 });
 
-export * as GraphRuntimeFingerprint from "./fingerprint";
+export * as GraphRtFingerprint from "./graph-rt-fingerprint";

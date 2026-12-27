@@ -1,9 +1,9 @@
 import { Context, Effect, Layer } from "effect";
 import { DB } from "@manotes/shared/db.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
-import { OplogSqlLive, SqlLive } from "../../db/sql-live";
-import { Migrator } from "../../migrator";
-import { GraphRuntimeDBResolution } from "./db-resolution";
+import { OplogSqlLive, SqlLive } from "../db/sql-live";
+import { Migrator } from "../migrator";
+import { GraphDBResolution } from "./graph-db-resolution";
 
 // TODO: use the same log level for migration and for the app
 export const layer = Effect.fnUntraced(function* (opts: { readonly localGraphId: string }) {
@@ -11,8 +11,8 @@ export const layer = Effect.fnUntraced(function* (opts: { readonly localGraphId:
     DB.Config,
     DB.Config.of({
       localGraphId: opts.localGraphId,
-      databasePath: GraphRuntimeDBResolution.getPath(opts.localGraphId),
-      oplogDatabasePath: GraphRuntimeDBResolution.getOplogPath(opts.localGraphId),
+      databasePath: GraphDBResolution.getPath(opts.localGraphId),
+      oplogDatabasePath: GraphDBResolution.getOplogPath(opts.localGraphId),
     }),
   );
 
@@ -39,4 +39,4 @@ export const layer = Effect.fnUntraced(function* (opts: { readonly localGraphId:
   return Layer.succeedContext(Context.merge(projectionContext, oplogContext));
 }, Layer.unwrap);
 
-export * as GraphDatabase from "./database";
+export * as GraphDatabase from "./graph-database";

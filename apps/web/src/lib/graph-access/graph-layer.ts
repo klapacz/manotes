@@ -3,13 +3,13 @@ import { BrowserCrypto } from "@effect/platform-browser";
 import { Effect, Layer, References } from "effect";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { GraphSyncConfiguration } from "@manotes/shared/graph-sync/config";
-import { GraphWorkerClient } from "../../graph-worker.client";
-import { BrowserExtensionTabRecordService } from "../../browser-extension/tab-record/service";
-import { BranchRuntime } from "../branch-runtime";
-import { SessionService } from "../session/service";
-import { GraphRuntimeSyncSessionWatcher } from "./sync-session-watcher";
-import { GraphRuntimeLock } from "./lock";
-import { GraphDatabase } from "./database";
+import { GraphWorkerClient } from "../graph-worker.client";
+import { BrowserExtensionTabRecordService } from "../browser-extension/tab-record/service";
+import { BranchLayer } from "./branch-layer";
+import { SessionService } from "./session/service";
+import { GraphSyncSessionWatcher } from "./graph-sync-session-watcher";
+import { GraphRtLock } from "./graph-rt-lock";
+import { GraphDatabase } from "./graph-database";
 
 export type SetupOpts = {
   localGraphId: string;
@@ -18,10 +18,10 @@ export type SetupOpts = {
   sessionService: Effect.Success<typeof SessionService.Service>;
 };
 
-export const makeLayer = (opts: SetupOpts) => {
+export const make = (opts: SetupOpts) => {
   return Layer.unwrap(
     Effect.gen(function* () {
-      yield* GraphRuntimeLock.acquireShared(opts.localGraphId);
+      yield* GraphRtLock.acquireShared(opts.localGraphId);
 
       const graphSyncConfigLayer = Layer.succeed(
         GraphSyncConfiguration.Config,
@@ -35,10 +35,10 @@ export const makeLayer = (opts: SetupOpts) => {
         GraphBackup.Service.layer,
         BrowserExtensionTabRecordService.Service.layer,
         GraphWorkerClient.Service.layer,
-        GraphRuntimeSyncSessionWatcher.Service.layer,
+        GraphSyncSessionWatcher.Service.layer,
         Layer.succeed(References.MinimumLogLevel, "Debug"),
       ).pipe(
-        Layer.provideMerge(BranchRuntime.main),
+        Layer.provideMerge(BranchLayer.main),
         Layer.provide(graphSyncConfigLayer),
         Layer.provideMerge(GraphDatabase.layer(opts)),
         Layer.provideMerge(sessionServiceLayer),
@@ -47,6 +47,8 @@ export const makeLayer = (opts: SetupOpts) => {
   ).pipe(Layer.provideMerge(BrowserCrypto.layer));
 };
 
-export type AppLayer = ReturnType<typeof makeLayer>;
+export type Services = Layer.Success<ReturnType<typeof make>>;
 
-export * as GraphRuntimeLayer from "./layer";
+export type Error = Layer.Error<ReturnType<typeof make>>;
+
+export * as GraphLayer from "./graph-layer";

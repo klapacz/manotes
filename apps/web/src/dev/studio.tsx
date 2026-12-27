@@ -2,7 +2,7 @@ import { useAtom } from "../lib/atom-solid";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 import { onSettled } from "solid-js";
-import { bindGraphRt } from "../lib";
+import { GraphRt } from "../lib";
 import { connectStudioBridge, type ResultSet, type StudioRunner } from "./studio-bridge";
 
 // Default embed: Outerbase's hosted SQLite embed build. Talking to the hosted
@@ -13,7 +13,7 @@ const DEFAULT_EMBED_URL = "https://studio.outerbase.com/embed/sqlite";
 // Run a single statement and grab write metadata in the same serialized
 // connection turn. wa-sqlite runs one statement per call, so changes() /
 // last_insert_rowid() observed right after refer to that statement.
-const RunQuery = bindGraphRt((rt) => {
+const RunQuery = GraphRt.bind((rt) => {
   return rt.fn(
     Effect.fn("DevStudio.runQuery")(function* (statement: string) {
       const sql = yield* SqlClient.SqlClient;
@@ -33,7 +33,7 @@ const RunQuery = bindGraphRt((rt) => {
   );
 });
 
-const RunTransaction = bindGraphRt((rt) => {
+const RunTransaction = GraphRt.bind((rt) => {
   return rt.fn(
     Effect.fn("DevStudio.runTransaction")(function* (statements: ReadonlyArray<string>) {
       const sql = yield* SqlClient.SqlClient;
@@ -64,7 +64,7 @@ export interface SqliteStudioProps {
 /**
  * Dev-only: embeds Outerbase Studio as a SQL console over the active graph's
  * wa-sqlite database. Must render under a `$graph` route so the graph runtime
- * (and its `SqlClient`) is in context via `bindGraphRt`.
+ * (and its `SqlClient`) is in context via `GraphRt.bind`.
  */
 export function SqliteStudio(props: SqliteStudioProps) {
   const [, runQuery] = useAtom(RunQuery, { mode: "promise" });

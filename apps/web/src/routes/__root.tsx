@@ -1,7 +1,7 @@
 import { RegistryContext } from "../lib/atom-solid";
 import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/solid-router";
 import { TanStackRouterDevtools } from "@tanstack/solid-router-devtools";
-import { GraphAccessRuntime } from "../lib/graph-access/runtime";
+import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 
 import styleCss from "../styles.css?url";
 import sourceSansLatin from "@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2?url";
@@ -32,7 +32,7 @@ function RootComponent() {
     <>
       <HeadContent />
 
-      <RegistryContext value={GraphAccessRuntime.registry}>
+      <RegistryContext value={GraphAccessRt.registry}>
         <Outlet />
       </RegistryContext>
       <TanStackRouterDevtools position="bottom-right" />

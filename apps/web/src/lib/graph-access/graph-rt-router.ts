@@ -1,11 +1,12 @@
 import { linkOptions, redirect } from "@tanstack/solid-router";
 import { Effect, Match, Types } from "effect";
-import { GraphAccessRuntime } from "../runtime";
-import { Service, State, type RuntimeContext } from "./manager";
-import type { GraphDestination } from "./destination";
+import { GraphAccessRt } from "./graph-access-rt";
+import { GraphRtManager } from "./graph-rt-manager";
+import type { GraphLayer } from "./graph-layer";
+import type { GraphDestination } from "./graph-destination";
 
 export const redirectLinkOptions = (
-  state: Types.ExtractTag<State, "Locked" | "Missing">,
+  state: Types.ExtractTag<GraphRtManager.State, "Locked" | "Missing">,
   returnTo?: GraphDestination.Destination,
 ) => {
   return Match.value(state).pipe(
@@ -29,23 +30,23 @@ export const redirectLinkOptions = (
 };
 
 export const getReadyOrRedirect = async (localGraphId: string) => {
-  const state = await GraphAccessRuntime.rt.runPromise(
-    Service.use((manager) => manager.find(localGraphId)),
+  const state = await GraphAccessRt.managed.runPromise(
+    GraphRtManager.Service.use((manager) => manager.find(localGraphId)),
   );
 
-  if (State.$is("Ready")(state)) return state;
+  if (GraphRtManager.State.$is("Ready")(state)) return state;
 
   throw redirect(redirectLinkOptions(state));
 };
 
 export const runPromiseOrRedirect = <A, E>(
   localGraphId: string,
-  effect: Effect.Effect<A, E, RuntimeContext>,
-) => getReadyOrRedirect(localGraphId).then((ready) => ready.runtime.runPromise(effect));
+  effect: Effect.Effect<A, E, GraphLayer.Services>,
+) => getReadyOrRedirect(localGraphId).then((ready) => ready.rt.runPromise(effect));
 
 export const runPromiseExitOrRedirect = <A, E>(
   localGraphId: string,
-  effect: Effect.Effect<A, E, RuntimeContext>,
-) => getReadyOrRedirect(localGraphId).then((ready) => ready.runtime.runPromiseExit(effect));
+  effect: Effect.Effect<A, E, GraphLayer.Services>,
+) => getReadyOrRedirect(localGraphId).then((ready) => ready.rt.runPromiseExit(effect));
 
-export * as GraphRuntimeRouter from "./router";
+export * as GraphRtRouter from "./graph-rt-router";

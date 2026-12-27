@@ -10,7 +10,7 @@ import { AppForm, useAppForm, afterSubmit } from "../components/ui/form";
 import { List, ListItem } from "../components/ui/list";
 import { toast } from "../components/ui/sonner";
 import { MatchAsyncResult, MatchTag } from "../lib";
-import { GraphAccessRuntime } from "../lib/graph-access/runtime";
+import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 import { GraphBackupFile } from "../lib/graph-backup/file";
 import { GraphAccessCommandsProvision } from "../lib/graph-access/commands/provision";
 import type { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
@@ -24,7 +24,7 @@ type DecodedBackup = {
   displayName: string;
 };
 
-const decodeBackupAtom = GraphAccessRuntime.atom.fn(
+const decodeBackupAtom = GraphAccessRt.atom.fn(
   Effect.fnUntraced(function* (file: File) {
     const backup = yield* GraphBackupFile.readBackupFile(file);
 
@@ -127,7 +127,7 @@ function SelectBackupFileForm() {
   );
 }
 
-const importBackupAtom = GraphAccessRuntime.atom.fn(
+const importBackupAtom = GraphAccessRt.atom.fn(
   Effect.fnUntraced(function* (decodedBackup: DecodedBackup) {
     const provision = yield* GraphAccessCommandsProvision.Service;
 

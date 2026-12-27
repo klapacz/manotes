@@ -4,15 +4,15 @@ import { Stream } from "effect";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { createMemo, type Accessor } from "solid-js";
 import { LiveDoc } from "./live-doc.service";
-import { bindBranchRt } from "./branch-rt-atom";
+import { BranchRt } from "./branch-rt";
 
-export const byRecord = bindBranchRt((rt) => {
+export const byRecord = BranchRt.bind((rt) => {
   return Atom.family((recordId: RecordSchema.Id) => {
     return rt.subscriptionRef(LiveDoc.Service.use((service) => service.acquire({ recordId })));
   });
 });
 
-export const readyByRecord = bindBranchRt((rt) => {
+export const readyByRecord = BranchRt.bind((rt) => {
   return Atom.family((recordId: RecordSchema.Id) => {
     const state = byRecord()(recordId);
 

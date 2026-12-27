@@ -8,7 +8,7 @@ import { GraphAccessCommandsSync } from "./commands/sync";
 import { GraphAccessCommandsUnlock } from "./commands/unlock";
 import { KeyStore } from "./key-store/service";
 import { SessionService } from "./session/service";
-import { GraphRuntime } from "./graph-runtime";
+import { GraphRtManager } from "./graph-rt-manager";
 import { GraphAccessLocalRegistryLayer } from "./local-registry/layer";
 import { RemoteRegistryService } from "./remote-registry/service";
 
@@ -19,7 +19,7 @@ const GraphAccessLayer = Layer.mergeAll(
   RemoteRegistryService.Service.layer,
   KeyStore.Service.layer,
   SessionService.Service.layer,
-  GraphRuntime.Manager.Service.layer,
+  GraphRtManager.Service.layer,
   GraphAccessCommandsDelete.Service.layer,
   GraphAccessCommandsProvision.Service.layer,
   GraphAccessCommandsRename.Service.layer,
@@ -34,6 +34,6 @@ const memoMap = Layer.makeMemoMapUnsafe();
 
 export const atom = Atom.context({ memoMap })(GraphAccessLayer);
 
-export const rt = ManagedRuntime.make(GraphAccessLayer, { memoMap });
+export const managed = ManagedRuntime.make(GraphAccessLayer, { memoMap });
 
-export * as GraphAccessRuntime from "./runtime";
+export * as GraphAccessRt from "./graph-access-rt";

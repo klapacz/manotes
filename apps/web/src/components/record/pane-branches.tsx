@@ -14,11 +14,10 @@ import {
   Show,
   type Accessor,
 } from "solid-js";
-import { bindGraphRt, createAtomStore, useGraphStream } from "../../lib";
+import { GraphRt, createAtomStore } from "../../lib";
 import { AtomUtils } from "../../lib/atom";
 import { createEffectValue } from "../../lib/atom-bridge";
 import { useAtom, useAtomResource } from "../../lib/atom-solid";
-import { GraphRuntimeContext } from "../../lib/graph-access/graph-runtime/context";
 import { usePresets } from "../../lib/filters";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { PaneCtx } from "../../lib/record/pane.ctx";
@@ -32,7 +31,7 @@ import { RecordDiff } from "./record-diff";
 import { RecordLabel } from "./record-label";
 import { PaneEmptyState, PaneHeader, PaneRefresh, PaneShell, RecordShell } from "./shared";
 
-const PendingClients = bindGraphRt((rt) => {
+const PendingClients = GraphRt.bind((rt) => {
   return rt.atom(
     ClientBranch.Service.useSync((branches) => branches.streamPending()).pipe(Stream.unwrap),
   );
@@ -104,7 +103,7 @@ function BranchRow(props: { clientId: RecordSchema.Id; list: RecordList }) {
 
 export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: RecordSchema.Id }) {
   const shell = omit(props, "clientId");
-  const graph = GraphRuntimeContext.use();
+  const graph = GraphRt.use();
   const focus = Focus.use();
   const fid = Focus.useId();
   const [version, setVersion] = createSignal(0);
@@ -114,11 +113,11 @@ export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: 
     const clientId = props.clientId;
     const load = ClientBranch.Service.use((branches) => branches.preview(clientId));
 
-    return graph().runtime.runPromiseExit(load, { signal });
+    return graph().rt.runPromiseExit(load, { signal });
   });
 
   const review = () => Option.getOrUndefined(preview().review);
-  const dirty = useGraphStream(() => preview().dirty);
+  const dirty = GraphRt.useStream(() => preview().dirty);
   const list = createRecordList(() => review()?.changes.map((change) => change.recordId) ?? []);
 
   const refresh = () => {
@@ -127,7 +126,7 @@ export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: 
   };
 
   const [mutation, merge] = useAtom(
-    bindGraphRt((rt) => {
+    GraphRt.bind((rt) => {
       const merge = Effect.fn("ComponentsRecordPaneBranches.merge")(function* (
         current: NonNullable<ReturnType<typeof review>>,
       ) {

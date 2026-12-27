@@ -26,11 +26,9 @@ export * as OPFS from "./opfs.service";
 
 export * as BrowserExtensionClient from "./browser-extension/client";
 
-export * as GraphRuntime from "./graph-access/graph-runtime";
+export { BranchRt } from "./branch-rt";
 
-export { bindBranchRt, useBranchStream } from "./branch-rt-atom";
-
-export { bindGraphRt, useGraphStream } from "./graph-rt-atom";
+export { GraphRt } from "./graph-rt";
 
 export * from "./primitives";
 

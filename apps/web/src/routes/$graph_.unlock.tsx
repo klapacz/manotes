@@ -8,8 +8,8 @@ import { MatchAsyncResult, MatchTag, createSyncedAtom } from "../lib";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
 import { GraphAccessCommands } from "../lib/graph-access/commands";
 import { GraphAccessResolution } from "../lib/graph-access/resolution/service";
-import { GraphAccessRuntime } from "../lib/graph-access/runtime";
-import { GraphDestination } from "../lib/graph-access/graph-runtime/destination";
+import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
+import { GraphDestination } from "../lib/graph-access/graph-destination";
 
 const UnlockGraphFormSchema = Schema.Struct({
   password: GraphEncryption.PasswordSchema,
@@ -19,7 +19,7 @@ const UnlockGraphFormSchema = Schema.Struct({
 export const Route = createFileRoute("/$graph_/unlock")({
   validateSearch: GraphDestination.UnlockSearch.pipe(Schema.toStandardSchemaV1),
   beforeLoad: async ({ params, search }) => {
-    const resolution = await GraphAccessRuntime.rt.runPromise(
+    const resolution = await GraphAccessRt.managed.runPromise(
       GraphAccessResolution.find(params.graph),
     );
 
@@ -43,7 +43,7 @@ function RouteComponent() {
   const params = Route.useParams();
   const localGraphIdAtom = createSyncedAtom(() => params().graph);
 
-  const resolutionAtom = GraphAccessRuntime.atom.atom((get) => {
+  const resolutionAtom = GraphAccessRt.atom.atom((get) => {
     return GraphAccessResolution.findReactive(get(localGraphIdAtom));
   });
 

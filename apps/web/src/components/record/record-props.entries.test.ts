@@ -4,17 +4,8 @@ import { PropDef } from "@manotes/shared/prop-def.service";
 import { PropRecordRepo } from "@manotes/shared/prop-record.repo";
 import { RuleProps } from "@manotes/shared/rule-props";
 import { Option } from "effect";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { RecordPropsEntries } from "./record-props.entries";
-
-// Pure entry transformations never acquire branch-scoped atoms.
-vi.mock("../../lib/graph-access/branch-runtime-context", () => ({
-  BranchRuntimeContext: {
-    use: () => {
-      throw new Error("Unexpected branch access in entry transformations");
-    },
-  },
-}));
 
 const priority = AttrsSchema.RecordId.make("prop_id:priority");
 

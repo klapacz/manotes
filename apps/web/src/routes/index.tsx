@@ -9,7 +9,7 @@ import { CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { List, ListItem } from "../components/ui/list";
 import { MatchAsyncResult, MatchTag } from "../lib";
 import { GraphAccessCommands } from "../lib/graph-access/commands";
-import { GraphAccessRuntime } from "../lib/graph-access/runtime";
+import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 import { LocalRegistry } from "../lib/graph-access/local-registry";
 import { RemoteRegistryService } from "../lib/graph-access/remote-registry/service";
 import { SessionAtom } from "../lib/graph-access/session/atom";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/")({
   component: RouteComponent,
 });
 
-const localGraphsAtom = GraphAccessRuntime.atom.atom(
+const localGraphsAtom = GraphAccessRt.atom.atom(
   Effect.fnUntraced(function* (ctx) {
     const session = yield* ctx.result(SessionAtom.find);
 
@@ -32,7 +32,7 @@ const localGraphsAtom = GraphAccessRuntime.atom.atom(
 
 const cloudGraphsAtom = RemoteRegistryService.Service.listGraphs;
 
-const cloudGraphsNotOnDeviceAtom = GraphAccessRuntime.atom.atom(
+const cloudGraphsNotOnDeviceAtom = GraphAccessRt.atom.atom(
   Effect.fnUntraced(function* (ctx) {
     const [localGraphs, cloudGraphs] = yield* Effect.all([
       ctx.result(localGraphsAtom),

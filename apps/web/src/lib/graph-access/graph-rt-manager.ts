@@ -10,51 +10,47 @@ import {
   Context,
   Match,
 } from "effect";
-import { GraphAccessResolution } from "../resolution/service";
-import { GraphRuntimeLayer } from "./layer";
-import { GraphRuntimeManagedRuntime } from "./managed-runtime";
-import { GraphRuntimeFingerprint } from "./fingerprint";
-import { LocalRegistry } from "../local-registry";
-import { SessionService } from "../session/service";
+import { GraphAccessResolution } from "./resolution/service";
+import { GraphLayer } from "./graph-layer";
+import { ManagedRt } from "../managed-rt";
+import { GraphRtFingerprint } from "./graph-rt-fingerprint";
+import { LocalRegistry } from "./local-registry";
+import { SessionService } from "./session/service";
 
-export type RuntimeContext = Layer.Success<GraphRuntimeLayer.AppLayer>;
-
-export type RuntimeError = Layer.Error<GraphRuntimeLayer.AppLayer>;
-
-export type Runtime = GraphRuntimeManagedRuntime.ManagedRuntime<RuntimeContext, RuntimeError>;
+export type Rt = ManagedRt.Rt<GraphLayer.Services, GraphLayer.Error>;
 
 export type State = Data.TaggedEnum<{
   Missing: {};
   Locked: { record: LocalRegistry.Schema.CloudRecord };
-  Ready: { record: LocalRegistry.Schema.Record; runtime: Runtime };
+  Ready: { record: LocalRegistry.Schema.Record; rt: Rt };
 }>;
 
 export const State = Data.taggedEnum<State>();
 
-export class Service extends Context.Service<Service>()("GraphAccess.GraphRuntime.Manager", {
+export class Service extends Context.Service<Service>()("GraphRtManager.Service", {
   make: Effect.gen(function* () {
-    type Entry = { fingerprint: GraphRuntimeFingerprint.Fingerprint; runtime: Runtime };
+    type Entry = { fingerprint: GraphRtFingerprint.Fingerprint; rt: Rt };
 
     const sessionService = yield* SessionService.Service;
     const ref = yield* SynchronizedRef.make(HashMap.empty<string, Entry>());
 
-    const getCached = Effect.fn("GraphRuntimeManager.getCached")(function* (localGraphId: string) {
+    const getCached = Effect.fn("GraphRtManager.getCached")(function* (localGraphId: string) {
       const entries = yield* SynchronizedRef.get(ref);
 
       return HashMap.get(entries, localGraphId);
     });
 
-    const remove = Effect.fn("GraphRuntimeManager.remove")(function* (localGraphId: string) {
+    const remove = Effect.fn("GraphRtManager.remove")(function* (localGraphId: string) {
       const removed = yield* SynchronizedRef.modify(ref, (entries) => {
         const existing = HashMap.get(entries, localGraphId);
 
         return [existing, HashMap.remove(entries, localGraphId)] as const;
       });
 
-      if (Option.isSome(removed)) yield* removed.value.runtime.dispose;
+      if (Option.isSome(removed)) yield* removed.value.rt.dispose;
     });
 
-    const clear = Effect.fn("GraphRuntimeManager.clear")(function* () {
+    const clear = Effect.fn("GraphRtManager.clear")(function* () {
       const entries = yield* SynchronizedRef.modify(ref, (current) => {
         const existing = globalThis.Array.from(HashMap.values(current));
 
@@ -62,12 +58,12 @@ export class Service extends Context.Service<Service>()("GraphAccess.GraphRuntim
       });
 
       yield* Effect.all(
-        entries.map((entry) => entry.runtime.dispose),
+        entries.map((entry) => entry.rt.dispose),
         { concurrency: "unbounded", discard: true },
       );
     });
 
-    const makeState = Effect.fn("GraphRuntimeManager.makeState")(function* (
+    const makeState = Effect.fn("GraphRtManager.makeState")(function* (
       localGraphId: string,
       resolution: GraphAccessResolution.Resolution,
     ) {
@@ -86,24 +82,20 @@ export class Service extends Context.Service<Service>()("GraphAccess.GraphRuntim
       return yield* makeReadyState(resolution);
     });
 
-    const makeReadyState = Effect.fn("GraphRuntimeManager.makeReadyState")(function* (
+    const makeReadyState = Effect.fn("GraphRtManager.makeReadyState")(function* (
       resolution: GraphAccessResolution.ResolutionReady,
     ) {
-      const fingerprint = yield* GraphRuntimeFingerprint.create(resolution);
+      const fingerprint = yield* GraphRtFingerprint.create(resolution);
 
       const next = yield* SynchronizedRef.modifyEffect(ref, (entries) => {
         return Effect.gen(function* () {
           const existing = HashMap.get(entries, resolution.record.localGraphId);
 
-          // Matches existing runtime with fingerprint
           if (Option.isSome(existing) && Equal.equals(existing.value.fingerprint, fingerprint)) {
-            return [
-              { runtime: existing.value.runtime, previous: Option.none<Entry>() },
-              entries,
-            ] as const;
+            return [{ rt: existing.value.rt, previous: Option.none<Entry>() }, entries] as const;
           }
 
-          const runtimeLayer = GraphRuntimeLayer.makeLayer({
+          const layer = GraphLayer.make({
             localGraphId: resolution.record.localGraphId,
             displayName: resolution.record.displayName,
             graphSyncConfig: Match.value(resolution).pipe(
@@ -119,21 +111,21 @@ export class Service extends Context.Service<Service>()("GraphAccess.GraphRuntim
             sessionService,
           });
 
-          const runtime = yield* GraphRuntimeManagedRuntime.createScoped(runtimeLayer);
+          const rt = yield* ManagedRt.createScoped(layer);
 
           return [
-            { runtime, previous: existing },
-            HashMap.set(entries, resolution.record.localGraphId, { fingerprint, runtime }),
+            { rt, previous: existing },
+            HashMap.set(entries, resolution.record.localGraphId, { fingerprint, rt }),
           ] as const;
         });
       });
 
-      if (Option.isSome(next.previous)) yield* next.previous.value.runtime.dispose;
+      if (Option.isSome(next.previous)) yield* next.previous.value.rt.dispose;
 
-      return State.Ready({ record: resolution.record, runtime: next.runtime });
+      return State.Ready({ record: resolution.record, rt: next.rt });
     });
 
-    const findReactive = Effect.fn("GraphRuntimeManager.findReactive")((localGraphId: string) => {
+    const findReactive = Effect.fn("GraphRtManager.findReactive")((localGraphId: string) => {
       return Effect.succeed(
         GraphAccessResolution.findReactive(localGraphId).pipe(
           Stream.mapEffect((resolution) => makeState(localGraphId, resolution)),
@@ -141,7 +133,7 @@ export class Service extends Context.Service<Service>()("GraphAccess.GraphRuntim
       );
     });
 
-    const find = Effect.fn("GraphRuntimeManager.find")(function* (localGraphId: string) {
+    const find = Effect.fn("GraphRtManager.find")(function* (localGraphId: string) {
       const resolution = yield* GraphAccessResolution.find(localGraphId);
 
       return yield* makeState(localGraphId, resolution);
@@ -161,3 +153,5 @@ export class Service extends Context.Service<Service>()("GraphAccess.GraphRuntim
     Layer.provide(SessionService.Service.layer),
   );
 }
+
+export * as GraphRtManager from "./graph-rt-manager";

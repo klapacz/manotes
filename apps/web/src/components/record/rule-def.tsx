@@ -8,7 +8,7 @@ import { Data, Effect, Match, Option, Record, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { For, Show } from "solid-js";
 import type * as Y from "yjs";
-import { bindBranchRt } from "../../lib";
+import { BranchRt } from "../../lib";
 import { MenuQuery } from "../../lib/menu-query";
 import { QueryEngine } from "../../lib/query-engine";
 import { RecordLink } from "../../lib/record/link-component";
@@ -229,7 +229,7 @@ export function Root(props: { recordId: AttrsSchema.RecordId; doc: Y.Doc; attrs:
   );
 }
 
-const Edit = bindBranchRt((rt) => {
+const Edit = BranchRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordRuleDef.edit")(function* (opts: {
       readonly doc: Y.Doc;

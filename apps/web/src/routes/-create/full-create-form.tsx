@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "../../components/ui/alert";
 import { Button, buttonVariants } from "../../components/ui/button";
 import { AppForm, useAppForm, afterSubmit } from "../../components/ui/form";
 import { MatchAsyncResult, MatchTag } from "../../lib";
-import { GraphAccessRuntime } from "../../lib/graph-access/runtime";
+import { GraphAccessRt } from "../../lib/graph-access/graph-access-rt";
 import { GraphAccessCommandsProvision } from "../../lib/graph-access/commands/provision";
 
 const CreateGraphFormSchema = Schema.Struct({
@@ -17,7 +17,7 @@ const CreateGraphFormSchema = Schema.Struct({
   mode: Schema.Literals(["local", "cloud"]),
 }).pipe(Schema.toStandardSchemaV1);
 
-const createGraphAtom = GraphAccessRuntime.atom.fn(
+const createGraphAtom = GraphAccessRt.atom.fn(
   Effect.fn("RoutesCreate.createGraph")(function* ({
     mode,
     displayName,

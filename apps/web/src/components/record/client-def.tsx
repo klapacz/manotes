@@ -2,9 +2,8 @@ import { McpToken } from "@manotes/shared/mcp/token";
 import { Effect } from "effect";
 import { Base64 } from "effect/encoding";
 import { createMemo, Show } from "solid-js";
-import { bindGraphRt } from "../../lib";
+import { GraphRt } from "../../lib";
 import { useAtom } from "../../lib/atom-solid";
-import { GraphRuntimeContext } from "../../lib/graph-access/graph-runtime/context";
 import { ScriptSkill } from "../../lib/script/skill";
 import { Button } from "../ui/button";
 import { DescriptionList } from "../ui/description-list";
@@ -18,7 +17,7 @@ export type Snapshot = {
 
 export function Root(props: { attrs: Snapshot }) {
   const focus = Focus.useNode();
-  const graph = GraphRuntimeContext.use();
+  const graph = GraphRt.use();
   const [skillDownload, downloadSkill] = useAtom(DownloadSkill);
   const [pluginDownload, downloadPlugin] = useAtom(DownloadPlugin);
 
@@ -162,7 +161,7 @@ export function Root(props: { attrs: Snapshot }) {
   );
 }
 
-const DownloadSkill = bindGraphRt((rt) => {
+const DownloadSkill = GraphRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordClientDef.downloadSkill")(function* (encodedKey: string) {
       yield* ScriptSkill.downloadSkillZip(encodedKey).pipe(
@@ -172,7 +171,7 @@ const DownloadSkill = bindGraphRt((rt) => {
   );
 });
 
-const DownloadPlugin = bindGraphRt((rt) => {
+const DownloadPlugin = GraphRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordClientDef.downloadPlugin")(function* (opts: {
       readonly encodedKey: string;

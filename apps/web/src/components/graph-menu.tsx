@@ -2,8 +2,7 @@ import { Effect, Exit } from "effect";
 import { For, Show } from "solid-js";
 import { toast } from "./ui/sonner";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
-import { bindGraphRt } from "../lib";
-import { GraphRuntimeContext } from "../lib/graph-access/graph-runtime/context";
+import { GraphRt } from "../lib";
 import { KeyStore } from "../lib/graph-access/key-store/service";
 import { LocalRegistry } from "../lib/graph-access/local-registry";
 import { GraphBackupFile } from "../lib/graph-backup/file";
@@ -26,7 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { ChevronLeftIcon, ChevronsUpDownIcon, DownloadIcon, LockIcon, PaletteIcon } from "./icons";
-import { GraphAccessRuntime } from "../lib/graph-access/runtime";
+import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 import { useAtom } from "../lib/atom-solid";
 import { Button } from "./ui/button";
 import { OpenAIKeyModal } from "./openai-key-modal";
@@ -35,7 +34,7 @@ import { OpenAIKeyModal } from "./openai-key-modal";
 // Source: .reference/shadcn-solid/apps/docs/src/registry/blocks/sidebar-01/components/nav-user.tsx
 // Why: the current-graph control should own graph identity and graph actions.
 // Modifications: removed avatar visuals, replaced user identity with graph identity, and wired the export backup action with Manotes backup services and toast feedback.
-const ExportBackup = bindGraphRt((rt) => {
+const ExportBackup = GraphRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsGraphMenu.exportBackup")(function* (sourceGraphDisplayName: string) {
       const backups = yield* GraphBackup.Service;
@@ -49,7 +48,7 @@ const ExportBackup = bindGraphRt((rt) => {
   );
 });
 
-const LockGraph = GraphAccessRuntime.atom.fn(
+const LockGraph = GraphAccessRt.atom.fn(
   Effect.fn("ComponentsGraphMenu.lockGraph")(function* (
     envelope: GraphEncryption.GraphKeyEnvelope,
   ) {
@@ -70,7 +69,7 @@ const GraphMenuIdentity = (props: { graph: LocalRegistry.Schema.Record }) => {
 };
 
 export const GraphMenu = () => {
-  const graph = GraphRuntimeContext.use();
+  const graph = GraphRt.use();
   const [exportBackupResult, exportBackup] = useAtom(ExportBackup, { mode: "promiseExit" });
   const [lockGraphResult, lockGraph] = useAtom(() => LockGraph, { mode: "promiseExit" });
 

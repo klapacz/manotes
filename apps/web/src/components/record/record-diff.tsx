@@ -10,7 +10,7 @@ import type { RecordSchema } from "@manotes/shared/record.schema";
 import { Array, Effect, Equivalence, Option, Record, Stream } from "effect";
 import type { ProseMirrorNode } from "prosekit/pm/model";
 import { createMemo, For, Show } from "solid-js";
-import { MatchTag, RecordCache, useBranchStream } from "../../lib";
+import { MatchTag, RecordCache, BranchRt } from "../../lib";
 import { cx } from "../../lib/cva";
 import { ReadOnlyDocView } from "./record-diff-doc";
 import { RecordFieldChanges, RecordFields } from "./record-diff-fields";
@@ -196,7 +196,7 @@ function isEmptyDoc(doc: ProseMirrorNode): boolean {
 }
 
 function useBacklinkLabels(ids: () => readonly RecordSchema.Id[]) {
-  return useBranchStream(() => {
+  return BranchRt.useStream(() => {
     const targetIds = ids();
 
     if (targetIds.length === 0) return Stream.succeed<Readonly<Record<string, string>>>({});

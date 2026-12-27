@@ -3,7 +3,7 @@ import { OpLog } from "@manotes/shared/op-log.service";
 import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import type { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
 import { Materializer } from "@manotes/shared/materializer.service";
-import { GraphDatabase } from "./database";
+import { GraphDatabase } from "./graph-database";
 
 export class InitializationError extends Data.TaggedError("GraphInitializationError")<{
   readonly cause: unknown;
@@ -32,4 +32,4 @@ export const initialize = Effect.fn("GraphInitialize.initialize")(function* (opt
   );
 }, Effect.scoped);
 
-export * as GraphInitialize from "./initialize";
+export * as GraphInitialize from "./graph-initialize";

@@ -24,7 +24,7 @@ import { GraphSyncEventLog } from "@manotes/shared/graph-sync/event-log.service"
 import { GraphDedicatedRpc, GraphDedicatedInitialMessage } from "./graph.worker-rpc";
 import { SyncStatusCloud, SyncStatusLocal } from "@manotes/shared/graph-sync/status.schema";
 import { GraphSyncStatus } from "@manotes/shared/graph-sync/status";
-import { GraphRuntimeDBResolution } from "./graph-access/graph-runtime/db-resolution";
+import { GraphDBResolution } from "./graph-access/graph-db-resolution";
 import { OplogSqlLive, SqlLive } from "./db/sql-live";
 import { GraphSyncConfiguration } from "@manotes/shared/graph-sync/config";
 
@@ -175,8 +175,8 @@ function buildServiceLayer(opts: {
     DB.Config,
     DB.Config.of({
       localGraphId: opts.localGraphId,
-      databasePath: GraphRuntimeDBResolution.getPath(opts.localGraphId),
-      oplogDatabasePath: GraphRuntimeDBResolution.getOplogPath(opts.localGraphId),
+      databasePath: GraphDBResolution.getPath(opts.localGraphId),
+      oplogDatabasePath: GraphDBResolution.getOplogPath(opts.localGraphId),
     }),
   );
 

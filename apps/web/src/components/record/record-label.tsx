@@ -2,10 +2,10 @@ import { RecordFormat } from "@manotes/shared/record/format";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { Option, Stream } from "effect";
 import { createMemo, Errored, Loading } from "solid-js";
-import { RecordCache, useBranchStream } from "../../lib";
+import { RecordCache, BranchRt } from "../../lib";
 
 export function Root(props: { id: RecordSchema.Id }) {
-  const record = useBranchStream(() => {
+  const record = BranchRt.useStream(() => {
     const id = props.id;
 
     return RecordCache.Service.use((cache) => cache.changes(id)).pipe(Stream.unwrap);

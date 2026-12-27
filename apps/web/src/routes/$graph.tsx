@@ -2,12 +2,12 @@ import { useAtomValue } from "../lib/atom-solid";
 import { createFileRoute, Navigate, Outlet } from "@tanstack/solid-router";
 import { GraphNavbar } from "../components/graph-navbar";
 import { MatchAsyncResult, MatchTag, createSyncedAtom } from "../lib";
-import { GraphRuntimeContext } from "../lib/graph-access/graph-runtime/context";
-import { GraphRuntimeRouter } from "../lib/graph-access/graph-runtime/router";
-import { GraphRuntime } from "../lib/graph-access/graph-runtime";
-import { GraphAccessRuntime } from "../lib/graph-access/runtime";
+import { GraphRt } from "../lib/graph-rt";
+import { GraphRtRouter } from "../lib/graph-access/graph-rt-router";
+import { GraphRtManager } from "../lib/graph-access/graph-rt-manager";
+import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 import { Stream } from "effect";
-import { GraphDestination } from "../lib/graph-access/graph-runtime/destination";
+import { GraphDestination } from "../lib/graph-access/graph-destination";
 
 export const Route = createFileRoute("/$graph")({
   component: RouteComponent,
@@ -18,8 +18,8 @@ function RouteComponent() {
   const returnTo = GraphDestination.useCurrent();
   const localGraphIdAtom = createSyncedAtom(() => params().graph);
 
-  const stateAtom = GraphAccessRuntime.atom.atom((get) => {
-    return GraphRuntime.Manager.Service.use((manager) => {
+  const stateAtom = GraphAccessRt.atom.atom((get) => {
+    return GraphRtManager.Service.use((manager) => {
       return manager.findReactive(get(localGraphIdAtom));
     }).pipe(Stream.unwrap);
   });
@@ -41,12 +41,12 @@ function RouteComponent() {
         <MatchTag
           when={state()}
           cases={{
-            Missing: (state) => <Navigate {...GraphRuntimeRouter.redirectLinkOptions(state())} />,
+            Missing: (state) => <Navigate {...GraphRtRouter.redirectLinkOptions(state())} />,
             Locked: (state) => (
-              <Navigate {...GraphRuntimeRouter.redirectLinkOptions(state(), returnTo())} />
+              <Navigate {...GraphRtRouter.redirectLinkOptions(state(), returnTo())} />
             ),
             Ready: (graph) => (
-              <GraphRuntimeContext.Provider graph={graph}>
+              <GraphRt.Provider graph={graph}>
                 {/* The mobile editor toolbar fits the shell above the keyboard. */}
                 <div
                   class="flex flex-col overflow-hidden"
@@ -59,7 +59,7 @@ function RouteComponent() {
                     <Outlet />
                   </div>
                 </div>
-              </GraphRuntimeContext.Provider>
+              </GraphRt.Provider>
             ),
           }}
         />

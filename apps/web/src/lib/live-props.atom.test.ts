@@ -13,11 +13,13 @@ import { LivePropsAtom } from "./live-props.atom";
 let runtime: Atom.AtomRuntime<LiveDoc.Service, never>;
 
 // Exercise the real atom families without mounting a router or graph UI.
-vi.mock("./graph-access/branch-runtime-context", () => ({
-  BranchRuntimeContext: {
-    use: () => () => ({ atom: runtime }),
-  },
-}));
+vi.mock("./branch-rt", async () => {
+  const { RtBindings } = await import("./rt-bindings");
+
+  return {
+    BranchRt: RtBindings.make(() => () => ({ atom: runtime, runFork: vi.fn() })),
+  };
+});
 
 vi.mock("@manotes/shared/rule-props", async (importOriginal) => {
   const original = await importOriginal<typeof RuleProps>();

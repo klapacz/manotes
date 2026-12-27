@@ -8,7 +8,7 @@ import {
   MatchTag,
   RecordCache,
   RecordSchema,
-  bindBranchRt,
+  BranchRt,
   createAtomStore,
   createSyncedAtom,
 } from "../../lib";
@@ -44,7 +44,7 @@ export function Root(props: { row: Row; onClearDraft: (id: RecordSchema.Id) => v
           const recordIdAtom = createSyncedAtom(() => row().record.id);
 
           const live = createAtomStore(
-            bindBranchRt((rt) => {
+            BranchRt.bind((rt) => {
               return rt.atom((get) => {
                 return RecordCache.Service.use((cache) => cache.changes(get(recordIdAtom))).pipe(
                   Stream.unwrap,
@@ -117,7 +117,7 @@ function RecordContent(props: {
   const pool = EditorPool.use();
   const poolAtom = createSyncedAtom(pool);
 
-  const slotAtom = bindBranchRt((rt) => {
+  const slotAtom = BranchRt.bind((rt) => {
     return rt.atom((get) => {
       return get(poolAtom)
         .get(get(recordIdAtom))

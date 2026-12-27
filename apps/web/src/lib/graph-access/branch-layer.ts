@@ -32,4 +32,4 @@ export const main = Layer.mergeAll(
 // Creating a client record also needs the graph's random source for its key.
 export type Services = Layer.Success<typeof main> | SecureRandom.SecureRandom;
 
-export * as BranchRuntime from "./branch-runtime";
+export * as BranchLayer from "./branch-layer";

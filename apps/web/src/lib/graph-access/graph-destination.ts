@@ -67,4 +67,4 @@ export function linkOptions(graph: string, destination?: Destination) {
   );
 }
 
-export * as GraphDestination from "./destination";
+export * as GraphDestination from "./graph-destination";

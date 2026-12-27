@@ -8,7 +8,7 @@ import { RemoteRegistryService } from "../remote-registry/service";
 import { SessionService } from "../session/service";
 import type { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
 import { GraphAccessCommandsDelete } from "./delete";
-import { GraphInitialize } from "../graph-runtime/initialize";
+import { GraphInitialize } from "../graph-initialize";
 
 export type CreateLocalInput = {
   displayName: string;

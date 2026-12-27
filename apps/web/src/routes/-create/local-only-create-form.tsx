@@ -6,14 +6,14 @@ import { Alert, AlertDescription } from "../../components/ui/alert";
 import { Button, buttonVariants } from "../../components/ui/button";
 import { AppForm, useAppForm, afterSubmit } from "../../components/ui/form";
 import { MatchAsyncResult, MatchTag } from "../../lib";
-import { GraphAccessRuntime } from "../../lib/graph-access/runtime";
+import { GraphAccessRt } from "../../lib/graph-access/graph-access-rt";
 import { GraphAccessCommandsProvision } from "../../lib/graph-access/commands/provision";
 
 const CreateLocalGraphFormSchema = Schema.Struct({
   displayName: GraphRegistryContract.DisplayNameSchema,
 }).pipe(Schema.toStandardSchemaV1);
 
-const createLocalGraphAtom = GraphAccessRuntime.atom.fn(
+const createLocalGraphAtom = GraphAccessRt.atom.fn(
   Effect.fn("RoutesCreate.createLocalGraph")(function* ({ displayName }: { displayName: string }) {
     const provision = yield* GraphAccessCommandsProvision.Service;
 
