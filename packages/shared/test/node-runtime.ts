@@ -97,7 +97,7 @@ export const runtimeLayer = Layer.mergeAll(
   PropDef.Service.layer,
   RuleRecord.Service.layer,
   Attrs.Service.layer,
-).pipe(Layer.provideMerge(OpLog.Service.layer), Layer.provideMerge(dbLayer));
+).pipe(Layer.provideMerge(OpLog.main), Layer.provideMerge(dbLayer));
 
 const installReactivityHooks = Effect.fn("SharedTestNodeRuntime.installReactivityHooks")(function* (
   tables: ReadonlyArray<string>,

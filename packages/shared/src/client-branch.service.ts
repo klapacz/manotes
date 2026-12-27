@@ -13,6 +13,7 @@ import {
   pipe,
 } from "effect";
 import * as Y from "yjs";
+import { OpLogSrcBuffered } from "./op-log-src.buffered";
 import { EffectTag } from "./effect/tag";
 import { RecordDoc } from "./record/doc";
 import { RecordDiffEngine, type RecordSnapshot } from "./record/diff";
@@ -69,7 +70,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         targetHeads: base.mainHeads,
       });
 
-      const buffered = yield* OpLog.makeBuffered({
+      const buffered = yield* OpLogSrcBuffered.make({
         base: log,
         branchId,
         baseLocalSeq: base.baseLocalSeq,
@@ -94,7 +95,9 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         ).pipe(db.transaction);
       });
 
-      return { layer: buffered.layer, publish };
+      const layer = OpLog.Service.layer.pipe(Layer.provide(buffered.layer));
+
+      return { layer, publish };
     });
 
     const unmergedEdits = Effect.fnUntraced(function* (heads: {
@@ -223,12 +226,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
-    Layer.provide([
-      OpLog.Service.layer,
-      OpRepo.Service.layer,
-      OpGraph.Service.layer,
-      OplogDB.Service.layer,
-    ]),
+    Layer.provide([OpLog.main, OpRepo.Service.layer, OpGraph.Service.layer, OplogDB.Service.layer]),
   );
 }
 

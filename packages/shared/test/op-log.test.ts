@@ -1,6 +1,7 @@
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { Attrs } from "@manotes/shared/attrs.service";
+import { OpLogSrcBuffered } from "@manotes/shared/op-log-src.buffered";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { DB } from "@manotes/shared/db.service";
@@ -23,7 +24,7 @@ import { RecordRepo } from "@manotes/shared/record.repo";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
-import { Array, DateTime, Effect, Fiber, Layer, Option, type Scope, Stream } from "effect";
+import { Array, Context, DateTime, Effect, Fiber, Layer, Option, type Scope, Stream } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { Query } from "effect-qb";
@@ -1079,6 +1080,35 @@ describe("oplog/projection split and buffered OpLog", () => {
     );
   });
 
+  it("keeps buffered logs isolated when forks share a layer memo map", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const memoMap = yield* Layer.makeMemoMap;
+        const scope = yield* Effect.scope;
+
+        const open = Effect.fnUntraced(function* (clientId: string) {
+          const fork = yield* branches.fork(RecordSchema.Id.make(clientId));
+          const context = yield* Layer.buildWithMemoMap(fork.layer, memoMap, scope);
+
+          return Context.get(context, OpLog.Service);
+        });
+
+        const alpha = yield* open("alpha");
+        const beta = yield* open("beta");
+
+        const edit = yield* alpha.create({
+          recordId: RecordSchema.Id.make("note"),
+          createdAt: yield* DateTime.now,
+          payload: encodeParagraph("Alpha"),
+        });
+
+        expect(yield* alpha.allVisibleEdits()).toEqual([edit]);
+        expect(yield* beta.allVisibleEdits()).toEqual([]);
+      }),
+    );
+  });
+
   it("streams new writes after the draft and keeps only those writes pending", async () => {
     await runTest(
       Effect.gen(function* () {
@@ -1109,7 +1139,7 @@ describe("oplog/projection split and buffered OpLog", () => {
           upToLocalSeq: previous.localSeq,
         });
 
-        const buffered = yield* OpLog.makeBuffered({
+        const buffered = yield* OpLogSrcBuffered.make({
           base: log,
           branchId,
           baseLocalSeq,
@@ -1170,7 +1200,7 @@ describe("oplog/projection split and buffered OpLog", () => {
           expect(yield* log.visibleEdits({ afterLocalSeq: draftEnd, upToLocalSeq })).toEqual([
             created,
           ]);
-        }).pipe(Effect.provide(buffered.layer));
+        }).pipe(Effect.provide(OpLog.Service.layer), Effect.provide(buffered.layer));
       }),
     );
   });

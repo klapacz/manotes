@@ -24,7 +24,7 @@ export const initialize = Effect.fn("GraphInitialize.initialize")(function* (opt
   }).pipe(
     Effect.provide(
       Layer.mergeAll(GraphBackup.Service.layer, Materializer.Service.layer).pipe(
-        Layer.provideMerge(OpLog.Service.layer),
+        Layer.provideMerge(OpLog.main),
         Layer.provideMerge(GraphDatabase.layer({ localGraphId: opts.localGraphId })),
       ),
     ),

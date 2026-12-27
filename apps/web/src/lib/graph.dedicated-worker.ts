@@ -208,7 +208,7 @@ function buildServiceLayer(opts: {
     // Keep DB.Config, SqlClients, and OpLog in the final layer output
     // because downstream effects read them directly after build.
     Layer.provide(GraphSyncConfigLayer),
-    Layer.provideMerge(OpLog.Service.layer),
+    Layer.provideMerge(OpLog.main),
     Layer.provideMerge(DBWithConfigLayer),
   );
 }
