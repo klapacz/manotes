@@ -3,9 +3,9 @@ import { ClientBranch } from "@manotes/shared/client-branch.service";
 import type { RecordSchema } from "@manotes/shared/record.schema";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Effect, Option, Predicate, Stream } from "effect";
+import { Atom } from "effect/reactivity";
 import {
   createEffect,
-  createSignal,
   Errored,
   For,
   isPending,
@@ -14,11 +14,11 @@ import {
   Show,
   type Accessor,
 } from "solid-js";
-import { GraphRt, createAtomStore } from "../../lib";
+import { BranchRt, GraphRt, createAtomStore } from "../../lib";
 import { AtomUtils } from "../../lib/atom";
-import { createEffectValue } from "../../lib/atom-bridge";
 import { useAtom, useAtomResource } from "../../lib/atom-solid";
 import { usePresets } from "../../lib/filters";
+import { BranchPreview } from "../../lib/graph-access/branch-preview";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
@@ -103,17 +103,18 @@ function BranchRow(props: { clientId: RecordSchema.Id; list: RecordList }) {
 
 export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: RecordSchema.Id }) {
   const shell = omit(props, "clientId");
-  const graph = GraphRt.use();
   const focus = Focus.use();
   const fid = Focus.useId();
-  const [version, setVersion] = createSignal(0);
 
-  const preview = createEffectValue((signal) => {
-    version();
-    const clientId = props.clientId;
-    const load = ClientBranch.Service.use((branches) => branches.preview(clientId));
+  // Each pane owns its snapshot. Refreshing or closing it releases the SQLite fork.
+  const previewFor = GraphRt.bind((rt) => {
+    return Atom.family((clientId: RecordSchema.Id) => {
+      return rt.atom(BranchPreview.open(clientId)).pipe(Atom.setIdleTTL(0));
+    });
+  });
 
-    return graph().rt.runPromiseExit(load, { signal });
+  const [preview, controls] = useAtomResource(() => previewFor()(props.clientId), {
+    suspendOnWaiting: true,
   });
 
   const review = () => Option.getOrUndefined(preview().review);
@@ -121,7 +122,7 @@ export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: 
   const list = createRecordList(() => review()?.changes.map((change) => change.recordId) ?? []);
 
   const refresh = () => {
-    setVersion((value) => value + 1);
+    controls.refetch();
     focus.request(fid.pane());
   };
 
@@ -170,7 +171,7 @@ export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: 
                   {(current) => (
                     <Button
                       size="xs"
-                      disabled={mutation().waiting}
+                      disabled={mutation().waiting || isPending(preview)}
                       onClick={() => merge(current())}
                     >
                       Merge
@@ -180,16 +181,22 @@ export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: 
               </div>
             </PaneHeader>
             <div ref={list.container} class="min-h-0 flex-1 overflow-y-auto pb-8">
-              <Show when={review()} fallback={<PaneEmptyState>No pending changes.</PaneEmptyState>}>
+              <Show
+                when={review()}
+                keyed
+                fallback={<PaneEmptyState>No pending changes.</PaneEmptyState>}
+              >
                 {(current) => (
-                  <For
-                    each={current().changes}
-                    fallback={
-                      <PaneEmptyState>These edits leave the records unchanged.</PaneEmptyState>
-                    }
-                  >
-                    {(change) => <ChangeCard change={change} list={list} />}
-                  </For>
+                  <BranchRt.Provider value={() => current.rt}>
+                    <For
+                      each={current.changes}
+                      fallback={
+                        <PaneEmptyState>These edits leave the records unchanged.</PaneEmptyState>
+                      }
+                    >
+                      {(change) => <ChangeCard change={change} list={list} />}
+                    </For>
+                  </BranchRt.Provider>
                 )}
               </Show>
             </div>
