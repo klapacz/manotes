@@ -1,0 +1,78 @@
+import type * as Api from "@manotes/api";
+import { Console, Context, Data, Effect, Layer, Schema } from "effect";
+import { Aead, SecureRandom } from "effect/crypto";
+import { HttpClient } from "effect/http";
+import { AtomicScript } from "./atomic-script";
+import { ClientConfig } from "./config";
+import { ClientRelay } from "./relay";
+
+export class TransportError extends Data.TaggedError("Manotes.TransportError")<{
+  readonly cause: Effect.Error<ReturnType<typeof ClientRelay.execute>>;
+}> {
+  override get message() {
+    return this.cause.message;
+  }
+}
+
+export class ExecutionError extends Data.TaggedError("Manotes.ExecutionError")<{
+  readonly message: string;
+}> {}
+
+export class OutputDecodeError extends Data.TaggedError("Manotes.OutputDecodeError")<{
+  readonly cause: Schema.SchemaError;
+}> {
+  override get message() {
+    return "The script succeeded, but its result did not match the output schema. Writes may already be published.";
+  }
+}
+
+type Config = { readonly graph: string };
+
+type OutputSchema = Schema.ConstraintCodec<unknown, Schema.Json | void, unknown, unknown>;
+
+type AtomicOptions<Input, Output extends OutputSchema> = {
+  readonly input?: Input;
+  /** Decoded locally after the device publishes the script's writes. */
+  readonly output: Output;
+  /** Runs in QuickJS. Pass local values through input instead of capturing them. */
+  readonly run: (api: Api.Methods, input: NoInfer<Input>) => Promise<NoInfer<Output["Encoded"]>>;
+};
+
+export class Service extends Context.Service<Service>()("Manotes.Service", {
+  make: Effect.fn("Manotes.make")(function* (config: Config) {
+    const graph = yield* ClientConfig.getGraph(config.graph);
+    const http = yield* HttpClient.HttpClient;
+    const aead = yield* Aead.Aead;
+    const random = yield* SecureRandom.SecureRandom;
+
+    const atomic = Effect.fn("Manotes.atomic")(function* <
+      Output extends OutputSchema,
+      const Input extends Schema.Json | undefined = undefined,
+    >(options: AtomicOptions<Input, Output>) {
+      const script = yield* AtomicScript.serialize(options);
+
+      const answer = yield* ClientRelay.execute(graph, script).pipe(
+        Effect.provideService(HttpClient.HttpClient, http),
+        Effect.provideService(Aead.Aead, aead),
+        Effect.provideService(SecureRandom.SecureRandom, random),
+        Effect.mapError((cause) => new TransportError({ cause })),
+      );
+
+      for (const line of answer.output) yield* Console.log(line);
+
+      if (answer.error !== null) return yield* new ExecutionError({ message: answer.error });
+
+      return yield* Schema.decodeUnknownEffect(options.output)(answer.value).pipe(
+        Effect.mapError((cause) => new OutputDecodeError({ cause })),
+      );
+    });
+
+    return { atomic };
+  }),
+}) {}
+
+export function layer(config: Config) {
+  return Layer.effect(Service, Service.make(config));
+}
+
+export * as Manotes from "./manotes";

@@ -10,7 +10,7 @@ export default defineConfig({
     },
   },
   pack: {
-    entry: ["src/config.ts", "src/relay.ts"],
+    entry: ["src/manotes.ts", "src/config.ts", "src/relay.ts"],
     dts: true,
     deps: { neverBundle: true },
   },

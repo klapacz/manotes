@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    ".": "./dist/manotes.mjs",
     "./config": "./dist/config.mjs",
     "./relay": "./dist/relay.mjs"
   },
