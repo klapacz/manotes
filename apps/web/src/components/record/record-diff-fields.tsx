@@ -8,6 +8,7 @@ import type {
 } from "@manotes/shared/record/diff";
 import { RecordFormat } from "@manotes/shared/record/format";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
+import { Option } from "effect";
 import { Errored, For, Show } from "solid-js";
 import { MatchTag } from "../../lib";
 import { cx } from "../../lib/cva";
@@ -18,61 +19,16 @@ import { PropPicker } from "./prop-picker";
 import { RecordLabel } from "./record-label";
 
 export function RecordFields(props: {
-  fields: readonly SnapshotField[];
-  header?: JSX.Element;
-  highlighted?: boolean;
-}): JSX.Element {
-  return (
-    <FieldsSurface
-      hasRows={props.fields.length > 0}
-      added
-      header={props.header}
-      fallbackTitle="Fields"
-      highlighted={props.highlighted}
-    >
-      <For each={props.fields}>
-        {(field) => (
-          <DescriptionList.Row>
-            <DescriptionList.Term>
-              <FieldLabelView label={field.label} />
-            </DescriptionList.Term>
-            <DescriptionList.Details class="px-2 py-1 text-fg">
-              <FieldValueView value={field.value} />
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-        )}
-      </For>
-    </FieldsSurface>
-  );
-}
-
-export function RecordFieldChanges(props: {
-  changes: readonly FieldChange[];
-  header?: JSX.Element;
-  highlighted?: boolean;
-}): JSX.Element {
-  return (
-    <FieldsSurface
-      hasRows={props.changes.length > 0}
-      header={props.header}
-      fallbackTitle="Changed fields"
-      highlighted={props.highlighted}
-    >
-      <For each={props.changes}>{(change) => <DiffRowLayout change={change} />}</For>
-    </FieldsSurface>
-  );
-}
-
-function FieldsSurface(props: {
-  hasRows: boolean;
   added?: boolean;
-  header?: JSX.Element;
-  fallbackTitle: string;
+  fields: readonly SnapshotField[];
+  changes?: readonly FieldChange[];
+  header: Option.Option<string>;
   highlighted?: boolean;
-  children: JSX.Element;
 }): JSX.Element {
+  const hasRows = () => props.fields.length > 0 || (props.changes?.length ?? 0) > 0;
+
   return (
-    <Show when={props.hasRows || props.header !== undefined}>
+    <Show when={hasRows() || Option.isSome(props.header)}>
       <div class="px-4 pb-2">
         <Surface.Root
           highlighted={props.highlighted}
@@ -80,15 +36,43 @@ function FieldsSurface(props: {
             props.added && "bg-success-control data-[highlighted=true]:bg-success-control-hover",
           )}
         >
-          <Surface.Header class={props.hasRows ? undefined : "pb-0"}>
-            {props.header ?? props.fallbackTitle}
-          </Surface.Header>
-          <Show when={props.hasRows}>
-            <DescriptionList.Root>{props.children}</DescriptionList.Root>
+          <MatchTag
+            when={props.header}
+            cases={{
+              Some: (header) => (
+                <Surface.Header class={cx("uppercase", !hasRows() && "pb-0")}>
+                  {header().value}
+                </Surface.Header>
+              ),
+              None: () => null,
+            }}
+          />
+          <Show when={hasRows()}>
+            <DescriptionList.Root>
+              <FieldRows fields={props.fields} />
+              <For each={props.changes}>{(change) => <DiffRowLayout change={change} />}</For>
+            </DescriptionList.Root>
           </Show>
         </Surface.Root>
       </div>
     </Show>
+  );
+}
+
+function FieldRows(props: { fields: readonly SnapshotField[] }): JSX.Element {
+  return (
+    <For each={props.fields}>
+      {(field) => (
+        <DescriptionList.Row>
+          <DescriptionList.Term>
+            <FieldLabelView label={field.label} />
+          </DescriptionList.Term>
+          <DescriptionList.Details class="px-2 py-1 text-fg">
+            <FieldValueView value={field.value} />
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+      )}
+    </For>
   );
 }
 
@@ -112,7 +96,7 @@ function FieldLabelView(props: { label: FieldLabel }): JSX.Element {
           </span>
         ),
         ruleExpect: (label) => (
-          <span class="flex items-center gap-1">
+          <span class="flex flex-wrap items-center gap-x-1">
             <span>Expects</span>
             <RecordLabel.Root id={label().propId} />
           </span>

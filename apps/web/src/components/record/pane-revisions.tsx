@@ -1,6 +1,7 @@
 import type { ComponentProps } from "@solidjs/web";
 import { RecordFormat } from "@manotes/shared/record/format";
 import { RecordRevisions, type RecordRevision } from "@manotes/shared/record/revisions";
+import { toLocalDateString } from "@manotes/shared/temporal/utils";
 import { DateTime, Stream } from "effect";
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 import { OpLog, BranchRt } from "../../lib";
@@ -96,7 +97,6 @@ function RevisionCard(props: {
   scrollContainer: () => HTMLDivElement | undefined;
 }) {
   const fid = Focus.useId();
-  const isInitial = () => props.revision.before === null;
 
   const fnode = Focus.createNode(() => ({
     id: fid.revision(props.revision.id),
@@ -112,31 +112,39 @@ function RevisionCard(props: {
   return (
     <Focus.NodeProvider node={fnode}>
       <Focus.Element class="outline-none group">
-        <RecordShell data-revision-id={props.revision.id} class="py-3">
+        <RecordShell data-revision-id={props.revision.id} class="border-t-0 py-3">
+          <RevisionDivider revision={props.revision} />
           <RecordDiff
             before={props.revision.before}
             after={props.revision.after}
             highlighted={fnode.highlightWithin()}
-            header={
-              <div class="flex flex-1 items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span>{isInitial() ? "Created" : "Edited"}</span>
-                  <time
-                    datetime={DateTime.formatIso(props.revision.endedAt)}
-                    class="text-fg-subtle"
-                  >
-                    {RecordFormat.formatUpdatedAt(props.revision.endedAt)}
-                  </time>
-                </div>
-                <Show when={props.revision.editCount > 1}>
-                  <span class="text-xs text-fg-subtle">{props.revision.editCount} updates</span>
-                </Show>
-              </div>
-            }
           />
         </RecordShell>
       </Focus.Element>
     </Focus.NodeProvider>
+  );
+}
+
+function RevisionDivider(props: { revision: RecordRevision }) {
+  const end = () => props.revision.endedAt;
+
+  return (
+    <div class="flex items-center gap-3 pb-2 text-sm text-fg-subtle">
+      <span class="h-px flex-1 bg-border-subtle" />
+      <time
+        datetime={DateTime.formatIso(end())}
+        title={RecordFormat.formatUpdatedAt(end())}
+        class="text-center"
+      >
+        {RecordFormat.formatGroupLabel(toLocalDateString(end()))}
+        <span class="ml-2 tabular-nums">{DateTime.formatLocal(end(), { timeStyle: "short" })}</span>
+      </time>
+      <Show when={props.revision.editCount > 1}>
+        <span aria-hidden="true">·</span>
+        <span class="shrink-0">{props.revision.editCount} updates</span>
+      </Show>
+      <span class="h-px flex-1 bg-border-subtle" />
+    </div>
   );
 }
 

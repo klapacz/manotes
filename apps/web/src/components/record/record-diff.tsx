@@ -5,27 +5,28 @@ import {
   RecordDiffEngine,
   type BodyDiffSegment,
   type RecordSnapshot,
+  type RecordSnapshotAttrs,
 } from "@manotes/shared/record/diff";
 import { RecordFormat } from "@manotes/shared/record/format";
-import { Array, Effect, Equivalence, Option, Record, Stream } from "effect";
+import { Array, Effect, Equivalence, Match, Option, Record, Stream } from "effect";
 import type { ProseMirrorNode } from "prosekit/pm/model";
 import { createMemo, For, Show } from "solid-js";
 import { MatchTag, RecordCache, BranchRt } from "../../lib";
 import { cx } from "../../lib/cva";
 import { ReadOnlyDocView } from "./record-diff-doc";
-import { RecordFieldChanges, RecordFields } from "./record-diff-fields";
+import { RecordFields } from "./record-diff-fields";
 
 export type Props = {
   variant?: "branch" | "revision";
   before: RecordSnapshot | null;
   after: RecordSnapshot;
-  header?: JSX.Element;
   highlighted?: boolean;
 };
 
 export function RecordDiff(props: Props): JSX.Element {
   const before = createMemo(() => props.before, { equals: sameSnapshot });
   const after = createMemo(() => props.after, { equals: sameSnapshot });
+  const header = createMemo(() => recordHeading(after().attrs));
 
   return (
     <div
@@ -39,7 +40,7 @@ export function RecordDiff(props: Props): JSX.Element {
         fallback={
           <InitialSnapshotView
             snapshot={after()}
-            header={props.header}
+            header={header()}
             highlighted={props.highlighted}
           />
         }
@@ -49,7 +50,7 @@ export function RecordDiff(props: Props): JSX.Element {
             before={prev()}
             showContext={props.variant === "branch"}
             after={after()}
-            header={props.header}
+            header={header()}
             highlighted={props.highlighted}
           />
         )}
@@ -58,21 +59,29 @@ export function RecordDiff(props: Props): JSX.Element {
   );
 }
 
+function recordHeading(attrs: RecordSnapshotAttrs): Option.Option<string> {
+  if (attrs.tag === "owned" && attrs.owned_type === "enum_option") {
+    return Option.some("Enum option");
+  }
+
+  return Option.fromNullishOr(RecordFormat.kindLabel(attrs.tag));
+}
+
 function InitialSnapshotView(props: {
   snapshot: RecordSnapshot;
-  header?: JSX.Element;
+  header: Option.Option<string>;
   highlighted?: boolean;
 }): JSX.Element {
-  const fields = createMemo(() => RecordDiffEngine.visibleFields(props.snapshot));
+  const fields = createMemo(() => {
+    const visible = RecordDiffEngine.visibleFields(props.snapshot);
+
+    return Array.filter(visible, (field) => field.key !== "tag" && field.key !== "owned_type");
+  });
 
   return (
     <>
       <SnapshotBody doc={props.snapshot.doc} />
-      <RecordFields
-        fields={fields()}
-        header={props.header ?? "Created"}
-        highlighted={props.highlighted}
-      />
+      <RecordFields added fields={fields()} header={props.header} highlighted={props.highlighted} />
     </>
   );
 }
@@ -81,11 +90,31 @@ function SnapshotDiffView(props: {
   showContext: boolean;
   before: RecordSnapshot;
   after: RecordSnapshot;
-  header?: JSX.Element;
+  header: Option.Option<string>;
   highlighted?: boolean;
 }): JSX.Element {
   const bodyDiff = createMemo(() => RecordDiffEngine.diffDocs(props.before.doc, props.after.doc));
   const fieldChanges = createMemo(() => RecordDiffEngine.diffFields(props.before, props.after));
+
+  const contextFields = createMemo(() => {
+    if (!props.showContext) return [];
+
+    const unchangedField = (key: keyof RecordSnapshotAttrs) => {
+      const alreadyShown = Array.some(fieldChanges(), (change) => change.key === key);
+
+      if (alreadyShown) return [];
+
+      const visible = RecordDiffEngine.visibleFields(props.after);
+
+      return Array.filter(visible, (field) => field.key === key);
+    };
+
+    return Match.value(props.after.attrs.tag).pipe(
+      Match.when("prop", () => unchangedField("prop_type")),
+      Match.when("owned", () => unchangedField("owned_parent")),
+      Match.orElse(() => []),
+    );
+  });
 
   const deletedBacklinkIds = createMemo(() => bodyDiff().deletedBacklinkIds, {
     equals: sameIdList,
@@ -113,11 +142,14 @@ function SnapshotDiffView(props: {
         <p class="px-4 py-2 text-sm text-fg-subtle">No visible changes</p>
       </Show>
 
-      <RecordFieldChanges
-        changes={fieldChanges()}
-        header={props.header}
-        highlighted={props.highlighted}
-      />
+      <Show when={props.showContext || fieldChanges().length > 0}>
+        <RecordFields
+          fields={contextFields()}
+          changes={fieldChanges()}
+          header={props.header}
+          highlighted={props.highlighted}
+        />
+      </Show>
     </>
   );
 }
