@@ -3,43 +3,43 @@
  */
 import { Effect, Option } from "effect";
 import { GraphSyncMessages } from "../contract/messages";
-import { GraphSyncEventLog } from "../event-log.service";
+import { GraphSyncOpLog } from "../op-log.service";
 import { GraphSyncContext } from "../context";
 import { MachineContext } from "./context";
 import type { NonEmptyReadonlyArray } from "effect/Array";
 
 /**
- * Applies committed batches in order through the shared local event log.
+ * Applies committed batches in order through the shared local oplog.
  */
-export const applyEventsFromMessages = Effect.fn(
-  "GraphSyncMachineCommands.applyEventsFromMessages",
-)(function* (
-  messages: ReadonlyArray<{
-    events: NonEmptyReadonlyArray<GraphSyncMessages.CommittedEvent>;
-  }>,
-) {
-  const eventLog = yield* GraphSyncEventLog.Service;
-  yield* Effect.forEach(
-    messages,
-    Effect.fnUntraced(function* (message) {
-      yield* eventLog.applyCommittedEvents(message.events);
-    }),
-    { discard: true },
-  );
-});
+export const applyOpsFromMessages = Effect.fn("GraphSyncMachineCommands.applyOpsFromMessages")(
+  function* (
+    messages: ReadonlyArray<{
+      ops: NonEmptyReadonlyArray<GraphSyncMessages.CommittedOp>;
+    }>,
+  ) {
+    const syncLog = yield* GraphSyncOpLog.Service;
+    yield* Effect.forEach(
+      messages,
+      Effect.fnUntraced(function* (message) {
+        yield* syncLog.applyCommittedOps(message.ops);
+      }),
+      { discard: true },
+    );
+  },
+);
 
 export const ensureLastCommitSeqEquals = Effect.fn(
   "GraphSyncMachineCommands.ensureLastCommitSeqEquals",
 )(function* (expected: number) {
-  const eventLog = yield* GraphSyncEventLog.Service;
-  yield* eventLog.ensureLastCommitSeqEquals(expected);
+  const syncLog = yield* GraphSyncOpLog.Service;
+  yield* syncLog.ensureLastCommitSeqEquals(expected);
 });
 
 export const sendConnect = Effect.fn("GraphSyncMachineCommands.sendConnect")(function* () {
   const context = yield* MachineContext.GraphSyncMachineContext;
   const sync = yield* GraphSyncContext.Context;
-  const eventLog = yield* GraphSyncEventLog.Service;
-  const lastCommitSeq = yield* eventLog.getLastCommitSeq();
+  const syncLog = yield* GraphSyncOpLog.Service;
+  const lastCommitSeq = yield* syncLog.getLastCommitSeq();
 
   yield* context.write(
     new GraphSyncMessages.Connect({
@@ -63,15 +63,15 @@ export const sendConnect = Effect.fn("GraphSyncMachineCommands.sendConnect")(fun
 export const sendPendingCommit = Effect.fn("GraphSyncMachineCommands.sendPendingCommit")(
   function* () {
     const context = yield* MachineContext.GraphSyncMachineContext;
-    const eventLog = yield* GraphSyncEventLog.Service;
-    const pendingCommit = yield* eventLog.getPendingCommit();
+    const syncLog = yield* GraphSyncOpLog.Service;
+    const pendingCommit = yield* syncLog.getPendingCommit();
 
     if (Option.isNone(pendingCommit)) return { didSendCommit: false };
 
     yield* context.write(
       new GraphSyncMessages.Commit({
         baseCommitSeq: pendingCommit.value.baseCommitSeq,
-        events: pendingCommit.value.events,
+        ops: pendingCommit.value.ops,
       }),
     );
 

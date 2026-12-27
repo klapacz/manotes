@@ -1,7 +1,7 @@
 import { Effect, Array, Order } from "effect";
 import { SqlClient } from "effect/sql";
 import { GraphSyncMessages } from "@manotes/shared/graph-sync/contract/messages";
-import { GraphSyncEventSchema } from "./schema.ts";
+import { GraphSyncOpSchema } from "./schema.ts";
 import type { NonEmptyReadonlyArray } from "effect/Array";
 
 export const migrate = Effect.gen(function* () {
@@ -32,29 +32,30 @@ export const getLastCommitSeq = Effect.fn("GraphSyncRepo.getLastCommitSeq")(func
   return rows[0]?.maxCommitSeq ?? 0;
 });
 
-export const getEventsBetweenSeq = Effect.fn("GraphSyncRepo.getEventsBetweenSeq")(
-  function* (filter: { afterSeq: number; upToCommitSeq: number }) {
-    const sql = yield* SqlClient.SqlClient;
+export const getOpsBetweenSeq = Effect.fn("GraphSyncRepo.getOpsBetweenSeq")(function* (filter: {
+  afterSeq: number;
+  upToCommitSeq: number;
+}) {
+  const sql = yield* SqlClient.SqlClient;
 
-    const rows = yield* sql<GraphSyncEventSchema.RawRecord>`
+  const rows = yield* sql<GraphSyncOpSchema.RawRecord>`
     SELECT commitSeq, id, streamRef, payload, createdAt
     FROM events
     WHERE commitSeq > ${filter.afterSeq} AND commitSeq <= ${filter.upToCommitSeq}
     ORDER BY commitSeq ASC
   `;
 
-    return yield* GraphSyncEventSchema.decodeArray(rows);
-  },
-);
+  return yield* GraphSyncOpSchema.decodeArray(rows);
+});
 
-export const insertEvents = Effect.fn("GraphSyncRepo.insertEvents")(function* (
-  events: NonEmptyReadonlyArray<GraphSyncMessages.PendingEvent>,
+export const insertOps = Effect.fn("GraphSyncRepo.insertOps")(function* (
+  ops: NonEmptyReadonlyArray<GraphSyncMessages.PendingOp>,
 ) {
-  const newEvents = yield* GraphSyncEventSchema.encodeCreateRecords(events);
+  const newOps = yield* GraphSyncOpSchema.encodeCreateRecords(ops);
   const sql = yield* SqlClient.SqlClient;
 
-  const rows = yield* sql<GraphSyncEventSchema.RawRecord>`
-    INSERT INTO events ${sql.insert(newEvents)}
+  const rows = yield* sql<GraphSyncOpSchema.RawRecord>`
+    INSERT INTO events ${sql.insert(newOps)}
     RETURNING commitSeq, id, streamRef, payload, createdAt
   `;
 
@@ -62,16 +63,16 @@ export const insertEvents = Effect.fn("GraphSyncRepo.insertEvents")(function* (
     return yield* Effect.die(new Error("Non-empty insert returned no rows"));
   }
 
-  const committed = yield* GraphSyncEventSchema.decodeNonEmptyArray(rows);
+  const committed = yield* GraphSyncOpSchema.decodeNonEmptyArray(rows);
 
   // `INSERT ... RETURNING` does not guarantee row order, but every sync batch
   // we emit must be ordered by ascending `commitSeq` to satisfy the protocol.
-  return Array.sort(committed, OrderEventByCommitSeq);
+  return Array.sort(committed, OrderOpByCommitSeq);
 });
 
-const OrderEventByCommitSeq = Order.mapInput(
+const OrderOpByCommitSeq = Order.mapInput(
   Order.Number,
-  (event: GraphSyncMessages.CommittedEvent) => event.commitSeq,
+  (op: GraphSyncMessages.CommittedOp) => op.commitSeq,
 );
 
 export * as GraphSyncRepo from "./repo.ts";

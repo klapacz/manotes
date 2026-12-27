@@ -28,15 +28,15 @@ export class NextCommitSeqMismatchError extends Data.TaggedError(
   }
 }
 
-export class CommittedEventConflictError extends Data.TaggedError(
-  "GraphSyncMachineCommittedEventConflictError",
+export class CommittedOpConflictError extends Data.TaggedError(
+  "GraphSyncMachineCommittedOpConflictError",
 )<{
-  eventId: string;
+  opId: string;
   expectedCommitSeq: number;
   actualCommitSeq: number;
 }> {
   get message(): string {
-    return `Event ${this.eventId} already committed as ${this.expectedCommitSeq}, got ${this.actualCommitSeq}`;
+    return `Operation ${this.opId} already committed as ${this.expectedCommitSeq}, got ${this.actualCommitSeq}`;
   }
 }
 

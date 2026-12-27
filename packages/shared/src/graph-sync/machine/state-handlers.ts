@@ -27,13 +27,13 @@ export function bootstrapping(
       },
       // Local writes can keep happening during catch-up, but they must not be
       // pushed until the socket has confirmed the current committed prefix.
-      PendingEvents: () => pipe(Effect.void, GraphSyncMachineTransition.stayInState(state)),
+      PendingOps: () => pipe(Effect.void, GraphSyncMachineTransition.stayInState(state)),
       ServerMessage: ({ message }) => {
         return Match.value(message).pipe(
           Match.tagsExhaustive({
             Replay: (message) => {
               return pipe(
-                GraphSyncMachineCommands.applyEventsFromMessages([message]),
+                GraphSyncMachineCommands.applyOpsFromMessages([message]),
                 GraphSyncMachineTransition.stayInState(state),
               );
             },
@@ -41,7 +41,7 @@ export function bootstrapping(
               return pipe(
                 GraphSyncMachineCommands.ensureLastCommitSeqEquals(upToCommitSeq),
                 Effect.andThen(
-                  GraphSyncMachineCommands.applyEventsFromMessages(state.bufferedCommitted),
+                  GraphSyncMachineCommands.applyOpsFromMessages(state.bufferedCommitted),
                 ),
                 // Once catch-up is complete, immediately re-check local pending
                 // rows so edits made during bootstrap do not wait for another
@@ -79,12 +79,12 @@ export function ready(
 ) {
   return Match.value(input).pipe(
     Match.tagsExhaustive({
-      PendingEvents: GraphSyncMachineTransition.readyOrCommitPending,
+      PendingOps: GraphSyncMachineTransition.readyOrCommitPending,
       ServerMessage: ({ message }) => {
         return Match.value(message).pipe(
           Match.tag("Committed", (message) => {
             return pipe(
-              GraphSyncMachineCommands.applyEventsFromMessages([message]),
+              GraphSyncMachineCommands.applyOpsFromMessages([message]),
               // Applying a remote batch can reveal that local pending work is
               // now ready to send from the updated tip.
               Effect.andThen(GraphSyncMachineTransition.readyOrCommitPending),
@@ -134,15 +134,15 @@ export function committing(
     Match.tagsExhaustive({
       // Another pending notification does not matter while one commit is
       // already in flight; the machine re-reads pending rows after it resolves.
-      PendingEvents: () => pipe(Effect.void, GraphSyncMachineTransition.stayInState(state)),
+      PendingOps: () => pipe(Effect.void, GraphSyncMachineTransition.stayInState(state)),
       ServerMessage: ({ message }) => {
         return Match.value(message).pipe(
           Match.tagsExhaustive({
             CommitAck: (message) => {
               return pipe(
-                GraphSyncMachineCommands.applyEventsFromMessages([message]),
+                GraphSyncMachineCommands.applyOpsFromMessages([message]),
                 Effect.andThen(
-                  GraphSyncMachineCommands.applyEventsFromMessages(state.bufferedCommitted),
+                  GraphSyncMachineCommands.applyOpsFromMessages(state.bufferedCommitted),
                 ),
                 // After the in-flight commit is reflected locally, re-check for
                 // more unsent rows before returning to `Ready`.
@@ -151,7 +151,7 @@ export function committing(
             },
             Replay: (message) => {
               return pipe(
-                GraphSyncMachineCommands.applyEventsFromMessages([message]),
+                GraphSyncMachineCommands.applyOpsFromMessages([message]),
                 GraphSyncMachineTransition.stayInState(state),
               );
             },
@@ -159,12 +159,12 @@ export function committing(
               return pipe(
                 GraphSyncMachineCommands.ensureLastCommitSeqEquals(upToCommitSeq),
                 Effect.andThen(
-                  GraphSyncMachineCommands.applyEventsFromMessages(state.bufferedCommitted),
+                  GraphSyncMachineCommands.applyOpsFromMessages(state.bufferedCommitted),
                 ),
                 // We intentionally do not track whether this `ReplayDone` was
                 // preceded by `Replay` while `Committing`. A bare `ReplayDone`
                 // is treated as a no-op stale-base resolution because the local
-                // event log remains the source of truth: if the in-flight batch
+                // oplog remains the source of truth: if the in-flight batch
                 // was not actually committed, its rows still have `commitSeq`
                 // null and `readyOrCommitPending()` will retry them.
                 // A replay here means the local base cursor was stale, so once

@@ -7,7 +7,7 @@ import { GraphSyncMessages } from "../contract/messages";
 
 export type Input = Data.TaggedEnum<{
   SocketOpened: {};
-  PendingEvents: {};
+  PendingOps: {};
   ServerMessage: { message: GraphSyncMessages.SyncServerMessage };
 }>;
 

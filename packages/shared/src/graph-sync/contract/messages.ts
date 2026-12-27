@@ -3,10 +3,10 @@
  */
 import { Schema } from "effect";
 
-export class PendingEvent extends Schema.Class<PendingEvent>("GraphSyncPendingEvent")({
+export class PendingOp extends Schema.Class<PendingOp>("GraphSyncPendingOp")({
   id: Schema.NonEmptyString,
   streamRef: Schema.Uint8Array,
-  // Opaque encrypted event-envelope bytes. The sync server stores and replays
+  // Opaque encrypted operation envelope bytes. The sync server stores and replays
   // them without interpreting record content.
   payload: Schema.Uint8Array,
   createdAt: Schema.DateTimeUtcFromString,
@@ -14,10 +14,10 @@ export class PendingEvent extends Schema.Class<PendingEvent>("GraphSyncPendingEv
   declare private readonly _brand: void;
 }
 
-export class CommittedEvent extends Schema.Class<CommittedEvent>("GraphSyncCommittedEvent")({
+export class CommittedOp extends Schema.Class<CommittedOp>("GraphSyncCommittedOp")({
   id: Schema.NonEmptyString,
   streamRef: Schema.Uint8Array,
-  // Opaque encrypted event-envelope bytes. Clients decrypt them locally after
+  // Opaque encrypted operation envelope bytes. Clients decrypt them locally after
   // replay or commit acknowledgement.
   payload: Schema.Uint8Array,
   createdAt: Schema.DateTimeUtcFromString,
@@ -33,11 +33,11 @@ export class Connect extends Schema.TaggedClass<Connect>("manotes/graph-sync/Con
 
 export class Commit extends Schema.TaggedClass<Commit>("manotes/graph-sync/Commit")("Commit", {
   baseCommitSeq: Schema.Number.check(Schema.isGreaterThanOrEqualTo(0)),
-  events: Schema.NonEmptyArray(PendingEvent),
+  ops: Schema.NonEmptyArray(PendingOp),
 }) {}
 
 export class Replay extends Schema.TaggedClass<Replay>("manotes/graph-sync/Replay")("Replay", {
-  events: Schema.NonEmptyArray(CommittedEvent),
+  ops: Schema.NonEmptyArray(CommittedOp),
 }) {}
 
 export class ReplayDone extends Schema.TaggedClass<ReplayDone>("manotes/graph-sync/ReplayDone")(
@@ -50,14 +50,14 @@ export class ReplayDone extends Schema.TaggedClass<ReplayDone>("manotes/graph-sy
 export class CommitAck extends Schema.TaggedClass<CommitAck>("manotes/graph-sync/CommitAck")(
   "CommitAck",
   {
-    events: Schema.NonEmptyArray(CommittedEvent),
+    ops: Schema.NonEmptyArray(CommittedOp),
   },
 ) {}
 
 export class Committed extends Schema.TaggedClass<Committed>("manotes/graph-sync/Committed")(
   "Committed",
   {
-    events: Schema.NonEmptyArray(CommittedEvent),
+    ops: Schema.NonEmptyArray(CommittedOp),
   },
 ) {}
 

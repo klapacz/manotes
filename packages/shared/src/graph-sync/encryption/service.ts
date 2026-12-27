@@ -8,12 +8,12 @@ export class StreamRefDerivationError extends Data.TaggedError(
   "GraphSyncEncryption.StreamRefDerivationError",
 )<{ cause: unknown }> {}
 
-export class EventEncryptionError extends Data.TaggedError(
-  "GraphSyncEncryption.EventEncryptionError",
-)<{ cause: unknown }> {}
+export class OpEncryptionError extends Data.TaggedError("GraphSyncEncryption.OpEncryptionError")<{
+  cause: unknown;
+}> {}
 
-export class InvalidEncryptedEventError extends Data.TaggedError(
-  "GraphSyncEncryption.InvalidEncryptedEventError",
+export class InvalidEncryptedOpError extends Data.TaggedError(
+  "GraphSyncEncryption.InvalidEncryptedOpError",
 )<{ cause: unknown }> {}
 
 export class Service extends Context.Service<Service>()("GraphSyncEncryption.Service", {
@@ -27,8 +27,8 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
       Effect.mapError((cause) => new StreamRefDerivationError({ cause })),
     );
 
-    const eventEncryptionKey = yield* Aead.key(Aead.aes256Gcm, context.graphKey).pipe(
-      Effect.mapError((cause) => new EventEncryptionError({ cause })),
+    const opEncryptionKey = yield* Aead.key(Aead.aes256Gcm, context.graphKey).pipe(
+      Effect.mapError((cause) => new OpEncryptionError({ cause })),
     );
 
     const deriveBranchStreamRef = Effect.fn("GraphSyncEncryptionService.deriveBranchStreamRef")(
@@ -39,7 +39,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
       },
     );
 
-    const encryptEventBody = Effect.fn("GraphSyncEncryptionService.encryptEventBody")(function* ({
+    const encryptOpBody = Effect.fn("GraphSyncEncryptionService.encryptOpBody")(function* ({
       id,
       streamRef,
       createdAt,
@@ -59,22 +59,22 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
           streamRef,
           createdAt,
         }),
-        (cause) => new EventEncryptionError({ cause }),
+        (cause) => new OpEncryptionError({ cause }),
       );
 
       const plaintext = yield* remapError(
         GraphSyncEncryptionSchema.encodeBody(body),
-        (cause) => new EventEncryptionError({ cause }),
+        (cause) => new OpEncryptionError({ cause }),
       );
 
-      const iv = yield* random.randomBytes(EVENT_IV_LENGTH);
+      const iv = yield* random.randomBytes(OP_IV_LENGTH);
 
       const ciphertext = yield* aead
-        .encrypt(eventEncryptionKey, plaintext, {
+        .encrypt(opEncryptionKey, plaintext, {
           nonce: iv,
           aad: authenticatedMetadata,
         })
-        .pipe(Effect.mapError((cause) => new EventEncryptionError({ cause })));
+        .pipe(Effect.mapError((cause) => new OpEncryptionError({ cause })));
 
       return {
         version,
@@ -83,7 +83,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
       } satisfies GraphSyncEncryptionSchema.Envelope;
     });
 
-    const decryptEventBody = Effect.fn("GraphSyncEncryptionService.decryptEventBody")(function* ({
+    const decryptOpBody = Effect.fn("GraphSyncEncryptionService.decryptOpBody")(function* ({
       id,
       streamRef,
       createdAt,
@@ -101,26 +101,26 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
           streamRef,
           createdAt,
         }),
-        (cause) => new InvalidEncryptedEventError({ cause }),
+        (cause) => new InvalidEncryptedOpError({ cause }),
       );
 
       const decrypted = yield* aead
-        .decrypt(eventEncryptionKey, envelope.ciphertext, {
+        .decrypt(opEncryptionKey, envelope.ciphertext, {
           nonce: envelope.iv,
           aad: authenticatedMetadata,
         })
-        .pipe(Effect.mapError((cause) => new InvalidEncryptedEventError({ cause })));
+        .pipe(Effect.mapError((cause) => new InvalidEncryptedOpError({ cause })));
 
       return yield* remapError(
         GraphSyncEncryptionSchema.decodeBody(decrypted),
-        (cause) => new InvalidEncryptedEventError({ cause }),
+        (cause) => new InvalidEncryptedOpError({ cause }),
       );
     });
 
     return {
       deriveBranchStreamRef,
-      encryptEventBody,
-      decryptEventBody,
+      encryptOpBody,
+      decryptOpBody,
     };
   }),
 }) {
@@ -128,9 +128,9 @@ export class Service extends Context.Service<Service>()("GraphSyncEncryption.Ser
 }
 
 // AES-GCM requires a unique IV for each encryption operation under the same
-// key. Event payload encryption reuses one graph key for the whole sync session,
-// so every encrypted event gets its own fresh IV.
-const EVENT_IV_LENGTH = 12;
+// key. Payload encryption reuses one graph key for the whole sync session,
+// so every encrypted operation gets its own fresh IV.
+const OP_IV_LENGTH = 12;
 
 const STREAM_REF_CONTEXT = "manotes/graph-sync/stream-ref/v1:branch";
 

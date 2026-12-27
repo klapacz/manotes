@@ -12,7 +12,7 @@ import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { OpLog } from "@manotes/shared/op-log.service";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
 import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/service";
-import { GraphSyncEventLog } from "@manotes/shared/graph-sync/event-log.service";
+import { GraphSyncOpLog } from "@manotes/shared/graph-sync/op-log.service";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RecordSchema } from "@manotes/shared/record.schema";
@@ -950,7 +950,7 @@ describe("Archived builtin", () => {
 });
 
 function makeDevice() {
-  const services = Layer.mergeAll(PropDef.Service.layer, GraphSyncEventLog.Service.layer).pipe(
+  const services = Layer.mergeAll(PropDef.Service.layer, GraphSyncOpLog.Service.layer).pipe(
     Layer.provideMerge(GraphSyncEncryption.Service.layer),
     Layer.provideMerge(NodeTestRuntime.runtimeLayer),
     Layer.provide(

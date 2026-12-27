@@ -7,7 +7,7 @@ import { GraphEncryption } from "@manotes/shared/graph-encryption";
 import { GraphRegistryRpc } from "@manotes/shared/graph-registry/contract";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
 import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/service";
-import { GraphSyncEventLog } from "@manotes/shared/graph-sync/event-log.service";
+import { GraphSyncOpLog } from "@manotes/shared/graph-sync/op-log.service";
 import { GraphSync } from "@manotes/shared/graph-sync/service";
 import { GraphSyncStatus } from "@manotes/shared/graph-sync/status";
 import { SyncStatusCloud } from "@manotes/shared/graph-sync/status.schema";
@@ -128,7 +128,7 @@ const syncGraph = Effect.fn("SharedScriptsSeed.syncGraph")(function* (input: {
 
   const syncLayer = Layer.mergeAll(
     GraphSyncEncryption.Service.layer,
-    GraphSyncEventLog.Service.layer,
+    GraphSyncOpLog.Service.layer,
     GraphSync.Service.layer,
   ).pipe(
     Layer.provideMerge(

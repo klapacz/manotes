@@ -50,16 +50,16 @@ it("encrypts branch and parent IDs and authenticates version 1 metadata", async 
 
       expect(streamRef).toEqual(new Uint8Array(expectedRef));
 
-      const metadata = { id: "event-2", streamRef, createdAt };
+      const metadata = { id: "op-2", streamRef, createdAt };
 
       const body = GraphSyncEncryptionSchema.BodySchema.cases.edit.make({
         branchId,
-        parentIds: [OplogTables.OpId.make("event-1")],
+        parentIds: [OplogTables.OpId.make("op-1")],
         recordId,
         payload,
       });
 
-      const envelope = yield* encryption.encryptEventBody({ ...metadata, body });
+      const envelope = yield* encryption.encryptOpBody({ ...metadata, body });
       expect(envelope.version).toBe(1);
 
       const aad = yield* GraphSyncEncryptionSchema.encodeAuthenticatedMetadata({
@@ -78,18 +78,18 @@ it("encrypts branch and parent IDs and authenticates version 1 metadata", async 
       ]);
 
       expect(decode(new Uint8Array(opened))).toEqual(body);
-      expect(yield* encryption.decryptEventBody({ ...metadata, envelope })).toEqual(body);
-      expect((yield* encryption.encryptEventBody({ ...metadata, body })).iv).not.toEqual(iv);
+      expect(yield* encryption.decryptOpBody({ ...metadata, envelope })).toEqual(body);
+      expect((yield* encryption.encryptOpBody({ ...metadata, body })).iv).not.toEqual(iv);
 
       for (const input of [
-        { ...metadata, envelope, id: "other-event" },
+        { ...metadata, envelope, id: "other-op" },
         { ...metadata, envelope, streamRef: new Uint8Array(32) },
         { ...metadata, envelope, createdAt: DateTime.makeUnsafe("2026-11-27T12:00:00Z") },
         { ...metadata, envelope: { ...envelope, iv: new Uint8Array(12) } },
         { ...metadata, envelope: { ...envelope, ciphertext: new Uint8Array(ciphertext.length) } },
       ]) {
-        const error = yield* encryption.decryptEventBody(input).pipe(Effect.flip);
-        expect(error).toBeInstanceOf(GraphSyncEncryption.InvalidEncryptedEventError);
+        const error = yield* encryption.decryptOpBody(input).pipe(Effect.flip);
+        expect(error).toBeInstanceOf(GraphSyncEncryption.InvalidEncryptedOpError);
       }
     }).pipe(Effect.provide(layer)),
   );

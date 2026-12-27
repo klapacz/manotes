@@ -2,7 +2,7 @@ import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { DB } from "@manotes/shared/db.service";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
 import { GraphSyncMessages } from "@manotes/shared/graph-sync/contract/messages";
-import { GraphSyncEventLog } from "@manotes/shared/graph-sync/event-log.service";
+import { GraphSyncOpLog } from "@manotes/shared/graph-sync/op-log.service";
 import { GraphSyncMachineErrors } from "@manotes/shared/graph-sync/machine/errors";
 import { OpGraph } from "@manotes/shared/op-graph";
 import { OplogTables } from "@manotes/shared/oplog.tables";
@@ -32,21 +32,21 @@ it("keeps offline edits as siblings when a device pulls before pushing", async (
 
       const a = yield* laptop.graph.edit({ ...note, branchId: main });
       const initial = yield* commitPending(laptop.sync);
-      yield* phone.sync.applyCommittedEvents(initial);
+      yield* phone.sync.applyCommittedOps(initial);
 
       const b = yield* laptop.graph.edit({ ...note, branchId: main });
       const c = yield* phone.graph.edit({ ...note, branchId: main });
       const fromLaptop = yield* commitPending(laptop.sync);
-      yield* phone.sync.applyCommittedEvents(fromLaptop);
+      yield* phone.sync.applyCommittedOps(fromLaptop);
 
       const fromPhone = yield* commitPending(phone.sync);
       expect(fromPhone[0].commitSeq).toBe(3);
-      yield* laptop.sync.applyCommittedEvents(fromPhone);
+      yield* laptop.sync.applyCommittedOps(fromPhone);
 
-      for (const { sync, ops, parents } of [laptop, phone]) {
+      for (const { sync, opRepo, parents } of [laptop, phone]) {
         expect(yield* parents.find(b.id)).toEqual([a.id]);
         expect(yield* parents.find(c.id)).toEqual([a.id]);
-        expect(yield* ops.findHeads({ branchId: main })).toEqual([b.id, c.id].toSorted());
+        expect(yield* opRepo.findHeads({ branchId: main })).toEqual([b.id, c.id].toSorted());
         expect(yield* sync.getLastCommitSeq()).toBe(3);
         expect(yield* sync.getPendingCommit()).toEqual(Option.none());
       }
@@ -60,7 +60,7 @@ it("syncs a draft and a merge while keeping later draft work out of main", async
       const laptop = yield* makeDevice();
       const phone = yield* makeDevice();
       const a = yield* laptop.graph.edit({ ...note, branchId: main });
-      yield* phone.sync.applyCommittedEvents(yield* commitPending(laptop.sync));
+      yield* phone.sync.applyCommittedOps(yield* commitPending(laptop.sync));
 
       const x = yield* laptop.graph.append({
         op: OplogTables.NewEdit.make({
@@ -77,23 +77,23 @@ it("syncs a draft and a merge while keeping later draft work out of main", async
       expect(yield* Stream.runHead(pending.stream)).toEqual(Option.some(true));
 
       const edits = yield* commitPending(laptop.sync);
-      expect(edits.map((event) => event.id)).toEqual([x.id, y.id]);
+      expect(edits.map((op) => op.id)).toEqual([x.id, y.id]);
       expect(yield* pending.exec).toBe(false);
-      yield* phone.sync.applyCommittedEvents(edits);
+      yield* phone.sync.applyCommittedOps(edits);
 
       const mergeId = Option.getOrThrow(
         yield* phone.graph.merge({ sourceHeads: [x.id], targetBranchId: main }),
       );
 
       const merge = yield* commitPending(phone.sync);
-      expect(merge.map((event) => event.id)).toEqual([mergeId]);
-      yield* laptop.sync.applyCommittedEvents(merge);
-      yield* laptop.sync.applyCommittedEvents(merge);
+      expect(merge.map((op) => op.id)).toEqual([mergeId]);
+      yield* laptop.sync.applyCommittedOps(merge);
+      yield* laptop.sync.applyCommittedOps(merge);
 
-      for (const { sync, ops, parents, graph } of [laptop, phone]) {
+      for (const { sync, opRepo, parents, graph } of [laptop, phone]) {
         expect(yield* parents.find(mergeId)).toEqual([a.id, x.id].toSorted());
-        expect(yield* ops.findHeads({ branchId: main })).toEqual([mergeId]);
-        expect(yield* ops.findHeads({ branchId: draft })).toEqual([y.id]);
+        expect(yield* opRepo.findHeads({ branchId: main })).toEqual([mergeId]);
+        expect(yield* opRepo.findHeads({ branchId: draft })).toEqual([y.id]);
         expect(yield* graph.diff({ sourceHeads: [y.id], targetHeads: [mergeId] })).toEqual([y.id]);
         expect(yield* sync.getPendingCommit()).toEqual(Option.none());
         expect(yield* sync.getLastCommitSeq()).toBe(4);
@@ -107,7 +107,7 @@ it("sends a parent before its child across the commit batch limit", async () => 
     Effect.gen(function* () {
       const laptop = yield* makeDevice();
       const phone = yield* makeDevice();
-      const limit = GraphSyncEventLog.PUSH_BATCH_SIZE;
+      const limit = GraphSyncOpLog.PUSH_BATCH_SIZE;
 
       for (let i = 0; i < limit; i++) {
         yield* laptop.graph.edit({ ...note, branchId: draft });
@@ -116,13 +116,13 @@ it("sends a parent before its child across the commit batch limit", async () => 
       const child = yield* laptop.graph.edit({ ...note, branchId: draft });
       const first = yield* commitPending(laptop.sync);
       expect(first).toHaveLength(limit);
-      yield* phone.sync.applyCommittedEvents(first);
+      yield* phone.sync.applyCommittedOps(first);
 
       const second = yield* commitPending(laptop.sync);
-      expect(second.map((event) => event.id)).toEqual([child.id]);
-      yield* phone.sync.applyCommittedEvents(second);
+      expect(second.map((op) => op.id)).toEqual([child.id]);
+      yield* phone.sync.applyCommittedOps(second);
       expect(yield* phone.parents.find(child.id)).toEqual([Array.lastNonEmpty(first).id]);
-      expect(yield* phone.ops.findHeads({ branchId: draft })).toEqual([child.id]);
+      expect(yield* phone.opRepo.findHeads({ branchId: draft })).toEqual([child.id]);
     }).pipe(Effect.scoped),
   );
 });
@@ -134,7 +134,7 @@ it("skips duplicates during replay and rolls back the batch on a gap", async () 
       const phone = yield* makeDevice();
       const a = yield* laptop.graph.edit({ ...note, branchId: main });
       const [first] = yield* commitPending(laptop.sync);
-      yield* phone.sync.applyCommittedEvents([first]);
+      yield* phone.sync.applyCommittedOps([first]);
 
       yield* laptop.graph.edit({ ...note, branchId: main });
       const c = yield* laptop.graph.edit({ ...note, branchId: main });
@@ -142,14 +142,14 @@ it("skips duplicates during replay and rolls back the batch on a gap", async () 
 
       const [second] = next;
       const third = Array.lastNonEmpty(next);
-      const gap = committedEvent({ event: third, commitSeq: 4 });
-      const failure = yield* Effect.flip(phone.sync.applyCommittedEvents([first, second, gap]));
+      const gap = committedOp({ op: third, commitSeq: 4 });
+      const failure = yield* Effect.flip(phone.sync.applyCommittedOps([first, second, gap]));
       expect(failure).toBeInstanceOf(GraphSyncMachineErrors.NextCommitSeqMismatchError);
       expect(failure).toMatchObject({ expected: 3, actual: 4 });
-      expect(yield* phone.ops.findHeads({ branchId: main })).toEqual([a.id]);
+      expect(yield* phone.opRepo.findHeads({ branchId: main })).toEqual([a.id]);
 
-      yield* phone.sync.applyCommittedEvents([first, second, second, third]);
-      expect(yield* phone.ops.findHeads({ branchId: main })).toEqual([c.id]);
+      yield* phone.sync.applyCommittedOps([first, second, second, third]);
+      expect(yield* phone.opRepo.findHeads({ branchId: main })).toEqual([c.id]);
       expect(yield* phone.sync.getLastCommitSeq()).toBe(3);
     }).pipe(Effect.scoped),
   );
@@ -161,10 +161,10 @@ it("rejects a second commit sequence for an acknowledged operation", async () =>
       const { graph, sync } = yield* makeDevice();
       const op = yield* graph.edit({ ...note, branchId: main });
       const [first] = yield* commitPending(sync);
-      const conflict = committedEvent({ event: first, commitSeq: 2 });
-      const failure = yield* Effect.flip(sync.applyCommittedEvents([conflict]));
-      expect(failure).toBeInstanceOf(GraphSyncMachineErrors.CommittedEventConflictError);
-      expect(failure).toMatchObject({ eventId: op.id, expectedCommitSeq: 1, actualCommitSeq: 2 });
+      const conflict = committedOp({ op: first, commitSeq: 2 });
+      const failure = yield* Effect.flip(sync.applyCommittedOps([conflict]));
+      expect(failure).toBeInstanceOf(GraphSyncMachineErrors.CommittedOpConflictError);
+      expect(failure).toMatchObject({ opId: op.id, expectedCommitSeq: 1, actualCommitSeq: 2 });
       expect(yield* sync.getLastCommitSeq()).toBe(1);
     }).pipe(Effect.scoped),
   );
@@ -178,50 +178,50 @@ it("rolls back the entire replay and cursor if a parent is missing", async () =>
       yield* laptop.graph.edit({ ...note, branchId: main });
       yield* laptop.graph.edit({ ...note, branchId: main });
       const c = yield* laptop.graph.edit({ ...note, branchId: main });
-      const events = yield* commitPending(laptop.sync);
+      const ops = yield* commitPending(laptop.sync);
 
       // Replay A and C with contiguous sequence numbers, omitting C's parent B.
-      const skipped = committedEvent({ event: Array.lastNonEmpty(events), commitSeq: 2 });
-      const failure = yield* Effect.flip(phone.sync.applyCommittedEvents([events[0], skipped]));
+      const skipped = committedOp({ op: Array.lastNonEmpty(ops), commitSeq: 2 });
+      const failure = yield* Effect.flip(phone.sync.applyCommittedOps([ops[0], skipped]));
       expect(failure).toBeInstanceOf(ParentRepo.InvalidParentsError);
       expect(yield* phone.sync.getLastCommitSeq()).toBe(0);
-      expect(yield* phone.ops.find().exec).toEqual([]);
+      expect(yield* phone.opRepo.find().exec).toEqual([]);
 
-      yield* phone.sync.applyCommittedEvents(events);
-      expect(yield* phone.ops.findHeads({ branchId: main })).toEqual([c.id]);
+      yield* phone.sync.applyCommittedOps(ops);
+      expect(yield* phone.opRepo.findHeads({ branchId: main })).toEqual([c.id]);
       expect(yield* phone.sync.getLastCommitSeq()).toBe(3);
     }).pipe(Effect.scoped),
   );
 });
 
-const commitPending = Effect.fnUntraced(function* (sync: typeof GraphSyncEventLog.Service.Service) {
-  const { baseCommitSeq, events } = Option.getOrThrow(yield* sync.getPendingCommit());
+const commitPending = Effect.fnUntraced(function* (sync: typeof GraphSyncOpLog.Service.Service) {
+  const { baseCommitSeq, ops } = Option.getOrThrow(yield* sync.getPendingCommit());
 
-  const committed = Array.map(events, (event, index) => {
-    return committedEvent({ event, commitSeq: baseCommitSeq + index + 1 });
+  const committed = Array.map(ops, (op, index) => {
+    return committedOp({ op, commitSeq: baseCommitSeq + index + 1 });
   });
 
-  yield* sync.applyCommittedEvents(committed);
+  yield* sync.applyCommittedOps(committed);
 
   return committed;
 });
 
-function committedEvent({
-  event,
+function committedOp({
+  op,
   commitSeq,
 }: {
-  event: GraphSyncMessages.PendingEvent | GraphSyncMessages.CommittedEvent;
+  op: GraphSyncMessages.PendingOp | GraphSyncMessages.CommittedOp;
   commitSeq: number;
 }) {
-  const { id, streamRef, payload, createdAt } = event;
+  const { id, streamRef, payload, createdAt } = op;
 
-  return new GraphSyncMessages.CommittedEvent({ id, streamRef, payload, createdAt, commitSeq });
+  return new GraphSyncMessages.CommittedOp({ id, streamRef, payload, createdAt, commitSeq });
 }
 
 const makeDevice = Effect.fnUntraced(function* () {
   const services = yield* Layer.build(
     Layer.mergeAll(
-      GraphSyncEventLog.Service.layer,
+      GraphSyncOpLog.Service.layer,
       OpGraph.Service.layer,
       OpRepo.Service.layer,
       ParentRepo.Service.layer,
@@ -248,9 +248,9 @@ const makeDevice = Effect.fnUntraced(function* () {
   );
 
   return {
-    sync: Context.get(services, GraphSyncEventLog.Service),
+    sync: Context.get(services, GraphSyncOpLog.Service),
     graph: Context.get(services, OpGraph.Service),
-    ops: Context.get(services, OpRepo.Service),
+    opRepo: Context.get(services, OpRepo.Service),
     parents: Context.get(services, ParentRepo.Service),
   };
 });

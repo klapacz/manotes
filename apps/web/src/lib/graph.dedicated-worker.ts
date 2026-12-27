@@ -21,7 +21,7 @@ import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { GraphSync } from "@manotes/shared/graph-sync/service";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
 import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/service";
-import { GraphSyncEventLog } from "@manotes/shared/graph-sync/event-log.service";
+import { GraphSyncOpLog } from "@manotes/shared/graph-sync/op-log.service";
 import { GraphDedicatedRpc, GraphDedicatedInitialMessage } from "./graph.worker-rpc";
 import { SyncStatusCloud, SyncStatusLocal } from "@manotes/shared/graph-sync/status.schema";
 import { GraphSyncStatus } from "@manotes/shared/graph-sync/status";
@@ -113,7 +113,7 @@ function makeRpcHandler(
 
         const graphSyncLayer = Layer.mergeAll(
           GraphSyncEncryption.Service.layer,
-          GraphSyncEventLog.Service.layer,
+          GraphSyncOpLog.Service.layer,
           GraphSync.Service.layer,
         ).pipe(
           Layer.provideMerge(
