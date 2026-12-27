@@ -31,7 +31,7 @@ export function RecordDiff(props: Props): JSX.Element {
   return (
     <div
       class={cx(
-        "flex flex-col gap-2",
+        "record-diff-body flex flex-col gap-2",
         !before() && "border-l-2 border-success-border bg-success-bg-subtle",
       )}
     >
@@ -162,8 +162,10 @@ function DiffSegmentView(props: {
         ),
         inline: (seg) => (
           <ReadOnlyDocView
-            doc={seg().afterDoc}
+            doc={seg().doc}
             inlineDiff={{
+              attributes: seg().attributes,
+              blocks: seg().blocks,
               insertions: seg().insertions,
               deletions: seg().deletions,
               backlinkLabels: props.backlinkLabels,

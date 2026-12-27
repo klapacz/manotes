@@ -1,7 +1,13 @@
 import type { JSX } from "@solidjs/web";
 import { defineAppSchema } from "@manotes/shared/editor.schema";
 import { BacklinkSpec } from "@manotes/shared/editor/backlink/spec";
-import type { InlineDeletion, InlineInsertion } from "@manotes/shared/record/diff";
+import {
+  RecordDiffEngine,
+  type AttributeDecoration,
+  type BlockDecoration,
+  type InlineDeletion,
+  type InlineInsertion,
+} from "@manotes/shared/record/diff";
 import { ProseKit } from "@manotes/prosekit-solid";
 import { createEditor, definePlugin, jsonFromNode, union } from "prosekit/core";
 import { defineReadonly } from "prosekit/extensions/readonly";
@@ -13,6 +19,8 @@ import { defineBacklinkRuntime } from "../../lib/editor/backlink/extension";
 import { defineStreamRefRuntime } from "../../lib/editor/stream-ref/extension";
 
 export type InlineDiffSpec = {
+  readonly attributes: readonly AttributeDecoration[];
+  readonly blocks: readonly BlockDecoration[];
   readonly insertions: readonly InlineInsertion[];
   readonly deletions: readonly InlineDeletion[];
   readonly backlinkLabels: Readonly<Record<string, string>>;
@@ -56,11 +64,11 @@ export function ReadOnlyDocView(props: {
 
       const view = editor.view;
 
-      view.dispatch(
-        view.state.tr
-          .setMeta(diffDecorationsKey, next.inlineDiff ?? null)
-          .setMeta("addToHistory", false),
-      );
+      const tr = view.state.tr
+        .setMeta(diffDecorationsKey, next.inlineDiff ?? null)
+        .setMeta("addToHistory", false);
+
+      view.dispatch(tr);
     },
   );
 
@@ -109,6 +117,69 @@ function buildDecorationSet(doc: ProseMirrorNode, spec: InlineDiffSpec): Decorat
   const decorations: Decoration[] = [];
   const serializer = createDeletedSerializer(doc.type.schema, spec.backlinkLabels);
 
+  for (const { from, to, attribute } of spec.attributes) {
+    const quote = doc.nodeAt(from)?.type.name === "blockquote";
+    RecordDiffEngine.BlockAttribute.$match(attribute, {
+      structure: ({ change }) => {
+        const label = RecordDiffEngine.Structure.$match(change, {
+          indented: ({ levels }) => (levels === 1 ? "↳ Indented" : `↳ Indented ${levels} levels`),
+          outdented: ({ levels }) => {
+            return levels === 1 ? "↰ Outdented" : `↰ Outdented ${levels} levels`;
+          },
+          moved: () => "Moved",
+          wrapped: () => (quote ? "Quoted" : "List added"),
+          unwrapped: ({ kind }) => (kind === "quote" ? "Quote removed" : "List removed"),
+        });
+
+        if (RecordDiffEngine.Structure.$is("unwrapped")(change) && change.kind === "quote") {
+          decorations.push(Decoration.node(from, to, { class: "record-diff-unquoted" }));
+
+          if (change.first) {
+            const pos = quoteLabelPosition(doc, from);
+            decorations.push(labelWidget(pos, label, "record-diff-unquoted-label"));
+          }
+
+          return;
+        }
+
+        decorations.push(labelWidget(from + 1, label));
+
+        if (RecordDiffEngine.Structure.$is("wrapped")(change)) {
+          decorations.push(Decoration.node(from, to, { "data-diff-structure": "wrapped" }));
+        }
+      },
+      collapsed: ({ after }) => {
+        decorations.push(labelWidget(from + 1, after ? "Collapsed" : "Expanded"));
+      },
+      level: ({ before, after }) => {
+        decorations.push(
+          Decoration.node(from, to, { "data-diff-level": `H${before} → H${after}` }),
+        );
+      },
+      language: ({ before, after }) => {
+        decorations.push(
+          Decoration.node(from, to, {
+            "data-diff-language": `${before || "Plain text"} → ${after || "Plain text"}`,
+          }),
+        );
+      },
+      listMarker: ({ before, after }) => {
+        decorations.push(
+          Decoration.node(from, to, {
+            "data-diff-marker": after,
+            "data-previous-marker": before,
+            "aria-description": `List marker changed from ${before} to ${after}`,
+          }),
+        );
+      },
+    });
+  }
+
+  for (const block of spec.blocks) {
+    const name = block.kind === "added" ? "record-diff-added" : "record-diff-removed";
+    decorations.push(Decoration.node(block.from, block.to, { class: name }));
+  }
+
   for (const ins of spec.insertions) {
     if (ins.from < 0 || ins.to > doc.content.size || ins.from >= ins.to) continue;
 
@@ -131,6 +202,32 @@ function buildDecorationSet(doc: ProseMirrorNode, spec: InlineDiffSpec): Decorat
   }
 
   return DecorationSet.create(doc, decorations);
+}
+
+// Keep list markers beside the item text, below the label.
+function quoteLabelPosition(doc: ProseMirrorNode, from: number) {
+  const start = doc.resolve(from);
+  let depth = start.depth;
+
+  while (depth > 0 && start.index(depth) === 0 && start.node(depth).type.name === "list") {
+    depth--;
+  }
+
+  return start.before(depth + 1);
+}
+
+function labelWidget(pos: number, label: string, className = "record-diff-label") {
+  return Decoration.widget(
+    pos,
+    () => {
+      const span = document.createElement("span");
+      span.className = className;
+      span.textContent = label;
+
+      return span;
+    },
+    { side: -1 },
+  );
 }
 
 function createDeletedSerializer(

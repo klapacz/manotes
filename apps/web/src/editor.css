@@ -278,7 +278,7 @@ img.ProseMirror-separator {
 
 .prosemirror-flat-list[data-list-kind="toggle"][data-list-collapsable][data-list-collapsed]
   > .list-content
-  > *:nth-child(n + 2) {
+  > *:nth-child(n + 2):not(:where(.record-diff-body *)) {
   display: none;
 }
 
@@ -651,6 +651,173 @@ prosekit-table-handle-drop-indicator {
 }
 
 /* ─── 4. Record diff decorations ─────────────────────────────────────────── */
+
+.ProseMirror [data-diff-level]::after,
+.ProseMirror [data-diff-language]::before {
+  font: 500 var(--text-sm) / 1.5 var(--font-sans);
+  letter-spacing: normal;
+  color: var(--color-fg-subtle);
+}
+
+.ProseMirror [data-diff-level] {
+  position: relative;
+  padding-inline-end: 4.5rem;
+}
+
+.ProseMirror [data-diff-level]::after {
+  content: attr(data-diff-level);
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block: 0;
+  margin-block: auto;
+  height: fit-content;
+  white-space: nowrap;
+}
+
+.ProseMirror [data-diff-language]::before {
+  content: attr(data-diff-language);
+  display: block;
+  margin-bottom: 0.5rem;
+  text-transform: uppercase;
+}
+
+/* Keep the real list hierarchy and align markers among siblings. */
+.record-diff-body:has(.ProseMirror > [data-diff-marker]) .ProseMirror > [data-list-kind],
+.ProseMirror :is(.list-content, blockquote):has(> [data-diff-marker]) > [data-list-kind] {
+  margin-inline-start: 2.5rem;
+}
+
+.ProseMirror [data-previous-marker]::before,
+.ProseMirror [data-previous-marker]::after {
+  position: absolute;
+  inset-inline-end: 100%;
+  top: 0.5rem;
+  color: var(--color-fg-subtle);
+  pointer-events: none;
+  content: "→";
+}
+
+.ProseMirror [data-previous-marker]::after {
+  margin-inline-end: 1.25rem;
+  margin-block-start: 0.25rem;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid currentColor;
+  border-radius: 0.2rem;
+  font: 600 0.875rem / 0.8rem var(--font-sans);
+  text-align: center;
+  content: "";
+}
+
+.ProseMirror [data-previous-marker="checked"]::after {
+  content: "✓";
+}
+
+.ProseMirror [data-previous-marker="bullet"]::after {
+  border: none;
+  background: currentColor;
+  mask: var(--prosekit-list-toggle-open-icon) center / 1.5rem no-repeat;
+}
+
+.ProseMirror :is(blockquote, .list-content, p):has(> .record-diff-label) {
+  display: flow-root;
+}
+
+.record-diff-label {
+  float: inline-end;
+  margin-block-start: 0.5rem;
+  margin-inline-start: 0.75rem;
+  font: 500 var(--text-sm) / 1.5rem var(--font-sans);
+  color: var(--color-fg-subtle);
+  user-select: none;
+}
+
+.ProseMirror p > .record-diff-label {
+  margin-block-start: 0;
+}
+
+.ProseMirror .record-diff-unquoted-label,
+.ProseMirror .record-diff-unquoted {
+  background-color: var(--color-control);
+  border-inline-start: 2px solid var(--color-border-hover);
+  padding-inline: 0.75rem;
+  margin-block: 0;
+}
+
+.ProseMirror .record-diff-unquoted-label {
+  display: block;
+  padding-block-start: 0.375rem;
+  font: 500 var(--text-sm) / 1.5 var(--font-sans);
+  color: var(--color-fg-subtle);
+  user-select: none;
+}
+
+.ProseMirror .record-diff-unquoted + .record-diff-unquoted-label {
+  margin-block-start: 0.5rem;
+}
+
+.ProseMirror :is(h1, h2, h3, h4, h5, h6).record-diff-unquoted {
+  padding-block: 0.375rem;
+}
+
+.ProseMirror pre.record-diff-unquoted {
+  border-block: 0;
+  border-inline-end: 0;
+  border-radius: 0;
+  padding-block: 0.75rem;
+}
+
+.ProseMirror .record-diff-unquoted > .list-marker {
+  inset-inline-start: 0.75rem;
+}
+
+.ProseMirror .record-diff-unquoted[data-list-kind="ordered"]::before {
+  inset-inline-end: calc(100% - 1lh - 0.75rem);
+}
+
+.ProseMirror .record-diff-unquoted[data-diff-level] {
+  padding-inline-end: 5rem;
+}
+
+.ProseMirror .record-diff-unquoted[data-diff-level]::after {
+  inset-inline-end: 0.75rem;
+}
+
+.ProseMirror blockquote[data-diff-structure="wrapped"] {
+  border-inline-start-color: var(--color-success-solid);
+}
+
+.ProseMirror [data-diff-structure="wrapped"] > .list-marker {
+  color: var(--color-success-solid);
+}
+
+.ProseMirror [data-diff-marker="checked"] > .list-marker label {
+  color: var(--color-success-fg-solid);
+}
+
+.ProseMirror [data-diff-marker="checked"] > .list-marker label input:checked {
+  background-color: var(--color-success-solid);
+  border-color: var(--color-success-solid);
+}
+
+.ProseMirror
+  [data-diff-marker="unchecked"][data-previous-marker="checked"]
+  > .list-marker
+  label
+  input {
+  background-color: var(--color-error-control);
+  border-color: var(--color-error-solid);
+}
+
+.ProseMirror .record-diff-added {
+  background-color: var(--color-success-control);
+}
+
+.ProseMirror .record-diff-removed {
+  background-color: var(--color-error-control);
+  color: var(--color-error-fg-subtle);
+  text-decoration: line-through;
+}
 
 .ProseMirror .record-diff-ins {
   background-color: var(--color-success-control);

@@ -1,9 +1,10 @@
 import type * as Model from "@manotes/model";
-import { diffArrays, type ArrayChange } from "diff";
-import { Array, Data, pipe } from "effect";
-import { ChangeSet, simplifyChanges, type TokenEncoder } from "prosemirror-changeset";
-import { Mark, type Fragment, type ProseMirrorNode } from "prosekit/pm/model";
-import { StepMap } from "prosekit/pm/transform";
+import { Array, Data, Match, Option, pipe } from "effect";
+import { Fragment, type ProseMirrorNode } from "prosekit/pm/model";
+import { BlockAlignment } from "./diff-align.internal";
+import { WrapperDiff } from "./diff-wrappers.internal";
+import { StructuralDiff } from "./diff-structure.internal";
+import { decodeResolvedAppListAttrs } from "../editor/list/spec";
 import { BacklinkSpec } from "../editor/backlink/spec";
 import { diffFields, type RecordSnapshot } from "./diff-fields.internal";
 
@@ -32,11 +33,39 @@ export type InlineDeletion = {
   readonly content: Fragment;
 };
 
+export type BlockDecoration = {
+  readonly kind: "added" | "deleted";
+  readonly from: number;
+  readonly to: number;
+};
+
+export type ListMarker = "bullet" | "checked" | "unchecked";
+
+export const Structure = StructuralDiff.Structure;
+
+export type BlockAttribute = Data.TaggedEnum<{
+  structure: { readonly change: StructuralDiff.Structure };
+  collapsed: { readonly after: boolean };
+  level: { readonly before: number; readonly after: number };
+  listMarker: { readonly before: ListMarker; readonly after: ListMarker };
+  language: { readonly before: string; readonly after: string };
+}>;
+
+export const BlockAttribute = Data.taggedEnum<BlockAttribute>();
+
+export type AttributeDecoration = {
+  readonly from: number;
+  readonly to: number;
+  readonly attribute: BlockAttribute;
+};
+
 export type BodyDiffSegment = Data.TaggedEnum<{
   unchanged: { readonly doc: ProseMirrorNode };
   unchangedSummary: { readonly count: number };
   inline: {
-    readonly afterDoc: ProseMirrorNode;
+    readonly doc: ProseMirrorNode;
+    readonly attributes: readonly AttributeDecoration[];
+    readonly blocks: readonly BlockDecoration[];
     readonly insertions: readonly InlineInsertion[];
     readonly deletions: readonly InlineDeletion[];
   };
@@ -56,41 +85,6 @@ export type BodyDiff = {
   readonly deletedBacklinkIds: readonly Model.RecordId[];
 };
 
-type DiffToken = Data.TaggedEnum<{
-  char: { readonly char: number; readonly marks: readonly Mark[] };
-  nodeStart: { readonly node: ProseMirrorNode };
-  nodeEnd: { readonly type: ProseMirrorNode["type"] };
-}>;
-
-const makeDiffToken = Data.taggedEnum<DiffToken>();
-
-/**
- * Rich ProseMirror token encoder that compares characters with marks + mark attrs,
- * node types with deeply compared node attrs + node marks, and distinct closing tokens.
- */
-export const richEncoder: TokenEncoder<DiffToken> = {
-  encodeCharacter(char: number, marks: readonly Mark[]) {
-    return makeDiffToken.char({ char, marks });
-  },
-  encodeNodeStart(node: ProseMirrorNode) {
-    return makeDiffToken.nodeStart({ node });
-  },
-  encodeNodeEnd(node: ProseMirrorNode) {
-    return makeDiffToken.nodeEnd({ type: node.type });
-  },
-  compareTokens(a, b) {
-    if (makeDiffToken.$is("char")(a)) {
-      return makeDiffToken.$is("char")(b) && a.char === b.char && Mark.sameSet(a.marks, b.marks);
-    }
-
-    if (makeDiffToken.$is("nodeStart")(a)) {
-      return makeDiffToken.$is("nodeStart")(b) && a.node.sameMarkup(b.node);
-    }
-
-    return makeDiffToken.$is("nodeEnd")(b) && a.type === b.type;
-  },
-};
-
 export function diffDocs(
   before: ProseMirrorNode,
   after: ProseMirrorNode,
@@ -98,14 +92,9 @@ export function diffDocs(
 ): BodyDiff {
   if (before.eq(after)) return { hasChanges: false, segments: [], deletedBacklinkIds: [] };
 
-  const schema = after.type.schema;
+  const segments = buildSegments(before, after, options?.contextBlocks ?? 1);
 
-  const blockDiffs = diffArrays(topBlocks(before), topBlocks(after), {
-    comparator: (a, b) => a.eq(b),
-  });
-
-  const rawSegments = buildBlockSegments(blockDiffs, schema);
-  const segments = collapseUnchangedContext(rawSegments, options?.contextBlocks ?? 1, schema);
+  if (!segments.length) return { hasChanges: false, segments: [], deletedBacklinkIds: [] };
 
   const deletedBacklinkIds = pipe(
     segments,
@@ -125,191 +114,330 @@ export function diffDocs(
 }
 
 export function snapshotEquals(a: RecordSnapshot, b: RecordSnapshot): boolean {
-  return a.doc.eq(b.doc) && diffFields(a, b).length === 0;
+  const sameBody = a.doc.eq(b.doc) || forComparison(a.doc).eq(forComparison(b.doc));
+
+  return sameBody && diffFields(a, b).length === 0;
 }
 
-type RawSegment = Data.TaggedEnum<{
-  unchangedBlock: { readonly node: ProseMirrorNode };
-  changed: { readonly segment: BodyDiffSegment };
-}>;
+type Modified = Extract<StructuralDiff.Change, { _tag: "modified" }>;
 
-const makeRawSegment = Data.taggedEnum<RawSegment>();
+// The editor stores null for automatic numbering and Markdown writes explicit
+// numbers. Only a custom start on the first sibling affects the document.
+function forComparison(parent: ProseMirrorNode): ProseMirrorNode {
+  let changed = false;
 
-function topBlocks(doc: ProseMirrorNode): ProseMirrorNode[] {
-  const blocks: ProseMirrorNode[] = [];
+  const nodes = parent.content.content.map((child, index) => {
+    if (child.type.name !== "list" && child.type.name !== "blockquote") return child;
+    let node = forComparison(child);
 
-  for (let i = 0; i < doc.childCount; i++) blocks.push(doc.child(i));
+    if (node.type.name === "list" && node.attrs.order !== null) {
+      const first = index === 0 || parent.child(index - 1).attrs.kind !== "ordered";
+      const attrs = decodeResolvedAppListAttrs(node.attrs);
 
-  return blocks;
-}
-
-function buildBlockSegments(
-  parts: readonly ArrayChange<ProseMirrorNode>[],
-  schema: ProseMirrorNode["type"]["schema"],
-): RawSegment[] {
-  const segments: RawSegment[] = [];
-
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i]!;
-    const next = parts[i + 1];
-
-    if (part.removed && next?.added) {
-      i++;
-
-      if (part.value.length === next.value.length) {
-        for (const [beforeBlock, afterBlock] of Array.zip(part.value, next.value)) {
-          const inline = tryBuildInlineSegment(beforeBlock, afterBlock, schema);
-
-          segments.push(
-            makeRawSegment.changed({
-              segment:
-                inline ??
-                makeBodyDiffSegment.stacked({
-                  beforeDoc: schema.node("doc", null, [beforeBlock]),
-                  afterDoc: schema.node("doc", null, [afterBlock]),
-                }),
-            }),
-          );
-        }
-      } else {
-        segments.push(
-          makeRawSegment.changed({
-            segment: makeBodyDiffSegment.stacked({
-              beforeDoc: schema.node("doc", null, part.value),
-              afterDoc: schema.node("doc", null, next.value),
-            }),
-          }),
-        );
+      if (!first || attrs.kind !== "ordered" || attrs.order === 1) {
+        node = node.type.create({ ...attrs, order: null }, node.content, node.marks);
       }
-
-      continue;
     }
 
-    if (part.removed) {
-      segments.push(
-        makeRawSegment.changed({
-          segment: makeBodyDiffSegment.deleted({ beforeDoc: schema.node("doc", null, part.value) }),
-        }),
-      );
-      continue;
+    if (node !== child) changed = true;
+
+    return node;
+  });
+
+  return changed ? parent.copy(Fragment.fromArray(nodes)) : parent;
+}
+
+// Each segment starts a fresh editor and CSS counter. Carry the displayed
+// number across segment boundaries, respecting a custom start on the first item.
+function numberForReview(doc: ProseMirrorNode) {
+  if (!doc.content.content.some((node) => node.attrs.kind === "ordered")) return doc;
+  let order: number | null = null;
+
+  const nodes = doc.content.content.map((node) => {
+    if (node.attrs.kind !== "ordered") {
+      order = null;
+
+      return node;
     }
 
-    if (part.added) {
-      segments.push(
-        makeRawSegment.changed({
-          segment: makeBodyDiffSegment.added({ afterDoc: schema.node("doc", null, part.value) }),
-        }),
-      );
-      continue;
+    const attrs = decodeResolvedAppListAttrs(node.attrs);
+    order = order === null ? (attrs.order ?? 1) : order + 1;
+
+    if (order === attrs.order) return node;
+
+    return node.type.create({ ...attrs, order }, node.content, node.marks);
+  });
+
+  return doc.copy(Fragment.fromArray(nodes));
+}
+
+function buildSegments(original: ProseMirrorNode, result: ProseMirrorNode, contextBlocks: number) {
+  const ranges = BlockAlignment.ranges(
+    forComparison(original).content.content,
+    forComparison(result).content.content,
+    (a, b) => a.eq(b),
+  );
+
+  const before = numberForReview(original);
+  const after = numberForReview(result);
+  const schema = after.type.schema;
+  const matcher = StructuralDiff.make();
+  const { Change } = StructuralDiff;
+
+  const segments = Array.flatMap(ranges, ({ left, right, unchanged }, index): BodyDiffSegment[] => {
+    const nodes = after.content.content.slice(right.start, right.end);
+
+    // A surviving paragraph can have lost a quote or list. Only fold context
+    // outside the changed range, where the whole original block still matches.
+    if (unchanged) {
+      const leading = index > 0 ? contextBlocks : 0;
+      const trailing = index < ranges.length - 1 ? contextBlocks : 0;
+
+      return unchangedSegments(nodes, leading, trailing, schema);
     }
 
-    for (const node of part.value) segments.push(makeRawSegment.unchangedBlock({ node }));
-  }
+    const changes = WrapperDiff.diff(
+      matcher,
+      BlockAlignment.entries(before, left.start, left.end),
+      BlockAlignment.entries(after, right.start, right.end),
+    );
+
+    if (changes && Array.isReadonlyArrayNonEmpty(changes)) {
+      const runs = Array.groupWith(changes, (a, b) => a._tag === b._tag);
+
+      const rendered = Array.flatMap(runs, (run): (BodyDiffSegment | null)[] => {
+        if (Array.every(run, Change.$is("unchanged"))) {
+          const content = Array.map(run, (change) => change.node);
+
+          return [makeBodyDiffSegment.unchanged({ doc: schema.node("doc", null, content) })];
+        }
+
+        if (Array.every(run, Change.$is("added"))) {
+          const content = Array.map(run, (change) => change.after);
+
+          return [makeBodyDiffSegment.added({ afterDoc: schema.node("doc", null, content) })];
+        }
+
+        if (Array.every(run, Change.$is("deleted"))) {
+          const content = Array.map(run, (change) => change.before);
+
+          return [makeBodyDiffSegment.deleted({ beforeDoc: schema.node("doc", null, content) })];
+        }
+
+        return [modifiedSegment(Array.filter(run, Change.$is("modified")))];
+      });
+
+      if (rendered.every((part) => part !== null)) return rendered;
+    }
+
+    // Only the original slices contain both sides after a child changes parent.
+    return [
+      makeBodyDiffSegment.stacked({
+        beforeDoc: schema.node("doc", null, before.content.content.slice(left.start, left.end)),
+        afterDoc: schema.node("doc", null, nodes),
+      }),
+    ];
+  });
+
+  const contextOnly = segments.every((segment) => {
+    return (
+      makeBodyDiffSegment.$is("unchanged")(segment) ||
+      makeBodyDiffSegment.$is("unchangedSummary")(segment)
+    );
+  });
+
+  return contextOnly ? [] : segments;
+}
+
+function unchangedSegments(
+  nodes: readonly ProseMirrorNode[],
+  leading: number,
+  trailing: number,
+  schema: ProseMirrorNode["type"]["schema"],
+): BodyDiffSegment[] {
+  const unchanged = (content: readonly ProseMirrorNode[]) => {
+    return makeBodyDiffSegment.unchanged({ doc: schema.node("doc", null, content) });
+  };
+
+  const hidden = nodes.length - leading - trailing;
+
+  if (hidden <= 1) return [unchanged(nodes)];
+
+  const segments: BodyDiffSegment[] = [];
+
+  if (leading > 0) segments.push(unchanged(nodes.slice(0, leading)));
+  segments.push(makeBodyDiffSegment.unchangedSummary({ count: hidden }));
+
+  if (trailing > 0) segments.push(unchanged(nodes.slice(-trailing)));
 
   return segments;
 }
 
-function tryBuildInlineSegment(
-  beforeBlock: ProseMirrorNode,
-  afterBlock: ProseMirrorNode,
-  schema: ProseMirrorNode["type"]["schema"],
-): BodyDiffSegment | null {
-  if (!sameBlockSkeleton(beforeBlock, afterBlock)) return null;
-
-  // Complex blocks (tables) always render stacked.
-  if (beforeBlock.type.name === "table") return null;
-
-  const beforeDoc = schema.node("doc", null, [beforeBlock]);
-  const afterDoc = schema.node("doc", null, [afterBlock]);
-
-  const changes = ChangeSet.create(beforeDoc, undefined, richEncoder).addSteps(
-    afterDoc,
-    [new StepMap([0, beforeDoc.content.size, afterDoc.content.size])],
-    null,
-  ).changes;
-
-  const simplified = simplifyChanges(changes, afterDoc);
+function modifiedSegment(changes: readonly Modified[]) {
+  const blocks: BlockDecoration[] = [];
   const insertions: InlineInsertion[] = [];
   const deletions: InlineDeletion[] = [];
+  const attributes: AttributeDecoration[] = [];
 
-  for (const ch of simplified) {
-    // Every change must stay strictly inside a single textblock on both sides,
-    // and must not touch streamRef atoms (which render stacked so Solid views stay intact).
-    if (!isPureInlineRange(beforeDoc, ch.fromA, ch.toA)) return null;
+  // Positions are relative to the review document, which also includes removed rows.
+  function visit(current: Modified, pos: number): ProseMirrorNode | null {
+    const node = build(current, pos);
 
-    if (!isPureInlineRange(afterDoc, ch.fromB, ch.toB)) return null;
+    if (!node) return null;
+    const to = pos + node.nodeSize;
 
-    if (ch.fromA < ch.toA) {
-      const content = extractInlineFragment(beforeDoc, ch.fromA, ch.toA);
-
-      if (!content) return null;
-
-      if (content.childCount > 0) deletions.push({ pos: ch.fromB, content });
+    if (current.structure) {
+      const attribute = BlockAttribute.structure({ change: current.structure });
+      attributes.push({ from: pos, to, attribute });
     }
 
-    if (ch.fromB < ch.toB) collectInlineInsertions(afterDoc, ch.fromB, ch.toB, insertions);
+    const attrs = Array.filter(current.attrs, (attr) => attr.key !== "collapsed");
+
+    if (attrs.length !== current.attrs.length) {
+      const after = decodeResolvedAppListAttrs(node.attrs).collapsed;
+      attributes.push({ from: pos, to, attribute: BlockAttribute.collapsed({ after }) });
+    }
+
+    if (attrs.length) {
+      const attribute = blockAttribute(current, attrs);
+
+      if (Option.isNone(attribute)) return null;
+      attributes.push({ from: pos, to, attribute: attribute.value });
+    }
+
+    return node;
   }
 
+  function build(current: Modified, pos: number): ProseMirrorNode | null {
+    const start = pos + 1;
+
+    if (current.after.isTextblock) {
+      for (const range of current.inline) {
+        const removed = current.before.content.cut(range.fromA, range.toA);
+        const added = current.after.content.cut(range.fromB, range.toB);
+
+        // Stream references need their live node views on both sides.
+        if (hasStreamRef(removed) || hasStreamRef(added)) return null;
+
+        const pos = start + range.fromB;
+
+        if (removed.size > 0) deletions.push({ pos, content: removed });
+
+        added.forEach((node, offset) => {
+          const from = pos + offset;
+          const kind = node.isText ? "text" : "node";
+          insertions.push({ kind, from, to: from + node.nodeSize });
+        });
+      }
+
+      return current.after;
+    }
+
+    let offset = start;
+    const children: ProseMirrorNode[] = [];
+
+    for (const child of current.children) {
+      const node = StructuralDiff.Change.$match(child, {
+        unchanged: ({ node }) => node,
+        modified: (nested) => visit(nested, offset),
+        added: ({ after }) => decorate(after, offset, "added"),
+        deleted: ({ before }) => decorate(before, offset, "deleted"),
+      });
+
+      if (!node) return null;
+      children.push(node);
+      offset += node.nodeSize;
+    }
+
+    const content = Fragment.fromArray(children);
+
+    if (!current.after.type.validContent(content)) return null;
+
+    return current.after.copy(content);
+  }
+
+  function decorate(node: ProseMirrorNode, from: number, kind: BlockDecoration["kind"]) {
+    // A deleted item in a nested run would still increment the CSS counter.
+    if (kind === "deleted" && node.attrs.kind === "ordered") return null;
+
+    // Merging two column layouts can produce a ragged table or a second header.
+    if (node.type.name === "tableCell" || node.type.name === "tableHeaderCell") return null;
+
+    if (node.type.name === "tableRow" && node.firstChild?.type.name === "tableHeaderCell") {
+      return null;
+    }
+
+    blocks.push({ kind, from, to: from + node.nodeSize });
+
+    return node;
+  }
+
+  const content: ProseMirrorNode[] = [];
+  let pos = 0;
+
+  for (const change of changes) {
+    const node = visit(change, pos);
+
+    if (!node) return null;
+    content.push(node);
+    pos += node.nodeSize;
+  }
+
+  if (!Array.isReadonlyArrayNonEmpty(content)) return null;
+
   return makeBodyDiffSegment.inline({
-    afterDoc,
+    doc: content[0].type.schema.node("doc", null, content),
+    attributes,
+    blocks,
     insertions,
     deletions,
   });
 }
 
-function sameBlockSkeleton(a: ProseMirrorNode, b: ProseMirrorNode): boolean {
-  if (!a.sameMarkup(b)) return false;
-
-  if (a.isTextblock && b.isTextblock) return true;
-
-  if (a.isLeaf || b.isLeaf) return false;
-
-  if (a.childCount !== b.childCount) return false;
-
-  for (let i = 0; i < a.childCount; i++) {
-    if (!sameBlockSkeleton(a.child(i), b.child(i))) return false;
-  }
-
-  return true;
-}
-
-function isPureInlineRange(doc: ProseMirrorNode, from: number, to: number): boolean {
-  const $from = doc.resolve(from);
-  const $to = doc.resolve(to);
-
-  if (!$from.parent.isTextblock || !$to.parent.isTextblock) return false;
-
-  if ($from.start() !== $to.start()) return false;
-
-  if (from === to) return true;
-
-  let ok = true;
-
-  doc.nodesBetween(from, to, (node) => {
-    if (!ok) return false;
-
-    if (node.isInline && node.type.name === "streamRef") {
-      ok = false;
-
-      return false;
+function blockAttribute(change: Modified, attrs: Modified["attrs"]): Option.Option<BlockAttribute> {
+  if (change.after.type.name === "list") {
+    if (!Array.every(attrs, (attr) => attr.key === "kind" || attr.key === "checked")) {
+      return Option.none();
     }
 
-    return true;
-  });
+    const before = listMarker(change.before);
+    const after = listMarker(change.after);
 
-  return ok;
-}
+    if (Option.isNone(before) || Option.isNone(after) || before.value === after.value) {
+      return Option.none();
+    }
 
-function extractInlineFragment(doc: ProseMirrorNode, from: number, to: number): Fragment | null {
-  let { openStart, openEnd, content } = doc.slice(from, to);
-
-  while (openStart > 0 && openEnd > 0 && content.childCount === 1) {
-    openStart--;
-    openEnd--;
-    content = content.child(0).content;
+    return Option.some(BlockAttribute.listMarker({ before: before.value, after: after.value }));
   }
 
-  return openStart === 0 && openEnd === 0 ? content : null;
+  const [attr] = attrs;
+
+  if (!attr || attrs.length !== 1) return Option.none();
+
+  return Match.value(attr).pipe(
+    Match.when({ key: "level", before: Match.number, after: Match.number }, ({ before, after }) => {
+      return BlockAttribute.level({ before, after });
+    }),
+    Match.when(
+      { key: "language", before: Match.string, after: Match.string },
+      ({ before, after }) => BlockAttribute.language({ before, after }),
+    ),
+    Match.option,
+  );
+}
+
+function listMarker(node: ProseMirrorNode): Option.Option<ListMarker> {
+  const attrs = decodeResolvedAppListAttrs(node.attrs);
+
+  if (attrs.kind === "toggle") return Option.some("bullet");
+
+  if (attrs.kind === "task") return Option.some(attrs.checked ? "checked" : "unchecked");
+
+  return Option.none();
+}
+
+function hasStreamRef(fragment: Fragment) {
+  return Array.some(fragment.content, (node) => node.type.name === "streamRef");
 }
 
 function collectDeletedBacklinkIds(deletions: readonly InlineDeletion[]): Model.RecordId[] {
@@ -322,81 +450,6 @@ function collectDeletedBacklinkIds(deletions: readonly InlineDeletion[]): Model.
   }
 
   return ids;
-}
-
-function collectInlineInsertions(
-  doc: ProseMirrorNode,
-  from: number,
-  to: number,
-  target: InlineInsertion[],
-): void {
-  doc.nodesBetween(from, to, (node, pos) => {
-    if (!node.isInline) return true;
-
-    const segFrom = Math.max(from, pos);
-    const segTo = Math.min(to, pos + node.nodeSize);
-
-    if (segFrom >= segTo) return false;
-
-    if (node.isText) {
-      target.push({ kind: "text", from: segFrom, to: segTo });
-    } else {
-      target.push({ kind: "node", from: pos, to: pos + node.nodeSize });
-    }
-
-    return false;
-  });
-}
-
-function collapseUnchangedContext(
-  rawSegments: readonly RawSegment[],
-  contextBlocks: number,
-  schema: ProseMirrorNode["type"]["schema"],
-): BodyDiffSegment[] {
-  if (!Array.isReadonlyArrayNonEmpty(rawSegments)) return [];
-
-  const runs = Array.groupWith(rawSegments, (a, b) => a._tag === b._tag);
-
-  return Array.flatMap(runs, (run, runIndex) => {
-    const first = Array.headNonEmpty(run);
-
-    if (makeRawSegment.$is("changed")(first)) {
-      return Array.flatMap(run, (seg) => (makeRawSegment.$is("changed")(seg) ? [seg.segment] : []));
-    }
-
-    const runNodes = Array.flatMap(run, (seg) => {
-      return makeRawSegment.$is("unchangedBlock")(seg) ? [seg.node] : [];
-    });
-
-    const hasPrevChange = runIndex > 0;
-    const hasNextChange = runIndex < runs.length - 1;
-    const leadingCount = hasPrevChange ? contextBlocks : 0;
-    const trailingCount = hasNextChange ? contextBlocks : 0;
-
-    if (runNodes.length <= leadingCount + trailingCount + 1) {
-      return [makeBodyDiffSegment.unchanged({ doc: schema.node("doc", null, runNodes) })];
-    }
-
-    const hiddenCount = runNodes.length - leadingCount - trailingCount;
-
-    return [
-      ...(leadingCount > 0
-        ? [
-            makeBodyDiffSegment.unchanged({
-              doc: schema.node("doc", null, runNodes.slice(0, leadingCount)),
-            }),
-          ]
-        : []),
-      makeBodyDiffSegment.unchangedSummary({ count: hiddenCount }),
-      ...(trailingCount > 0
-        ? [
-            makeBodyDiffSegment.unchanged({
-              doc: schema.node("doc", null, runNodes.slice(runNodes.length - trailingCount)),
-            }),
-          ]
-        : []),
-    ];
-  });
 }
 
 export * as RecordDiffEngine from "./diff";
