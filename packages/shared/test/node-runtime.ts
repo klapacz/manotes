@@ -5,7 +5,7 @@ import { EffectDbSqliteFiles } from "@manotes/effect-db-sqlite/files";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { DB } from "@manotes/shared/db.service";
 import { OpRepo } from "@manotes/shared/oplog/op.repo";
-import { EventLog } from "@manotes/shared/event-log.service";
+import { OpLog } from "@manotes/shared/op-log.service";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { Migrator } from "@manotes/shared/migrator";
@@ -97,7 +97,7 @@ export const runtimeLayer = Layer.mergeAll(
   PropDef.Service.layer,
   RuleRecord.Service.layer,
   Attrs.Service.layer,
-).pipe(Layer.provideMerge(EventLog.Service.layer), Layer.provideMerge(dbLayer));
+).pipe(Layer.provideMerge(OpLog.Service.layer), Layer.provideMerge(dbLayer));
 
 const installReactivityHooks = Effect.fn("SharedTestNodeRuntime.installReactivityHooks")(function* (
   tables: ReadonlyArray<string>,

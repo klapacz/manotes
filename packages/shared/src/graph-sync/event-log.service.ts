@@ -1,6 +1,6 @@
 import { Array, Context, Effect, Layer, Option, Schema } from "effect";
 import type { NonEmptyReadonlyArray } from "effect/Array";
-import { Oplog } from "../oplog";
+import { OpGraph } from "../op-graph";
 import { OplogDB } from "../oplog-db.service";
 import { OplogTables } from "../oplog.tables";
 import { OpRepo } from "../oplog/op.repo";
@@ -18,7 +18,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
     const db = yield* OplogDB.Service;
     const ops = yield* OpRepo.Service;
     const parents = yield* ParentRepo.Service;
-    const oplog = yield* Oplog.Service;
+    const graph = yield* OpGraph.Service;
     const encryption = yield* GraphSyncEncryption.Service;
 
     const ensureLastCommitSeqEquals = Effect.fn(
@@ -63,7 +63,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
             envelope,
           });
 
-          yield* oplog.append({
+          yield* graph.append({
             op: { ...body, id, createdAt: event.createdAt, commitSeq: event.commitSeq },
             parentIds,
           });
@@ -154,7 +154,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
       OplogDB.Service.layer,
       OpRepo.Service.layer,
       ParentRepo.Service.layer,
-      Oplog.Service.layer,
+      OpGraph.Service.layer,
       GraphSyncEncryption.Service.layer,
     ]),
   );

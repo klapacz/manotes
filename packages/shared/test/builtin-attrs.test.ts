@@ -8,7 +8,7 @@ import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { EnumOptionRepo } from "@manotes/shared/enum-option.repo";
 import { DB } from "@manotes/shared/db.service";
 import { Tables } from "@manotes/shared/db.tables";
-import { EventLog } from "@manotes/shared/event-log.service";
+import { OpLog } from "@manotes/shared/op-log.service";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
 import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/service";
 import { GraphSyncEventLog } from "@manotes/shared/graph-sync/event-log.service";
@@ -46,7 +46,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const materializer = yield* Materializer.Service;
           const options = yield* EnumOptionRepo.Service;
           const records = yield* RecordRepo.Service;
@@ -97,7 +97,7 @@ describe("Archived builtin", () => {
               });
             }
 
-            yield* events.create({
+            yield* log.create({
               recordId: RecordSchema.Id.make(input.id),
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
@@ -141,7 +141,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
 
@@ -155,7 +155,7 @@ describe("Archived builtin", () => {
             defaultValue: AttrsSchema.PropVal.cases.bool.make({ val: false }),
           });
           ProsemirrorEncode.initializeDocument({ doc, content: [{ type: "paragraph" }] });
-          yield* events.create({
+          yield* log.create({
             recordId: RecordSchema.Id.make("untitled-prop"),
             createdAt,
             payload: Y.encodeStateAsUpdate(doc),
@@ -193,7 +193,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
           const definitions = yield* PropRecordRepo.Service;
@@ -206,7 +206,7 @@ describe("Archived builtin", () => {
           };
 
           const save = (id: AttrsSchema.RecordId, doc: Y.Doc) => {
-            return events
+            return log
               .create({
                 recordId: id,
                 createdAt,
@@ -324,7 +324,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
 
@@ -336,7 +336,7 @@ describe("Archived builtin", () => {
           };
 
           const save = (id: AttrsSchema.RecordId, doc: Y.Doc) => {
-            return events
+            return log
               .create({
                 recordId: id,
                 createdAt,
@@ -508,7 +508,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
           const first = RecordSchema.Id.make("rule:first");
@@ -530,7 +530,7 @@ describe("Archived builtin", () => {
           };
 
           const save = (id: RecordSchema.Id, doc: Y.Doc) => {
-            return events.create({
+            return log.create({
               recordId: id,
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
@@ -637,7 +637,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const materializer = yield* Materializer.Service;
           const defsRepo = yield* PropDef.Service;
           const db = yield* DB.Service;
@@ -649,7 +649,7 @@ describe("Archived builtin", () => {
           );
 
           const save = () => {
-            return events
+            return log
               .create({
                 recordId: recordId,
                 createdAt,
@@ -726,7 +726,7 @@ describe("Archived builtin", () => {
       Effect.gen(function* () {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const materializer = yield* Materializer.Service;
           const repo = yield* PropRecordRepo.Service;
           const records = yield* RecordRepo.Service;
@@ -760,7 +760,7 @@ describe("Archived builtin", () => {
               yield* link.pipe(YSchema.set("prop_targets", targets));
             }
 
-            yield* events.create({
+            yield* log.create({
               recordId: AttrsSchema.RecordId.make(value._tag),
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
@@ -804,9 +804,9 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const definitions = yield* PropDef.Service;
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const records = yield* RecordRepo.Service;
-          expect(yield* events.allVisibleEdits()).toEqual([]);
+          expect(yield* log.allVisibleEdits()).toEqual([]);
           expect(yield* records.findById(BuiltinAttrs.archivedId)).toEqual(Option.none());
           expect(yield* records.findById(BuiltinAttrs.dateId)).toEqual(Option.none());
           const defs = definitions.listDefs();
@@ -823,7 +823,7 @@ describe("Archived builtin", () => {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
           const attrs = yield* Attrs.Service;
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
           const recordId = RecordSchema.Id.make("dated-note");
@@ -834,7 +834,7 @@ describe("Archived builtin", () => {
           );
 
           const save = () => {
-            return events
+            return log
               .create({
                 recordId,
                 createdAt,
@@ -892,7 +892,7 @@ describe("Archived builtin", () => {
       Effect.gen(function* () {
         const device = yield* makeDevice();
         yield* Effect.gen(function* () {
-          const events = yield* EventLog.Service;
+          const log = yield* OpLog.Service;
           const records = yield* RecordRepo.Service;
           const materializer = yield* Materializer.Service;
           const db = yield* DB.Service;
@@ -909,15 +909,15 @@ describe("Archived builtin", () => {
               payload: new Uint8Array([0, 0]),
             };
 
-            const createError = yield* events.create(event).pipe(Effect.flip);
+            const createError = yield* log.create(event).pipe(Effect.flip);
             assert(SchemaIssue.isIssue(createError));
             expect(formatIssue(createError)).toContain("Record IDs cannot start with builtin:");
           }
 
-          expect(yield* events.allVisibleEdits()).toEqual([]);
+          expect(yield* log.allVisibleEdits()).toEqual([]);
           expect(yield* records.findAllNotes().exec).toEqual([]);
 
-          yield* events.create({
+          yield* log.create({
             recordId: RecordSchema.Id.make("ordinary"),
             createdAt,
             payload: new Uint8Array([0, 0]),
@@ -929,14 +929,14 @@ describe("Archived builtin", () => {
               Query.select({ id: Tables.records.id }).pipe(Query.from(Tables.records)),
             )).map((row) => row.id),
           ).toEqual(["ordinary"]);
-          expect(yield* events.allVisibleEdits()).toHaveLength(1);
+          expect(yield* log.allVisibleEdits()).toHaveLength(1);
           expect(
             yield* db.query(
               Query.select({
                 lastAppliedLocalSeq: Tables.materializationCheckpoint.lastAppliedLocalSeq,
               }).pipe(Query.from(Tables.materializationCheckpoint)),
             ),
-          ).toEqual([{ lastAppliedLocalSeq: yield* events.getMaxLocalSeq().exec }]);
+          ).toEqual([{ lastAppliedLocalSeq: yield* log.getMaxLocalSeq().exec }]);
           expect(yield* records.findById(BuiltinAttrs.archivedId)).toEqual(Option.none());
           expect(yield* records.findById(RecordSchema.Id.make("ordinary"))).not.toEqual(
             Option.none(),

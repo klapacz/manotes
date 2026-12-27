@@ -2,7 +2,7 @@ import { RecordSchema } from "@manotes/shared/record.schema";
 import { Chunk, Data, Deferred, Effect, Layer, pipe, Queue, Context, Stream } from "effect";
 import * as Y from "yjs";
 import { ySyncPluginKey } from "y-prosemirror";
-import { EventLog } from "@manotes/shared/event-log.service";
+import { OpLog } from "@manotes/shared/op-log.service";
 import { Array, DateTime, Option } from "effect";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RecordCache } from "./record-cache.service";
@@ -26,7 +26,7 @@ export type SetupInput = { recordId: RecordSchema.Id };
 
 export class Service extends Context.Service<Service>()("EditorSyncService.Service", {
   make: Effect.gen(function* () {
-    const eventLog = yield* EventLog.Service;
+    const log = yield* OpLog.Service;
     const recordRepo = yield* RecordRepo.Service;
     const recordCache = yield* RecordCache.Service;
 
@@ -44,7 +44,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
       recordId: RecordSchema.Id,
       initialLastKnownLocalSeq: number,
     ) {
-      const updates = eventLog.streamUpdatesForRecord({
+      const updates = log.streamUpdatesForRecord({
         recordId,
         afterLocalSeq: initialLastKnownLocalSeq,
       });
@@ -72,7 +72,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
         ),
       );
 
-      yield* eventLog.create({
+      yield* log.create({
         payload: merged,
         createdAt: yield* DateTime.now,
         recordId: recordId,

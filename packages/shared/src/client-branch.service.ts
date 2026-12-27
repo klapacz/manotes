@@ -18,8 +18,8 @@ import { RecordDoc } from "./record/doc";
 import { RecordDiffEngine, type RecordSnapshot } from "./record/diff";
 import { RecordRevisions } from "./record/revisions";
 import { toLocalDateString } from "./temporal/utils";
-import { EventLog } from "./event-log.service";
-import { Oplog } from "./oplog";
+import { OpLog } from "./op-log.service";
+import { OpGraph } from "./op-graph";
 import { OplogDB } from "./oplog-db.service";
 import { OpRepo } from "./oplog/op.repo";
 import { OplogTables } from "./oplog.tables";
@@ -47,13 +47,13 @@ export const branchIdFor = (clientId: RecordSchema.Id) => {
 export class Service extends Context.Service<Service>()("ClientBranch.Service", {
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
-    const events = yield* EventLog.Service;
+    const log = yield* OpLog.Service;
     const ops = yield* OpRepo.Service;
-    const oplog = yield* Oplog.Service;
+    const graph = yield* OpGraph.Service;
 
     const snapshot = Effect.fn("ClientBranch.snapshot")(function* (branchId: OplogTables.BranchId) {
-      const baseLocalSeq = yield* events.getMaxLocalSeq().exec;
-      const mainHeads = yield* ops.findHeads({ branchId: Oplog.mainBranchId });
+      const baseLocalSeq = yield* log.getMaxLocalSeq().exec;
+      const mainHeads = yield* ops.findHeads({ branchId: OpGraph.mainBranchId });
       const clientHeads = yield* ops.findHeads({ branchId });
       const clientLocalSeq = yield* ops.getMaxLocalSeq({ branchId }).exec;
 
@@ -69,8 +69,8 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         targetHeads: base.mainHeads,
       });
 
-      const buffered = yield* EventLog.makeBuffered({
-        base: events,
+      const buffered = yield* OpLog.makeBuffered({
+        base: log,
         branchId,
         baseLocalSeq: base.baseLocalSeq,
         draftEdits,
@@ -87,7 +87,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
           () => Array.appendAll(base.mainHeads, base.clientHeads),
           Effect.fnUntraced(function* (parentIds, event) {
             const op = Struct.omit(event, ["localSeq"]);
-            yield* oplog.append({ op, parentIds });
+            yield* graph.append({ op, parentIds });
 
             return [op.id];
           }),
@@ -103,7 +103,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
     }) {
       if (heads.sourceHeads.length === 0) return [];
 
-      const opIds = yield* oplog.diff(heads);
+      const opIds = yield* graph.diff(heads);
 
       if (opIds.length === 0) return [];
 
@@ -113,14 +113,14 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
     });
 
     const streamPending = () => {
-      const activity = ops.listBranchActivity({ targetBranchId: Oplog.mainBranchId }).stream;
+      const activity = ops.listBranchActivity({ targetBranchId: OpGraph.mainBranchId }).stream;
 
       return activity.pipe(
         Stream.mapEffect(
           Effect.fnUntraced(function* (branches) {
             if (branches.length === 0) return [];
 
-            const mainHeads = yield* ops.findHeads({ branchId: Oplog.mainBranchId });
+            const mainHeads = yield* ops.findHeads({ branchId: OpGraph.mainBranchId });
             const mainOps = new Set(yield* ops.history({ heads: mainHeads }));
 
             return yield* Effect.forEach(
@@ -165,7 +165,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         return { review: Option.none(), dirty };
       }
 
-      const mainSeq = events.getMaxLocalSeq().stream;
+      const mainSeq = log.getMaxLocalSeq().stream;
 
       const dirty = Stream.zipLatest(mainSeq, clientSeq).pipe(
         Stream.map(
@@ -204,13 +204,13 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 
       // Capture the reviewed heads. Later agent runs stay pending, even if they arrive mid-review.
       const merge = Effect.fn("ClientBranch.merge")(function* () {
-        const mainLocalSeq = yield* events.getMaxLocalSeq().exec;
+        const mainLocalSeq = yield* log.getMaxLocalSeq().exec;
 
         if (mainLocalSeq !== base.baseLocalSeq) return MergeResult.Stale();
 
-        yield* oplog.merge({
+        yield* graph.merge({
           sourceHeads: base.clientHeads,
-          targetBranchId: Oplog.mainBranchId,
+          targetBranchId: OpGraph.mainBranchId,
         });
 
         return MergeResult.Merged();
@@ -224,9 +224,9 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
     Layer.provide([
-      EventLog.Service.layer,
+      OpLog.Service.layer,
       OpRepo.Service.layer,
-      Oplog.Service.layer,
+      OpGraph.Service.layer,
       OplogDB.Service.layer,
     ]),
   );

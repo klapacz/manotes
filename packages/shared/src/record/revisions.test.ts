@@ -4,7 +4,7 @@ import * as Y from "yjs";
 import { prosemirrorToYXmlFragment } from "y-prosemirror";
 import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
-import { Oplog } from "../oplog";
+import { OpGraph } from "../op-graph";
 import { OplogTables } from "../oplog.tables";
 import { RECORD_SCHEMA } from "../prosemirror/app-schema";
 import { getProsemirrorXmlFragment } from "../prosemirror/yjs";
@@ -23,7 +23,7 @@ function makeEvent(opts: {
   return OplogTables.Op.cases.edit.make({
     localSeq: opts.localSeq,
     id: OplogTables.OpId.make(`evt-${opts.localSeq}`),
-    branchId: Oplog.mainBranchId,
+    branchId: OpGraph.mainBranchId,
     recordId: opts.recordId ?? RecordSchema.Id.make("rec-1"),
     payload: opts.payload,
     createdAt: DateTime.makeUnsafe(opts.epochMs),

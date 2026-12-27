@@ -32,7 +32,7 @@ import { NodeTestRuntime } from "./node-runtime";
 import { BacklinkLabels } from "@manotes/shared/backlink-labels";
 import { CliList } from "@manotes/shared/list";
 import { OpRepo } from "@manotes/shared/oplog/op.repo";
-import { EventLog } from "@manotes/shared/event-log.service";
+import { OpLog } from "@manotes/shared/op-log.service";
 import { ExecuteApi } from "@manotes/shared/execute-api";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { YSchema } from "@manotes/shared/y-schema";
@@ -47,7 +47,7 @@ const INITIAL_MARKDOWN = dedent`
 
 type RuntimeServices =
   | DB.Service
-  | EventLog.Service
+  | OpLog.Service
   | OpRepo.Service
   | Materializer.Service
   | RecordRepo.Service
@@ -184,7 +184,7 @@ describe("ExecuteApi.editRecord", () => {
       Effect.gen(function* () {
         yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
         const ops = yield* OpRepo.Service;
-        const eventLog = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const recordRepo = yield* RecordRepo.Service;
 
         expect(yield* ops.countPending()).toBe(0);
@@ -198,7 +198,7 @@ describe("ExecuteApi.editRecord", () => {
           ]);
         `);
 
-        const events = yield* eventLog.allVisibleEdits(RECORD_ID);
+        const events = yield* log.allVisibleEdits(RECORD_ID);
         const record = yield* recordRepo.getById(RECORD_ID);
 
         const expected = `${dedent`
@@ -226,7 +226,7 @@ describe("ExecuteApi.editRecord", () => {
     await runIntegration(
       Effect.gen(function* () {
         yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
-        const eventLog = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const recordRepo = yield* RecordRepo.Service;
 
         yield* runTestScript(dedent`
@@ -234,7 +234,7 @@ describe("ExecuteApi.editRecord", () => {
           await api.editRecord("${RECORD_ID}", [{ kind: "body.replace", text: "Beta", with: "Gamma" }]);
         `);
 
-        const events = yield* eventLog.allVisibleEdits(RECORD_ID);
+        const events = yield* log.allVisibleEdits(RECORD_ID);
         const record = yield* recordRepo.getById(RECORD_ID);
 
         expect(events).toHaveLength(3);
@@ -253,7 +253,7 @@ describe("ExecuteApi.editRecord", () => {
     await runIntegration(
       Effect.gen(function* () {
         yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
-        const eventLog = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const recordRepo = yield* RecordRepo.Service;
 
         yield* runTestScript(dedent`
@@ -263,7 +263,7 @@ describe("ExecuteApi.editRecord", () => {
           ]);
         `);
 
-        const events = yield* eventLog.allVisibleEdits(RECORD_ID);
+        const events = yield* log.allVisibleEdits(RECORD_ID);
         const markdown = markdownFromContent((yield* recordRepo.getById(RECORD_ID)).content);
 
         expect(events).toHaveLength(3);
@@ -277,7 +277,7 @@ describe("ExecuteApi.editRecord", () => {
     await runIntegration(
       Effect.gen(function* () {
         yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
-        const eventLog = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const recordRepo = yield* RecordRepo.Service;
 
         yield* runTestScript(dedent`
@@ -288,7 +288,7 @@ describe("ExecuteApi.editRecord", () => {
           ]);
         `);
 
-        expect(yield* eventLog.allVisibleEdits(RECORD_ID)).toHaveLength(1);
+        expect(yield* log.allVisibleEdits(RECORD_ID)).toHaveLength(1);
         expect(markdownFromContent((yield* recordRepo.getById(RECORD_ID)).content)).toBe(
           `${INITIAL_MARKDOWN}\n`,
         );
@@ -300,7 +300,7 @@ describe("ExecuteApi.editRecord", () => {
     await runIntegration(
       Effect.gen(function* () {
         yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
-        const eventLog = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const recordRepo = yield* RecordRepo.Service;
 
         const result = yield* runTestScript(dedent`
@@ -314,7 +314,7 @@ describe("ExecuteApi.editRecord", () => {
 
         if (Result.isFailure(result)) expect(String(result.failure)).toMatch(/found 0/);
 
-        expect(yield* eventLog.allVisibleEdits(RECORD_ID)).toHaveLength(1);
+        expect(yield* log.allVisibleEdits(RECORD_ID)).toHaveLength(1);
         expect(markdownFromContent((yield* recordRepo.getById(RECORD_ID)).content)).toBe(
           `${INITIAL_MARKDOWN}\n`,
         );
@@ -326,7 +326,7 @@ describe("ExecuteApi.editRecord", () => {
     await runIntegration(
       Effect.gen(function* () {
         const seeded = yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
-        const eventLog = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const recordRepo = yield* RecordRepo.Service;
 
         const pendingMarkdown = dedent`
@@ -335,7 +335,7 @@ describe("ExecuteApi.editRecord", () => {
           Remote pending.
         `;
 
-        const pending = yield* eventLog.create({
+        const pending = yield* log.create({
           recordId: RECORD_ID,
           payload: deltaFromMarkdown(seeded.update, pendingMarkdown),
           createdAt: yield* DateTime.now,
@@ -349,7 +349,7 @@ describe("ExecuteApi.editRecord", () => {
           ]);
         `);
 
-        const events = yield* eventLog.allVisibleEdits(RECORD_ID);
+        const events = yield* log.allVisibleEdits(RECORD_ID);
         const record = yield* recordRepo.getById(RECORD_ID);
 
         expect(events).toHaveLength(3);
@@ -393,7 +393,7 @@ describe("ExecuteApi prop operations", () => {
 
         const records = yield* RecordRepo.Service;
         const ops = yield* OpRepo.Service;
-        const events = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const db = yield* DB.Service;
         const record = yield* records.getById(RECORD_ID);
         expect(record.date).toBe("2024-02-29");
@@ -425,7 +425,7 @@ describe("ExecuteApi prop operations", () => {
           ]),
         );
 
-        const updates = yield* events.allVisibleEdits(RECORD_ID);
+        const updates = yield* log.allVisibleEdits(RECORD_ID);
         expect(updates).toHaveLength(2);
         const doc = replay(updates.map((event) => event.payload));
 
@@ -478,10 +478,10 @@ describe("ExecuteApi prop operations", () => {
       `);
 
         const ops = yield* OpRepo.Service;
-        const events = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const db = yield* DB.Service;
         expect(yield* ops.countPending()).toBe(3);
-        expect(yield* events.allVisibleEdits(RECORD_ID)).toHaveLength(4);
+        expect(yield* log.allVisibleEdits(RECORD_ID)).toHaveLength(4);
         expect((yield* records.getById(RECORD_ID)).content).toEqual(before.content);
         expect(
           yield* db.query(
@@ -570,13 +570,13 @@ describe("ExecuteApi.createRecord", () => {
         `);
         const recordRepo = yield* RecordRepo.Service;
         const ops = yield* OpRepo.Service;
-        const eventLog = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const record = yield* recordRepo.getById(RecordSchema.Id.make("created-record"));
         expect(record.title).toBe("Created");
         expect(record.date).toBe("2024-02-29");
         const markdown = "# Created\n\nSee [target](./target.md).\n\nNext.\n";
         expect(markdownFromContent(record.content)).toBe(markdown);
-        const updates = yield* eventLog.allVisibleEdits(record.id);
+        const updates = yield* log.allVisibleEdits(record.id);
         expect(markdownAfterReplay(updates.map((event) => event.payload))).toBe(markdown);
         expect(yield* ops.find({ filter: { pending: true }, limit: 10 }).exec).toHaveLength(2);
       }),
@@ -634,9 +634,9 @@ describe("ExecuteApi.createRecord", () => {
         yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
         const recordRepo = yield* RecordRepo.Service;
         const ops = yield* OpRepo.Service;
-        const eventLog = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
         const before = yield* recordRepo.getById(RECORD_ID);
-        yield* eventLog.create({
+        yield* log.create({
           recordId: RecordSchema.Id.make("unmaterialized"),
           payload: fullUpdateFromMarkdown("Existing."),
           createdAt: yield* DateTime.now,
@@ -656,9 +656,7 @@ describe("ExecuteApi.createRecord", () => {
 
         expect(yield* recordRepo.getById(RECORD_ID)).toEqual(before);
         expect(yield* ops.countPending()).toBe(1);
-        expect(
-          yield* eventLog.allVisibleEdits(RecordSchema.Id.make("unmaterialized")),
-        ).toHaveLength(1);
+        expect(yield* log.allVisibleEdits(RecordSchema.Id.make("unmaterialized"))).toHaveLength(1);
       }),
     );
   });
@@ -686,7 +684,7 @@ describe("ExecuteApi.createRecord", () => {
   it("creates and edits preset records and exposes preset_default in CliList", async () => {
     await runIntegration(
       Effect.gen(function* () {
-        const events = yield* EventLog.Service;
+        const log = yield* OpLog.Service;
 
         yield* runTestScript(dedent`
           const id = await api.createRecord(
@@ -714,7 +712,7 @@ describe("ExecuteApi.createRecord", () => {
           await api.editRecord(id, [{ kind: "preset_default.set", value: false }]);
         `);
 
-        const updates = yield* events.allVisibleEdits(RecordSchema.Id.make("inbox"));
+        const updates = yield* log.allVisibleEdits(RecordSchema.Id.make("inbox"));
         expect(updates).toHaveLength(3);
         const doc = replay(updates.map((event) => event.payload));
 
@@ -1311,8 +1309,8 @@ describe("ExecuteApi.list", () => {
     await runIntegration(
       Effect.gen(function* () {
         const ops = yield* OpRepo.Service;
-        const events = yield* EventLog.Service;
-        yield* events.create({
+        const log = yield* OpLog.Service;
+        yield* log.create({
           recordId: RECORD_ID,
           payload: fullUpdateFromMarkdown("# Interrupted\n\nPending body."),
           createdAt: yield* DateTime.now,
@@ -1403,10 +1401,10 @@ function seedRecord(recordId: RecordSchema.Id, markdown: string, commitSeq = 1) 
 
   return Effect.gen(function* () {
     const ops = yield* OpRepo.Service;
-    const eventLog = yield* EventLog.Service;
+    const log = yield* OpLog.Service;
     const materializer = yield* Materializer.Service;
 
-    const event = yield* eventLog.create({
+    const event = yield* log.create({
       recordId,
       payload: update,
       createdAt: yield* DateTime.now,
@@ -1431,10 +1429,10 @@ const seedPropsRecord = Effect.fn("ExecuteApiTest.seedPropsRecord")(function* (
 
   Y.applyUpdate(doc, fullUpdateFromMarkdown(markdown));
   yield* configure(doc);
-  const events = yield* EventLog.Service;
+  const log = yield* OpLog.Service;
   const materializer = yield* Materializer.Service;
 
-  const event = yield* events.create({
+  const event = yield* log.create({
     recordId,
     payload: Y.encodeStateAsUpdate(doc),
     createdAt: yield* DateTime.now,

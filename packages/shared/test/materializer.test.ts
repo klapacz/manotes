@@ -2,7 +2,7 @@ import { RecordSchema } from "@manotes/shared/record.schema";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { DB } from "@manotes/shared/db.service";
-import { EventLog } from "@manotes/shared/event-log.service";
+import { OpLog } from "@manotes/shared/op-log.service";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { MaterializerAttrs } from "@manotes/shared/materializer/attrs.service";
 import { RecordRepo } from "@manotes/shared/record.repo";
@@ -415,9 +415,9 @@ function makeDoc() {
 
 function appendEvent(doc: Y.Doc, recordId: RecordSchema.Id, createdAt?: DateTime.Utc) {
   return Effect.gen(function* () {
-    const repo = yield* EventLog.Service;
+    const log = yield* OpLog.Service;
 
-    return yield* repo.create({
+    return yield* log.create({
       recordId,
       payload: Y.encodeStateAsUpdate(doc),
       createdAt: createdAt ?? (yield* DateTime.now),
@@ -448,7 +448,7 @@ function runIntegration(
     void,
     unknown,
     | DB.Service
-    | EventLog.Service
+    | OpLog.Service
     | Materializer.Service
     | MaterializerAttrs.Service
     | RecordRepo.Service

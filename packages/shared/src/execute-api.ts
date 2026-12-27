@@ -5,7 +5,7 @@ import * as Y from "yjs";
 import { initProseMirrorDoc, updateYFragment } from "y-prosemirror";
 import { AttrsSchema } from "./attrs.schema";
 import { DB } from "./db.service";
-import { EventLog } from "./event-log.service";
+import { OpLog } from "./op-log.service";
 import { Materializer } from "./materializer.service";
 import { RecordRepo } from "./record.repo";
 import { RECORD_SCHEMA } from "./prosemirror/app-schema";
@@ -177,7 +177,7 @@ export type Api = {
 export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   const db = yield* DB.Service;
   const recordRepo = yield* RecordRepo.Service;
-  const eventLog = yield* EventLog.Service;
+  const log = yield* OpLog.Service;
   const materializer = yield* Materializer.Service;
   const defs = yield* PropDef.Service;
   const ruleRecords = yield* RuleRecord.Service;
@@ -200,7 +200,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         // Include events left by an interrupted command before taking the snapshot.
         yield* materializer.materializeRecordUpTo({
           recordId: id,
-          upToLocalSeq: yield* eventLog.getMaxLocalSeq().exec,
+          upToLocalSeq: yield* log.getMaxLocalSeq().exec,
         });
         const found = yield* recordRepo.findByIdWithBacklinks(id);
 
@@ -222,7 +222,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         if (update === null) return;
 
         const createdAt = yield* DateTime.now;
-        const event = yield* eventLog.create({ recordId: id, payload: update, createdAt });
+        const event = yield* log.create({ recordId: id, payload: update, createdAt });
 
         // Reuse production derivation for body, attrs, and backlinks.
         // The next editRecord call sees this update even before Markdown is written.
@@ -242,7 +242,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         // An existing record may still be represented only by unmaterialized events.
         yield* materializer.materializeRecordUpTo({
           recordId: id,
-          upToLocalSeq: yield* eventLog.getMaxLocalSeq().exec,
+          upToLocalSeq: yield* log.getMaxLocalSeq().exec,
         });
         const existing = yield* recordRepo.findById(id);
 
@@ -260,7 +260,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         });
 
         const createdAt = yield* DateTime.now;
-        const event = yield* eventLog.create({ recordId: id, payload: update, createdAt });
+        const event = yield* log.create({ recordId: id, payload: update, createdAt });
 
         yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: event.localSeq });
 

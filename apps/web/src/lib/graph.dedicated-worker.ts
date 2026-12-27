@@ -8,7 +8,7 @@ import { RpcGroup, RpcServer, RpcWorker } from "effect/rpc";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { DB } from "@manotes/shared/db.service";
-import { EventLog } from "@manotes/shared/event-log.service";
+import { OpLog } from "@manotes/shared/op-log.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { MaterializedEventService } from "./materialized-event.service";
@@ -205,10 +205,10 @@ function buildServiceLayer(opts: {
     Socket.layerWebSocketConstructorGlobal,
     Layer.succeed(References.MinimumLogLevel, "Debug"),
   ).pipe(
-    // Keep DB.Config, SqlClients, and EventLog in the final layer output
+    // Keep DB.Config, SqlClients, and OpLog in the final layer output
     // because downstream effects read them directly after build.
     Layer.provide(GraphSyncConfigLayer),
-    Layer.provideMerge(EventLog.Service.layer),
+    Layer.provideMerge(OpLog.Service.layer),
     Layer.provideMerge(DBWithConfigLayer),
   );
 }

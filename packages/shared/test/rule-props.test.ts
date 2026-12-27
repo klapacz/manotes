@@ -3,7 +3,7 @@ import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { DB } from "@manotes/shared/db.service";
-import { EventLog } from "@manotes/shared/event-log.service";
+import { OpLog } from "@manotes/shared/op-log.service";
 import { CliList } from "@manotes/shared/list";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { RecordRepo } from "@manotes/shared/record.repo";
@@ -684,8 +684,8 @@ function makeNote() {
 
 function save(doc: Y.Doc, recordId: AttrsSchema.RecordId) {
   return Effect.gen(function* () {
-    const events = yield* EventLog.Service;
-    yield* events.create({
+    const log = yield* OpLog.Service;
+    yield* log.create({
       recordId,
       payload: Y.encodeStateAsUpdate(doc),
       createdAt: DateTime.makeUnsafe("2026-10-14T10:00:00Z"),
@@ -748,7 +748,7 @@ function hasPropValueState(
 type Services =
   | Attrs.Service
   | DB.Service
-  | EventLog.Service
+  | OpLog.Service
   | Materializer.Service
   | RecordRepo.Service
   | PropDef.Service

@@ -1,5 +1,5 @@
 import { Array, Boolean, Context, Effect, Layer, Order, Stream, SubscriptionRef } from "effect";
-import { Oplog } from "./oplog";
+import { OpGraph } from "./op-graph";
 import { OpRepo } from "./oplog/op.repo";
 import { OplogTables } from "./oplog.tables";
 import { RecordSchema } from "./record.schema";
@@ -8,17 +8,17 @@ type Create = Omit<OplogTables.NewEditInput, "branchId">;
 
 const makeMain = Effect.gen(function* () {
   const ops = yield* OpRepo.Service;
-  const oplog = yield* Oplog.Service;
-  const branchId = Oplog.mainBranchId;
+  const graph = yield* OpGraph.Service;
+  const branchId = OpGraph.mainBranchId;
 
-  const create = (input: Create) => oplog.edit({ ...input, branchId });
+  const create = (input: Create) => graph.edit({ ...input, branchId });
   const getMaxLocalSeq = () => ops.getMaxLocalSeq({ branchId });
 
   const visibleEdits = (range: {
     readonly recordId?: RecordSchema.Id;
     readonly afterLocalSeq: number;
     readonly upToLocalSeq: number;
-  }) => oplog.visibleEdits({ ...range, branchId });
+  }) => graph.visibleEdits({ ...range, branchId });
 
   const streamBatchMaxLocalSeq = (batch: {
     readonly afterLocalSeq: number;
@@ -30,11 +30,11 @@ const makeMain = Effect.gen(function* () {
 
 type Source = Effect.Success<typeof makeMain>;
 
-export class Service extends Context.Service<Service>()("EventLog.Service", {
+export class Service extends Context.Service<Service>()("OpLog.Service", {
   make: makeMain.pipe(Effect.map(withRecordStreams)),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
-    Layer.provide([OpRepo.Service.layer, Oplog.Service.layer]),
+    Layer.provide([OpRepo.Service.layer, OpGraph.Service.layer]),
   );
 }
 
@@ -43,7 +43,7 @@ export type Buffered = {
   readonly pendingWrites: Effect.Effect<ReadonlyArray<OplogTables.EditOp>>;
 };
 
-export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (input: {
+export const makeBuffered = Effect.fn("OpLog.makeBuffered")(function* (input: {
   readonly base: Source;
   readonly branchId: OplogTables.BranchId;
   readonly baseLocalSeq: number;
@@ -66,15 +66,15 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (input:
   const getMaxLocalSeq: Source["getMaxLocalSeq"] = () => ({
     exec: pendingWrites.pipe(
       Effect.map(position),
-      Effect.withSpan("EventLog.buffered.getMaxLocalSeq.exec"),
+      Effect.withSpan("OpLog.buffered.getMaxLocalSeq.exec"),
     ),
     stream: SubscriptionRef.changes(buffer).pipe(
       Stream.map(position),
-      Stream.withSpan("EventLog.buffered.getMaxLocalSeq.stream"),
+      Stream.withSpan("OpLog.buffered.getMaxLocalSeq.stream"),
     ),
   });
 
-  const create: Source["create"] = Effect.fn("EventLog.buffered.create")(function* (event) {
+  const create: Source["create"] = Effect.fn("OpLog.buffered.create")(function* (event) {
     const op = yield* OplogTables.NewEdit.makeEffect({ ...event, branchId: input.branchId });
 
     return yield* SubscriptionRef.modify(buffer, (writes) => {
@@ -84,7 +84,7 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (input:
     });
   });
 
-  const visibleEdits: Source["visibleEdits"] = Effect.fn("EventLog.buffered.visibleEdits")(
+  const visibleEdits: Source["visibleEdits"] = Effect.fn("OpLog.buffered.visibleEdits")(
     function* (range) {
       const baseEvents = yield* Boolean.match(range.afterLocalSeq < baseLocalSeq, {
         onFalse: () => Effect.succeed(Array.empty<OplogTables.EditOp>()),
@@ -119,7 +119,7 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (input:
   );
 
   const streamBatchMaxLocalSeq: Source["streamBatchMaxLocalSeq"] = (batch) => {
-    const trace = Stream.withSpan("EventLog.buffered.streamBatchMaxLocalSeq");
+    const trace = Stream.withSpan("OpLog.buffered.streamBatchMaxLocalSeq");
 
     // Finish replaying main up to the fork before reading the draft.
     if (batch.afterLocalSeq < baseLocalSeq) {
@@ -185,7 +185,7 @@ function withRecordStreams(source: Source) {
           return [upToLocalSeq, [edits]] as const;
         }),
       ),
-      Stream.withSpan("EventLog.streamUpdatesForRecord"),
+      Stream.withSpan("OpLog.streamUpdatesForRecord"),
     );
   };
 
@@ -209,11 +209,11 @@ function withRecordStreams(source: Source) {
         },
       ),
       Stream.changes,
-      Stream.withSpan("EventLog.streamForRecord"),
+      Stream.withSpan("OpLog.streamForRecord"),
     );
   };
 
   return { ...source, allVisibleEdits, streamUpdatesForRecord, streamForRecord };
 }
 
-export * as EventLog from "./event-log.service";
+export * as OpLog from "./op-log.service";

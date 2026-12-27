@@ -3,7 +3,7 @@ import { Array, DateTime, Effect, Layer, Option, pipe, Record, Context, Stream }
 import * as Y from "yjs";
 import { DB } from "./db.service";
 import type { OplogTables } from "./oplog.tables";
-import { EventLog } from "./event-log.service";
+import { OpLog } from "./op-log.service";
 import { MaterializationCheckpointRepo } from "./materialization-checkpoint.repo";
 import { BacklinkService } from "./materializer/backlink/service";
 import { MaterializerAttrs } from "./materializer/attrs.service";
@@ -23,7 +23,7 @@ const CATCH_UP_BATCH_SIZE = 10_000;
 export class Service extends Context.Service<Service>()("Materializer.Service", {
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
-    const eventLog = yield* EventLog.Service;
+    const log = yield* OpLog.Service;
     const recordRepo = yield* RecordRepo.Service;
     const backlinkService = yield* BacklinkService.Service;
     const attrsService = yield* MaterializerAttrs.Service;
@@ -77,7 +77,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
         if (afterLocalSeq >= input.upToLocalSeq) return;
 
-        const edits = yield* eventLog.visibleEdits({
+        const edits = yield* log.visibleEdits({
           recordId: input.recordId,
           afterLocalSeq,
           upToLocalSeq: input.upToLocalSeq,
@@ -91,7 +91,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
       afterLocalSeq: number,
       batchSize: number,
     ) {
-      const maxLocalSeq = eventLog.streamBatchMaxLocalSeq({
+      const maxLocalSeq = log.streamBatchMaxLocalSeq({
         afterLocalSeq,
         limit: batchSize,
       });
@@ -107,7 +107,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
       // Checkpoint the operation that made the edits visible, even for an empty merge.
       const upToLocalSeq = next.value;
-      const edits = yield* eventLog.visibleEdits({ afterLocalSeq, upToLocalSeq });
+      const edits = yield* log.visibleEdits({ afterLocalSeq, upToLocalSeq });
 
       const groups = pipe(
         edits,
@@ -150,7 +150,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
     // A batch may include newer events, but later writes do not extend the target.
     const catchUp = Effect.fn("MaterializerService.catchUp")(function* () {
       let lastAppliedLocalSeq = yield* checkpointRepo.getLastAppliedLocalSeq();
-      const targetLocalSeq = yield* eventLog.getMaxLocalSeq().exec;
+      const targetLocalSeq = yield* log.getMaxLocalSeq().exec;
       yield* Effect.logInfo(
         `Catching up materializer from global cursor ${lastAppliedLocalSeq} to ${targetLocalSeq}`,
       );

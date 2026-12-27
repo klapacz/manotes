@@ -1,5 +1,5 @@
 import { Array, Context, DateTime, Effect, Layer, Struct } from "effect";
-import { Oplog } from "../oplog";
+import { OpGraph } from "../op-graph";
 import { OplogDB } from "../oplog-db.service";
 import { OplogTables } from "../oplog.tables";
 import { OpRepo } from "../oplog/op.repo";
@@ -64,7 +64,7 @@ export function fromEvents(backup: GraphBackupSchema.EventBundle): GraphBackupSc
     return GraphBackupSchema.Op.cases.edit.make({
       ...event,
       id: OplogTables.OpId.make(event.id),
-      branchId: Oplog.mainBranchId,
+      branchId: OpGraph.mainBranchId,
       parentIds: previous ? [OplogTables.OpId.make(previous.id)] : [],
     });
   });

@@ -8,7 +8,7 @@ import { RecordSchema } from "./record.schema";
 
 export const mainBranchId = OplogTables.BranchId.make("main");
 
-export class Service extends Context.Service<Service>()("Oplog.Service", {
+export class Service extends Context.Service<Service>()("OpGraph.Service", {
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
     const ops = yield* OpRepo.Service;
@@ -28,9 +28,9 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
       return inserted;
     });
 
-    const append = Effect.fn("Oplog.append")(insertWithParents, db.transaction);
+    const append = Effect.fn("OpGraph.append")(insertWithParents, db.transaction);
 
-    const edit = Effect.fn("Oplog.edit")(function* (input: OplogTables.NewEditInput) {
+    const edit = Effect.fn("OpGraph.edit")(function* (input: OplogTables.NewEditInput) {
       const op = yield* OplogTables.NewEdit.makeEffect(input);
 
       const parentIds = yield* ops.findHeads({ branchId: input.branchId });
@@ -38,7 +38,7 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
       return yield* insertWithParents({ op, parentIds }).pipe(EffectTag.expect("edit"));
     }, db.transaction);
 
-    const diff = Effect.fn("Oplog.diff")(function* ({
+    const diff = Effect.fn("OpGraph.diff")(function* ({
       sourceHeads,
       targetHeads,
     }: {
@@ -51,7 +51,7 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
       return Array.filter(sourceOps, (id) => !targetOps.has(id));
     });
 
-    const visibleEdits = Effect.fn("Oplog.visibleEdits")(function* (range: {
+    const visibleEdits = Effect.fn("OpGraph.visibleEdits")(function* (range: {
       readonly branchId: OplogTables.BranchId;
       readonly recordId?: RecordSchema.Id;
       readonly afterLocalSeq: number;
@@ -90,7 +90,7 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
         .exec.pipe(EffectTag.filter("edit"));
     }, db.transaction);
 
-    const merge = Effect.fn("Oplog.merge")(function* ({
+    const merge = Effect.fn("OpGraph.merge")(function* ({
       sourceHeads,
       targetBranchId,
     }: {
@@ -126,4 +126,4 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
   );
 }
 
-export * as Oplog from "./oplog";
+export * as OpGraph from "./op-graph";
