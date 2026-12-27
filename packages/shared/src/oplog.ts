@@ -1,16 +1,4 @@
-import {
-  Array,
-  Context,
-  DateTime,
-  Effect,
-  Equal,
-  Filter,
-  Layer,
-  Option,
-  Schema,
-  Struct,
-} from "effect";
-import { nanoid } from "nanoid";
+import { Array, Context, DateTime, Effect, Equal, Filter, Layer, Option, Struct } from "effect";
 import { EffectTag } from "./effect/tag";
 import { OplogDB } from "./oplog-db.service";
 import { OplogTables } from "./oplog.tables";
@@ -19,25 +7,6 @@ import { ParentRepo } from "./oplog/parent.repo";
 import { RecordSchema } from "./record.schema";
 
 export const mainBranchId = OplogTables.BranchId.make("main");
-
-export type EditInput = {
-  readonly branchId: OplogTables.BranchId;
-  readonly recordId: RecordSchema.Id;
-  readonly payload: Uint8Array;
-  readonly createdAt: DateTime.Utc;
-  readonly id?: OplogTables.OpId;
-};
-
-export const makeEdit = Effect.fn("Oplog.makeEdit")(function* (input: EditInput) {
-  return Edit.make({
-    id: input.id ?? OplogTables.OpId.make(nanoid()),
-    branchId: input.branchId,
-    recordId: yield* Schema.decodeEffect(RecordSchema.CreateId)(input.recordId),
-    payload: input.payload,
-    createdAt: input.createdAt,
-    commitSeq: null,
-  });
-});
 
 export class Service extends Context.Service<Service>()("Oplog.Service", {
   make: Effect.gen(function* () {
@@ -61,8 +30,9 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
 
     const append = Effect.fn("Oplog.append")(insertWithParents, db.transaction);
 
-    const edit = Effect.fn("Oplog.edit")(function* (input: EditInput) {
-      const op = yield* makeEdit(input);
+    const edit = Effect.fn("Oplog.edit")(function* (input: OplogTables.NewEditInput) {
+      const op = yield* OplogTables.NewEdit.makeEffect(input);
+
       const parentIds = yield* ops.findHeads({ branchId: input.branchId });
 
       return yield* insertWithParents({ op, parentIds }).pipe(EffectTag.expect("edit"));
@@ -137,13 +107,9 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
 
       if (unmergedSourceHeads.length === 0) return Option.none();
 
-      const op = Merge.make({
-        id: OplogTables.OpId.make(nanoid()),
+      const op = OplogTables.NewMerge.make({
         branchId: targetBranchId,
         createdAt: yield* DateTime.now,
-        commitSeq: null,
-        recordId: null,
-        payload: null,
       });
 
       yield* insertWithParents({ op, parentIds: [...targetHeads, ...unmergedSourceHeads] });
@@ -158,9 +124,5 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
     Layer.provide([OplogDB.Service.layer, OpRepo.Service.layer, ParentRepo.Service.layer]),
   );
 }
-
-const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
-
-const Merge = OplogTables.Op.cases.merge.mapFields(Struct.omit(["localSeq"]));
 
 export * as Oplog from "./oplog";

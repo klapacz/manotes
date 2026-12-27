@@ -23,7 +23,7 @@ import { RecordRepo } from "@manotes/shared/record.repo";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
-import { Array, DateTime, Effect, Fiber, Layer, Option, type Scope, Stream, Struct } from "effect";
+import { Array, DateTime, Effect, Fiber, Layer, Option, type Scope, Stream } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { Query } from "effect-qb";
@@ -32,7 +32,6 @@ import * as Y from "yjs";
 import { NodeTestRuntime } from "./node-runtime";
 
 describe("operation parents and branch heads", () => {
-  const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
   const main = OplogTables.BranchId.make("main");
   const draft = OplogTables.BranchId.make("draft");
   const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
@@ -560,13 +559,12 @@ describe("operation parents and branch heads", () => {
   });
 
   function edit(id: string, branchId: OplogTables.BranchId): OpRepo.Insert {
-    return Edit.make({
+    return OplogTables.NewEdit.make({
       id: OplogTables.OpId.make(id),
       branchId,
       recordId: RecordSchema.Id.make("note"),
       payload: encodeParagraph(id),
       createdAt,
-      commitSeq: null,
     });
   }
 });

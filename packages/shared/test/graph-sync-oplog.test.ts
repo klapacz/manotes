@@ -9,7 +9,7 @@ import { OplogTables } from "@manotes/shared/oplog.tables";
 import { OpRepo } from "@manotes/shared/oplog/op.repo";
 import { ParentRepo } from "@manotes/shared/oplog/parent.repo";
 import { RecordSchema } from "@manotes/shared/record.schema";
-import { Array, Context, DateTime, Effect, Layer, Option, Stream, Struct } from "effect";
+import { Array, Context, DateTime, Effect, Layer, Option, Stream } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { NodeTestRuntime } from "./node-runtime";
@@ -17,8 +17,6 @@ import { NodeTestRuntime } from "./node-runtime";
 const main = OplogTables.BranchId.make("main");
 
 const draft = OplogTables.BranchId.make("draft");
-
-const Edit = OplogTables.Op.cases.edit.mapFields(Struct.omit(["localSeq"]));
 
 const note = {
   recordId: RecordSchema.Id.make("note"),
@@ -65,11 +63,10 @@ it("syncs a draft and a merge while keeping later draft work out of main", async
       yield* phone.sync.applyCommittedEvents(yield* commitPending(laptop.sync));
 
       const x = yield* laptop.oplog.append({
-        op: Edit.make({
+        op: OplogTables.NewEdit.make({
           ...note,
           id: OplogTables.OpId.make("x"),
           branchId: draft,
-          commitSeq: null,
         }),
         parentIds: [a.id],
       });

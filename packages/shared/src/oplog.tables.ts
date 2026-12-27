@@ -1,5 +1,6 @@
 import { Column, Index, PrimaryKey, Table, Type } from "effect-qb";
-import { Record, Schema } from "effect";
+import { Effect, Record, Schema } from "effect";
+import { nanoid } from "nanoid";
 import * as Sqlite from "effect-qb/sqlite";
 import { RecordSchema } from "./record.schema";
 
@@ -29,6 +30,29 @@ export type Op = typeof Op.Type;
 export type EditOp = typeof Op.cases.edit.Type;
 
 export type MergeOp = typeof Op.cases.merge.Type;
+
+const defaultNull = Schema.Null.pipe(Schema.withConstructorDefault(Effect.succeed(null)));
+
+const newOp = {
+  id: OpId.pipe(Schema.withConstructorDefault(Effect.sync(() => OpId.make(nanoid())))),
+  commitSeq: defaultNull,
+  branchId: BranchId,
+  createdAt: Schema.DateTimeUtc,
+};
+
+export const NewEdit = Schema.TaggedStruct("edit", {
+  ...newOp,
+  recordId: RecordSchema.CreateId,
+  payload: Schema.Uint8Array,
+});
+
+export type NewEditInput = Omit<Schema.Struct.MakeIn<typeof NewEdit.fields>, "_tag" | "commitSeq">;
+
+export const NewMerge = Schema.TaggedStruct("merge", {
+  ...newOp,
+  recordId: defaultNull,
+  payload: defaultNull,
+});
 
 export const OpTag = Schema.Literals(Record.keys(Op.cases));
 

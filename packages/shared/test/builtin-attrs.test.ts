@@ -30,9 +30,10 @@ import {
   Match,
   Predicate,
   Schema,
+  SchemaIssue,
 } from "effect";
 import { Reactivity } from "effect/reactivity";
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 import * as Y from "yjs";
 import { NodeTestRuntime } from "./node-runtime";
 
@@ -922,6 +923,8 @@ describe("Archived builtin", () => {
   });
 
   it("rejects builtin-prefixed IDs before inserting events", async () => {
+    const formatIssue = SchemaIssue.makeFormatterDefault();
+
     await run(
       Effect.gen(function* () {
         const device = yield* makeDevice();
@@ -944,7 +947,8 @@ describe("Archived builtin", () => {
             };
 
             const createError = yield* events.create(event).pipe(Effect.flip);
-            expect(createError._tag).toBe("SchemaError");
+            assert(SchemaIssue.isIssue(createError));
+            expect(formatIssue(createError)).toContain("Record IDs cannot start with builtin:");
           }
 
           expect(yield* events.allVisibleEdits()).toEqual([]);

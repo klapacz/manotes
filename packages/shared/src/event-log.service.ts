@@ -4,7 +4,7 @@ import { OpRepo } from "./oplog/op.repo";
 import { OplogTables } from "./oplog.tables";
 import { RecordSchema } from "./record.schema";
 
-type Create = Omit<Oplog.EditInput, "branchId">;
+type Create = Omit<OplogTables.NewEditInput, "branchId">;
 
 const makeMain = Effect.gen(function* () {
   const ops = yield* OpRepo.Service;
@@ -70,7 +70,7 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (input:
   );
 
   const create: Source["create"] = Effect.fn("EventLog.buffered.create")(function* (event) {
-    const op = yield* Oplog.makeEdit({ ...event, branchId: input.branchId });
+    const op = yield* OplogTables.NewEdit.makeEffect({ ...event, branchId: input.branchId });
 
     return yield* SubscriptionRef.modify(buffer, (writes) => {
       const created = { ...op, localSeq: draftEndLocalSeq + writes.length + 1 };
