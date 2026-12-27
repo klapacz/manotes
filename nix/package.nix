@@ -36,6 +36,10 @@ stdenv.mkDerivation (finalAttrs: {
       ../apps/cli/src
       ../apps/cli/vite.config.ts
       ../apps/cli/tsconfig.json
+      ../packages/api/package.json
+      ../packages/api/tsconfig.json
+      ../packages/api/vite.config.ts
+      ../packages/api/src
       ../packages/client/package.json
       ../packages/client/tsconfig.json
       ../packages/client/vite.config.ts
@@ -78,6 +82,7 @@ stdenv.mkDerivation (finalAttrs: {
   buildPhase = ''
     runHook preBuild
     pnpm --filter @manotes/effect-db-sqlite build
+    pnpm exec vp run @manotes/shared#build
     pnpm exec vp run @manotes/client#build
     pnpm --filter @manotes/cli build
     runHook postBuild

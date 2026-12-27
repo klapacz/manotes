@@ -996,7 +996,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         });
 
         yield* Effect.gen(function* () {
-          const api: ExecuteApi.Api = yield* ExecuteApi.makeApi();
+          const api: ExecuteApi.HostApi = yield* ExecuteApi.makeApi();
           const beforeList = yield* Effect.promise(() => api.list());
           expect(beforeList.map((item) => item.id)).toEqual([existingId]);
 

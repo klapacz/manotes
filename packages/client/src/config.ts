@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
-import { McpEncryption } from "@manotes/shared/mcp/encryption";
-import { McpToken } from "@manotes/shared/mcp/token";
+import { McpEncryption } from "@manotes/api/mcp/encryption";
+import { McpToken } from "@manotes/api/mcp/token";
 import {
   Config as EffectConfig,
   Data,

@@ -1,11 +1,10 @@
+import * as ManotesApi from "@manotes/api";
 import { Schema } from "effect";
 import type { UnknownNodeJSON } from "./node-json";
 
-export const Id = Schema.NonEmptyString.pipe(Schema.brand("RecordId"));
+export { RecordId as Id } from "@manotes/api";
 
-export type Id = typeof Id.Type;
-
-export const CreateId = Id.pipe(
+export const CreateId = ManotesApi.RecordId.pipe(
   Schema.check(
     Schema.makeFilter((id) => {
       return id.startsWith("builtin:") ? "Record IDs cannot start with builtin:" : undefined;

@@ -1,47 +1,13 @@
+import * as ManotesApi from "@manotes/api";
 import { Query } from "effect-qb";
-import { Context, Effect, Layer, Schema, Record, Struct } from "effect";
-import { AttrsSchema } from "./attrs.schema";
+import { Context, Effect, Layer, Schema, Struct } from "effect";
 import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
-import { RecordSchema } from "./record.schema";
 
-export const Defs = Struct.evolve(AttrsSchema.PropVal.cases, {
-  text: (schema) => defSchema(schema),
-  number: (schema) => defSchema(schema),
-  bool: (schema) => defSchema(schema),
-  date: (schema) => defSchema(schema),
-  enum: (schema) => defSchema(schema),
-  link: (schema) => {
-    return defSchema(schema).mapFields((fields) => ({
-      ...fields,
-      prop_targets: Schema.NullOr(AttrsSchema.TargetFilter),
-    }));
-  },
-});
+export { PropDefs as Defs, PropDef as ValidDef, type PropDef as Def } from "@manotes/api";
 
-function defSchema<const Tag extends AttrsSchema.PropValTag, const Value extends Schema.Constraint>(
-  value: Schema.TaggedStruct<Tag, { readonly val: Value }>,
-) {
-  return Schema.Struct({
-    id: RecordSchema.Id,
-    title: Schema.NullOr(Schema.String),
-    prop_type: Schema.NullOr(AttrsSchema.PropValTag).pipe(Schema.decodeTo(value.fields._tag)),
-    prop_default: Schema.NullOr(value),
-  });
-}
-
-export const ValidDef = Schema.Union(Record.values(Defs));
-
-type DefByTag = {
-  [K in AttrsSchema.PropValTag]: (typeof Defs)[K]["Type"];
-};
-
-export type Def<Tag extends AttrsSchema.PropValTag = AttrsSchema.PropValTag> = {
-  [K in Tag]: DefByTag[K] & { readonly prop_type: K };
-}[Tag];
-
-const decodeDefs = Schema.decodeUnknownEffect(Schema.Array(ValidDef));
+const decodeDefs = Schema.decodeUnknownEffect(Schema.Array(ManotesApi.PropDef));
 
 export class Service extends Context.Service<Service>()("PropRecordRepo.Service", {
   make: Effect.gen(function* () {

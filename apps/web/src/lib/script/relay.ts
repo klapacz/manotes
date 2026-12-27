@@ -1,8 +1,8 @@
 import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import type { GraphSyncMessages } from "@manotes/shared/graph-sync/contract/messages";
 import { GraphSyncRelay } from "@manotes/shared/graph-sync/relay";
-import { McpEncryption } from "@manotes/shared/mcp/encryption";
-import { McpRelay } from "@manotes/shared/mcp/relay";
+import { McpEncryption } from "@manotes/api/mcp/encryption";
+import { McpRelay } from "@manotes/api/mcp/relay";
 import { Array, Effect, Layer, Option, pipe, Schema, Semaphore } from "effect";
 import type { Aead, SecureRandom } from "effect/crypto";
 import { ScriptRun } from "./run";

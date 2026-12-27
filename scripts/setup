@@ -59,6 +59,7 @@ nix build .#virtua-vendor --out-link apps/web/vendor/virtua
 # The extension's postinstall imports shared package outputs.
 vp install --frozen-lockfile --ignore-scripts
 vp run @manotes/effect-db-sqlite#build
+vp run @manotes/shared#build
 vp run @manotes/client#build
 vp run @manotes/sql-sqlite-wasm#build
 pnpm rebuild --pending

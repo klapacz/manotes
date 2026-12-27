@@ -2,7 +2,7 @@ import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { Console, Effect, Exit, Result } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { ExecuteApi, type Api } from "@manotes/shared/execute-api";
+import { ExecuteApi, type HostApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import { NodeTestRuntime } from "./node-runtime";
 import { CliList } from "@manotes/shared/list";
@@ -427,10 +427,10 @@ describe("ExecuteScript.run", () => {
 
 function makeApi() {
   return {
-    list: vi.fn<Api["list"]>(async () => []),
-    listProps: vi.fn<Api["listProps"]>(async () => []),
-    editRecord: vi.fn<Api["editRecord"]>(async () => undefined),
-    createRecord: vi.fn<Api["createRecord"]>(
+    list: vi.fn<HostApi["list"]>(async () => []),
+    listProps: vi.fn<HostApi["listProps"]>(async () => []),
+    editRecord: vi.fn<HostApi["editRecord"]>(async () => undefined),
+    createRecord: vi.fn<HostApi["createRecord"]>(
       async (init) => init.id ?? RecordSchema.Id.make("generated-id"),
     ),
   };

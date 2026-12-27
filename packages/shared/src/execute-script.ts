@@ -1,13 +1,12 @@
-import { RecordSchema } from "./record.schema";
+import * as ManotesApi from "@manotes/api";
 import type {
   CodemodeSandboxBase,
   CodemodeSandboxBaseOptions,
   CodemodeTool,
 } from "@earendil-works/pi-codemode/portable";
 import { Console, Context, Data, Effect, Schema } from "effect";
-import { ExecuteApi, type Api } from "./execute-api";
+import type { HostApi } from "./execute-api";
 import { CliList } from "./list";
-import { RecordRepo } from "./record.repo";
 
 /** Hosts provide the VM runtime, e.g. Node worker threads or a browser Web Worker. */
 export class Sandbox extends Context.Service<
@@ -24,7 +23,7 @@ export class ScriptExecutionError extends Data.TaggedError("ExecuteScript.Script
 export const run = Effect.fn("ExecuteScript.run")(function* (
   source: string,
   scriptPath: string,
-  api: Api,
+  api: HostApi,
 ) {
   const sandboxes = yield* Sandbox;
   const pending: Promise<unknown>[] = [];
@@ -76,7 +75,7 @@ export const run = Effect.fn("ExecuteScript.run")(function* (
 });
 
 function createGlobals(
-  api: Api,
+  api: HostApi,
   pending: Promise<unknown>[],
   output: Console.Console,
 ): CodemodeTool[] {
@@ -140,22 +139,14 @@ function createGlobals(
 
 const decodeValue = Schema.decodeUnknownEffect(Schema.UndefinedOr(Schema.Json));
 
-const decodeEditRecordArgs = Schema.decodeUnknownSync(
-  Schema.Tuple([RecordSchema.Id, Schema.Array(ExecuteApi.UpdateOp)]),
-);
+const decodeEditRecordArgs = Schema.decodeUnknownSync(ManotesApi.EditRecordArgs);
 
-const decodeCreateRecordArgs = Schema.decodeUnknownSync(
-  Schema.Tuple([ExecuteApi.CreateInit, Schema.Array(ExecuteApi.CreateOp)]),
-);
+const decodeCreateRecordArgs = Schema.decodeUnknownSync(ManotesApi.CreateRecordArgs);
 
-const decodeListArgs = Schema.decodeUnknownSync(
-  Schema.Tuple([Schema.optionalKey(Schema.NullOr(RecordRepo.ListOpts))]),
-);
+const decodeListArgs = Schema.decodeUnknownSync(ManotesApi.ListArgs);
 
-const decodeListPropsArgs = Schema.decodeUnknownSync(Schema.Tuple([]));
+const decodeListPropsArgs = Schema.decodeUnknownSync(ManotesApi.ListPropsArgs);
 
-const decodeShowListArgs = Schema.decodeUnknownSync(
-  Schema.Tuple([CliList.Format, Schema.Array(CliList.Item)]),
-);
+const decodeShowListArgs = Schema.decodeUnknownSync(ManotesApi.ShowListArgs);
 
 export * as ExecuteScript from "./execute-script";

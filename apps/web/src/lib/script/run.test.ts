@@ -1,11 +1,11 @@
 import { BrowserCrypto } from "@effect/platform-browser";
 import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { ExecuteScript } from "@manotes/shared/execute-script";
-import type { Api } from "@manotes/shared/execute-api";
+import type { HostApi } from "@manotes/shared/execute-api";
 import { GraphSyncMessages } from "@manotes/shared/graph-sync/contract/messages";
 import { GraphSyncRelay } from "@manotes/shared/graph-sync/relay";
-import { McpEncryption } from "@manotes/shared/mcp/encryption";
-import { McpRelay } from "@manotes/shared/mcp/relay";
+import { McpEncryption } from "@manotes/api/mcp/encryption";
+import { McpRelay } from "@manotes/api/mcp/relay";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { Console, Context, Deferred, Effect, Fiber, Layer, Option, Schema } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -61,7 +61,7 @@ const runScript = (source: string, label: string) => {
 };
 
 describe("ScriptRun.run", () => {
-  const dummyApi: Api = {
+  const dummyApi: HostApi = {
     list: vi.fn(),
     listProps: vi.fn(),
     editRecord: vi.fn(),
@@ -126,7 +126,7 @@ describe("ScriptRun.run", () => {
 
   it("publishes the branch and keeps a false return value separate from logs", async () => {
     const script = "console.log('hello world'); return false;";
-    mockRun.mockImplementation((source: string, label: string, api: Api) => {
+    mockRun.mockImplementation((source: string, label: string, api: HostApi) => {
       return Effect.gen(function* () {
         expect(source).toBe(script);
         expect(label).toBe("agent");

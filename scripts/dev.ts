@@ -53,6 +53,7 @@ const launch = Effect.fn("Dev.launch")(function* (
   };
 
   const packages = [
+    "@manotes/api",
     "@manotes/effect-qb-sqlite",
     "@manotes/shared",
     "@manotes/sql-sqlite-wasm",

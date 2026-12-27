@@ -1,5 +1,5 @@
-import { McpEncryption } from "@manotes/shared/mcp/encryption";
-import { McpRelay } from "@manotes/shared/mcp/relay";
+import { McpEncryption } from "@manotes/api/mcp/encryption";
+import { McpRelay } from "@manotes/api/mcp/relay";
 import { Data, Effect, Redacted, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { HttpBody, HttpClient, HttpClientResponse } from "effect/http";

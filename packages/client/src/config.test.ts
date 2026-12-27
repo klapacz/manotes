@@ -2,7 +2,7 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { NodeServices } from "@effect/platform-node";
-import { McpToken } from "@manotes/shared/mcp/token";
+import { McpToken } from "@manotes/api/mcp/token";
 import { ConfigProvider, Effect, Redacted, Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { ClientConfig } from "./config";

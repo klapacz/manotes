@@ -172,6 +172,9 @@ importers:
       '@lucide/solid':
         specifier: 1.77.0
         version: 1.77.0(solid-js@2.0.3)
+      '@manotes/api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@manotes/prosekit-solid':
         specifier: workspace:*
         version: link:../../packages/prosekit-solid
@@ -359,6 +362,9 @@ importers:
       '@effect/sql-sqlite-do':
         specifier: 'catalog:'
         version: 4.1.5(effect@4.1.5)
+      '@manotes/api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@manotes/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -385,11 +391,24 @@ importers:
         specifier: 7.0.0-dev.20260707.2
         version: 7.0.0-dev.20260707.2
 
+  packages/api:
+    dependencies:
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.5
+    devDependencies:
+      '@types/node':
+        specifier: ^25.9.1
+        version: 25.9.6
+      vite-plus:
+        specifier: 'catalog:'
+        version: 0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@27.4.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1)
+
   packages/client:
     dependencies:
-      '@manotes/shared':
+      '@manotes/api':
         specifier: 'workspace:'
-        version: link:../shared
+        version: link:../api
       effect:
         specifier: 'catalog:'
         version: 4.1.5
@@ -506,6 +525,9 @@ importers:
       '@earendil-works/pi-codemode':
         specifier: ^1.2.0
         version: 1.2.0
+      '@manotes/api':
+        specifier: workspace:*
+        version: link:../api
       '@manotes/effect-db-sqlite':
         specifier: workspace:*
         version: link:../effect-db-sqlite

@@ -1,4 +1,4 @@
-import { McpToken } from "@manotes/shared/mcp/token";
+import { McpToken } from "@manotes/api/mcp/token";
 import { Effect } from "effect";
 import { Base64 } from "effect/encoding";
 import { createMemo, Show } from "solid-js";

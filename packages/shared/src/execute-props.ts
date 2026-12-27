@@ -1,7 +1,7 @@
-import { Array, Effect, Match, Option, Record, Result, Schema, Stream, pipe } from "effect";
+import type * as ManotesApi from "@manotes/api";
+import { Array, Effect, Match, Option, Record, Result, Stream, pipe } from "effect";
 import { AttrsSchema } from "./attrs.schema";
 import { Attrs } from "./attrs.service";
-import { PropRecordRepo } from "./prop-record.repo";
 import { PropValidation } from "./prop-validation";
 import { RecordRepo } from "./record.repo";
 import { RecordSchema } from "./record.schema";
@@ -10,31 +10,10 @@ import { RuleMatches } from "./rule-matches";
 import { RuleProps } from "./rule-props";
 import type * as Y from "yjs";
 
-export const SetOp = Schema.Struct({
-  kind: Schema.Literal("prop.set"),
-  propId: RecordSchema.Id,
-  ruleId: Schema.optionalKey(RecordSchema.Id),
-  value: AttrsSchema.PropVal,
-});
-
-export type SetOp = typeof SetOp.Type;
-
-export const ClearOp = Schema.Struct({
-  kind: Schema.Literal("prop.clear"),
-  propId: RecordSchema.Id,
-  ruleId: Schema.optionalKey(RecordSchema.Id),
-});
-
-export type ClearOp = typeof ClearOp.Type;
-
-export const Op = Schema.Union([SetOp, ClearOp]);
-
-export type Op = typeof Op.Type;
-
 export const apply = Effect.fn("ExecuteProps.apply")(function* (opts: {
   readonly doc: Y.Doc;
   readonly recordId: RecordSchema.Id;
-  readonly op: Op;
+  readonly op: ManotesApi.PropOp;
 }) {
   const attrs = yield* Attrs.Service;
   const prop = { doc: opts.doc, propId: opts.op.propId };
@@ -56,47 +35,6 @@ export const apply = Effect.fn("ExecuteProps.apply")(function* (opts: {
     Match.exhaustive,
   );
 });
-
-export const ValueState = Schema.TaggedUnion({
-  Unset: {},
-  Valid: { value: AttrsSchema.PropVal },
-  Invalid: { value: Schema.optionalKey(AttrsSchema.PropVal) },
-});
-
-export type ValueState = typeof ValueState.Type;
-
-export const Value = Schema.Struct({
-  state: ValueState,
-  label: Schema.NullOr(Schema.String),
-});
-
-export type Value = typeof Value.Type;
-
-export const Entry = Schema.Struct({
-  propId: RecordSchema.Id,
-  label: Schema.String,
-  def: Schema.NullOr(PropRecordRepo.ValidDef),
-  expectation: Schema.NullOr(AttrsSchema.RuleExpectation),
-  value: Value,
-});
-
-export type Entry = typeof Entry.Type;
-
-export const RuleGroup = Schema.Struct({
-  ruleId: RecordSchema.Id,
-  label: Schema.String,
-  status: Schema.Literals(["Matching", "Unmatched", "Unavailable"]),
-  props: Schema.Array(Entry),
-});
-
-export type RuleGroup = typeof RuleGroup.Type;
-
-export const Groups = Schema.Struct({
-  top: Schema.Array(Entry),
-  groups: Schema.Array(RuleGroup),
-});
-
-export type Groups = typeof Groups.Type;
 
 export const readDefault = Effect.fn("ExecuteProps.readDefault")(function* (opts: {
   readonly type: AttrsSchema.PropValTag | null;
@@ -195,7 +133,7 @@ export const readGroups = Effect.fn("ExecuteProps.readGroups")(function* (opts: 
 export function toValue(opts: {
   readonly state: Attrs.ValueState<AttrsSchema.PropVal>;
   readonly labels: ReadonlyMap<RecordSchema.Id, string>;
-}): Value {
+}): ManotesApi.DisplayValue {
   if (Attrs.ValueState.$is("Unset")(opts.state)) return { state: opts.state, label: null };
 
   return {
@@ -213,7 +151,7 @@ export function toValue(opts: {
 export function toEntry(opts: {
   readonly prop: RuleProps.Prop;
   readonly labels: ReadonlyMap<RecordSchema.Id, string>;
-}): Entry {
+}): ManotesApi.PropEntry {
   return {
     propId: opts.prop.propId,
     label: Option.match(opts.prop.def, {
@@ -229,7 +167,7 @@ export function toEntry(opts: {
 export function toGroups(opts: {
   readonly groups: RuleProps.EditorGroups;
   readonly labels: ReadonlyMap<RecordSchema.Id, string>;
-}): Groups {
+}): ManotesApi.PropGroups {
   return {
     top: Record.collect(opts.groups.top.props, (_, prop) => toEntry({ prop, labels: opts.labels })),
     groups: Record.collect(opts.groups.groups, (_, group) => ({

@@ -5,7 +5,7 @@ export default defineConfig({
     tasks: {
       build: {
         command: "vp pack",
-        dependsOn: ["@manotes/shared#build"],
+        dependsOn: ["@manotes/api#build"],
       },
     },
   },

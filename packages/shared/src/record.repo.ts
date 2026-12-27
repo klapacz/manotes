@@ -1,3 +1,4 @@
+import type * as ManotesApi from "@manotes/api";
 import { Query, Table } from "effect-qb";
 import { RecordDateExpr } from "./record/date-expr.internal";
 import { RecordFilter } from "./record/filter";
@@ -26,13 +27,7 @@ import type * as Sqlite from "effect-qb/sqlite";
 
 type QueryError = Sqlite.Executor.SqliteExecutorError | Sqlite.Errors.SqliteReadQueryError;
 
-export const ListOpts = Schema.Struct({
-  filter: Schema.optionalKey(AttrsSchema.Filter),
-  sort: Schema.optionalKey(Schema.Literals(["date", "updated"])),
-  limit: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
-});
-
-export type ListOpts = typeof ListOpts.Type;
+export { ListOpts } from "@manotes/api";
 
 export type ListRecord = Types.MergeRight<
   Omit<Tables.Record, "materializedYUpdate" | "lastAppliedLocalSeq" | "attrs_valid">,
@@ -183,7 +178,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     });
 
     const list = Effect.fn("RecordRepo.list")(function* (
-      opts: ListOpts = {},
+      opts: ManotesApi.ListOpts = {},
       metadata: RecordFilter.Metadata = {},
     ): Effect.fn.Return<readonly ListRecord[], QueryError> {
       const rules = metadata.rules ?? [];

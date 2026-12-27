@@ -1,9 +1,9 @@
+import type * as ManotesApi from "@manotes/api";
 import { RecordSchema } from "./record.schema";
 import { Array, DateTime, Effect, Match, Option, Record, Result, Schema } from "effect";
 import { nanoid } from "nanoid";
 import * as Y from "yjs";
 import { initProseMirrorDoc, updateYFragment } from "y-prosemirror";
-import { AttrsSchema } from "./attrs.schema";
 import { DB } from "./db.service";
 import { OpLogWriter } from "./op-log-writer.service";
 import { OpLog } from "./op-log.service";
@@ -20,144 +20,9 @@ import { RuleRecord } from "./rule-record.service";
 import { Attrs } from "./attrs.service";
 import { ExecuteProps } from "./execute-props";
 
-const CreateNoteInit = Schema.TaggedStruct("note", {
-  id: Schema.optionalKey(RecordSchema.Id),
-});
+export { CreateInit, CreateOp, UpdateOp } from "@manotes/api";
 
-const CreatePresetInit = Schema.TaggedStruct("preset", {
-  id: Schema.optionalKey(RecordSchema.Id),
-  preset_filter: AttrsSchema.Filter,
-  preset_default: Schema.optionalKey(Schema.Boolean),
-});
-
-const CreatePropInit = Schema.Union([
-  createPropInit(AttrsSchema.PropVal.cases.text),
-  createPropInit(AttrsSchema.PropVal.cases.number),
-  createPropInit(AttrsSchema.PropVal.cases.bool),
-  createPropInit(AttrsSchema.PropVal.cases.date),
-  createPropInit(AttrsSchema.PropVal.cases.enum),
-  createPropInit(AttrsSchema.PropVal.cases.link).mapFields((fields) => ({
-    ...fields,
-    prop_targets: Schema.optionalKey(AttrsSchema.TargetFilter),
-  })),
-]).pipe(Schema.toTaggedUnion("prop_type"));
-
-const CreateRuleInit = Schema.TaggedStruct("rule", {
-  id: Schema.optionalKey(RecordSchema.Id),
-  rule_targets: AttrsSchema.TargetFilter,
-  rule_storage: Schema.optionalKey(AttrsSchema.RuleStorage),
-  rule_expects: Schema.optionalKey(Schema.Record(RecordSchema.Id, AttrsSchema.RuleExpectation)),
-});
-
-const CreateOwnedInit = Schema.TaggedStruct("owned", {
-  id: Schema.optionalKey(RecordSchema.Id),
-  owned_type: Schema.Literal("enum_option"),
-  owned_parent: RecordSchema.Id,
-});
-
-export const CreateInit = Schema.Union([
-  CreateNoteInit,
-  CreatePresetInit,
-  CreatePropInit,
-  CreateRuleInit,
-  CreateOwnedInit,
-]);
-
-export type CreateInit = typeof CreateInit.Type;
-
-const AppendOp = Schema.Struct({
-  kind: Schema.Literal("body.append"),
-  markdown: Schema.String,
-});
-
-const ReplaceOp = Schema.Struct({
-  kind: Schema.Literal("body.replace"),
-  text: Schema.String,
-  with: Schema.String,
-  occurrence: Schema.optionalKey(
-    Schema.Union([Schema.Literal("all"), Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))]),
-  ),
-});
-
-const PresetFilterSetOp = Schema.Struct({
-  kind: Schema.Literal("preset_filter.set"),
-  value: AttrsSchema.Filter,
-});
-
-const PresetDefaultSetOp = Schema.Struct({
-  kind: Schema.Literal("preset_default.set"),
-  value: Schema.Boolean,
-});
-
-const PropTypeSetOp = Schema.Struct({
-  kind: Schema.Literal("prop_type.set"),
-  value: AttrsSchema.PropValTag,
-});
-
-const PropDefaultSetOp = Schema.Struct({
-  kind: Schema.Literal("prop_default.set"),
-  value: AttrsSchema.PropVal,
-});
-
-const PropDefaultClearOp = Schema.Struct({
-  kind: Schema.Literal("prop_default.clear"),
-});
-
-const PropTargetsSetOp = Schema.Struct({
-  kind: Schema.Literal("prop_targets.set"),
-  value: AttrsSchema.TargetFilter,
-});
-
-const PropTargetsClearOp = Schema.Struct({
-  kind: Schema.Literal("prop_targets.clear"),
-});
-
-const RuleStorageSetOp = Schema.Struct({
-  kind: Schema.Literal("rule_storage.set"),
-  value: AttrsSchema.RuleStorage,
-});
-
-const RuleTargetsSetOp = Schema.Struct({
-  kind: Schema.Literal("rule_targets.set"),
-  value: AttrsSchema.TargetFilter,
-});
-
-const RuleExpectsSetOp = Schema.Struct({
-  kind: Schema.Literal("rule_expects.set"),
-  propId: RecordSchema.Id,
-  value: AttrsSchema.RuleExpectation,
-});
-
-const RuleExpectsClearOp = Schema.Struct({
-  kind: Schema.Literal("rule_expects.clear"),
-  propId: RecordSchema.Id,
-});
-
-const AttrEditOp = Schema.Union([
-  PresetFilterSetOp,
-  PresetDefaultSetOp,
-  PropTypeSetOp,
-  PropDefaultSetOp,
-  PropDefaultClearOp,
-  PropTargetsSetOp,
-  PropTargetsClearOp,
-  RuleStorageSetOp,
-  RuleTargetsSetOp,
-  RuleExpectsSetOp,
-  RuleExpectsClearOp,
-]);
-
-type AttrOp = ExecuteProps.Op | typeof AttrEditOp.Type;
-
-export const CreateOp = Schema.Union([AppendOp, ExecuteProps.SetOp]);
-
-export type CreateOp = typeof CreateOp.Type;
-
-export const UpdateOp = Schema.Union([CreateOp, ReplaceOp, ExecuteProps.ClearOp, AttrEditOp]);
-
-export type UpdateOp = typeof UpdateOp.Type;
-
-export type Api = {
+export type HostApi = {
   readonly list: (
     options?: RecordRepo.ListOpts,
     signal?: AbortSignal,
@@ -165,12 +30,12 @@ export type Api = {
   readonly listProps: (signal?: AbortSignal) => Promise<readonly PropRecordRepo.Def[]>;
   readonly editRecord: (
     id: RecordSchema.Id,
-    ops: readonly UpdateOp[],
+    ops: readonly ManotesApi.UpdateOp[],
     signal?: AbortSignal,
   ) => Promise<void>;
   readonly createRecord: (
-    init: CreateInit,
-    ops: readonly CreateOp[],
+    init: ManotesApi.CreateInit,
+    ops: readonly ManotesApi.CreateOp[],
     signal?: AbortSignal,
   ) => Promise<RecordSchema.Id>;
 };
@@ -193,7 +58,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
 
   const editRecord = Effect.fn("ExecuteApi.editRecord")(function* (
     id: RecordSchema.Id,
-    ops: readonly UpdateOp[],
+    ops: readonly ManotesApi.UpdateOp[],
   ) {
     // Read, edit, and save in one SQLite transaction. A concurrent writer cannot
     // slip between a separate stale check and the insert; a lock conflict fails.
@@ -234,8 +99,8 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   });
 
   const createRecord = Effect.fn("ExecuteApi.createRecord")(function* (
-    init: CreateInit,
-    ops: readonly CreateOp[],
+    init: ManotesApi.CreateInit,
+    ops: readonly ManotesApi.CreateOp[],
   ) {
     const id = yield* Schema.decodeEffect(RecordSchema.CreateId)(init.id ?? nanoid());
 
@@ -298,22 +163,10 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         { signal },
       );
     },
-  } satisfies Api;
+  } satisfies HostApi;
 });
 
-function createPropInit<
-  const Tag extends AttrsSchema.PropValTag,
-  const Value extends Schema.Constraint,
->(value: Schema.TaggedStruct<Tag, { readonly val: Value }>) {
-  return Schema.TaggedStruct("prop", {
-    id: Schema.optionalKey(RecordSchema.Id),
-    prop_type: value.fields._tag,
-    prop_default: Schema.optionalKey(value),
-    prop_targets: Schema.optionalKey(Schema.Never),
-  });
-}
-
-function resolveOps(ops: readonly UpdateOp[]) {
+function resolveOps(ops: readonly ManotesApi.UpdateOp[]) {
   const [body, attr] = Array.partition(ops, (op) => {
     if (op.kind === "body.append" || op.kind === "body.replace") return Result.succeed(op);
 
@@ -325,7 +178,7 @@ function resolveOps(ops: readonly UpdateOp[]) {
 
 const initializeAttrs = Effect.fn("ExecuteApi.initializeAttrs")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly init: CreateInit;
+  readonly init: ManotesApi.CreateInit;
 }) {
   const attrs = yield* Attrs.Service;
 
@@ -382,7 +235,7 @@ const initializeAttrs = Effect.fn("ExecuteApi.initializeAttrs")(function* (opts:
 const applyAttrOp = Effect.fn("ExecuteApi.applyAttrOp")(function* (opts: {
   readonly doc: Y.Doc;
   readonly recordId: RecordSchema.Id;
-  readonly op: AttrOp;
+  readonly op: ManotesApi.AttrOp;
 }) {
   const attrs = yield* Attrs.Service;
 
@@ -432,9 +285,9 @@ const applyAttrOp = Effect.fn("ExecuteApi.applyAttrOp")(function* (opts: {
 
 const createInitialUpdate = Effect.fn("ExecuteApi.createInitialUpdate")(function* (opts: {
   readonly recordId: RecordSchema.Id;
-  readonly init: CreateInit;
+  readonly init: ManotesApi.CreateInit;
   readonly body: readonly EditDocument.Edit[];
-  readonly attr: readonly AttrOp[];
+  readonly attr: readonly ManotesApi.AttrOp[];
 }) {
   // Creation must persist the empty paragraph too; a date edit alone has no body.
   const doc = yield* Effect.try({
@@ -469,7 +322,7 @@ const createUpdate = Effect.fn("ExecuteApi.createUpdate")(function* (opts: {
   readonly recordId: RecordSchema.Id;
   readonly snapshot: RecordRepo.MaterializedYUpdate;
   readonly body: readonly EditDocument.Edit[];
-  readonly attr: readonly AttrOp[];
+  readonly attr: readonly ManotesApi.AttrOp[];
   readonly backlinkLabels: ReadonlyMap<RecordSchema.Id, string>;
 }) {
   if (opts.body.length === 0 && opts.attr.length === 0) return null;

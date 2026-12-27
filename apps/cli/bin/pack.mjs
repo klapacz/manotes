@@ -24,6 +24,7 @@ await build({
   target: "node22.19",
   format: "esm",
   alias: {
+    "@manotes/api": path.resolve(app, "../../packages/api/src"),
     "@manotes/client": path.resolve(app, "../../packages/client/src"),
     "@manotes/shared": path.resolve(app, "../../packages/shared/src"),
     "@manotes/effect-db-sqlite": path.resolve(app, "../../packages/effect-db-sqlite/src"),

@@ -1,9 +1,9 @@
+import * as ManotesApi from "@manotes/api";
 import { RecordSchema } from "./record.schema";
 import { describe, expect, it } from "vite-plus/test";
 import { CliList } from "./list";
 import { AttrsSchema } from "./attrs.schema";
 import { Attrs } from "./attrs.service";
-import { ExecuteProps } from "./execute-props";
 import { PropRecordRepo } from "./prop-record.repo";
 
 const itemFields = {
@@ -24,7 +24,7 @@ const header = "Plan record-1 2026-11-08";
 
 const propId = RecordSchema.Id.make("flag");
 
-const flag = ExecuteProps.Entry.make({
+const flag = ManotesApi.PropEntry.make({
   propId,
   label: "Flag",
   def: PropRecordRepo.Defs.bool.make({
@@ -42,7 +42,7 @@ const flag = ExecuteProps.Entry.make({
 
 const settingsFields = { ...itemFields, markdown: "", snippets: [] };
 
-const unset = ExecuteProps.Value.make({ state: Attrs.ValueState.Unset(), label: null });
+const unset = ManotesApi.DisplayValue.make({ state: Attrs.ValueState.Unset(), label: null });
 
 describe("CliList.format", () => {
   it.each([

@@ -1,4 +1,4 @@
-import { McpToken } from "@manotes/shared/mcp/token";
+import { McpToken } from "@manotes/api/mcp/token";
 import { Effect, Option, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import GraphRegistryDurableObject from "../graph-registry/durable-object.ts";

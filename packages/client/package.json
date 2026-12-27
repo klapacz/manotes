@@ -10,7 +10,7 @@
     "dev": "vp pack --watch --no-clean"
   },
   "dependencies": {
-    "@manotes/shared": "workspace:",
+    "@manotes/api": "workspace:",
     "effect": "catalog:"
   },
   "devDependencies": {

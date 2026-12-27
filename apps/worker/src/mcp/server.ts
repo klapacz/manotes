@@ -1,4 +1,4 @@
-import { McpRelay } from "@manotes/shared/mcp/relay";
+import { McpRelay } from "@manotes/api/mcp/relay";
 import { Duration, Effect, Exit, Layer, Match, Option, Schema, Scope } from "effect";
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { Console, Effect } from "effect";
 import { expect, it, vi } from "vite-plus/test";
-import type { Api } from "@manotes/shared/execute-api";
+import type { HostApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import { NodeTestRuntime } from "./node-runtime";
 import { CliList } from "@manotes/shared/list";
@@ -16,7 +16,7 @@ it("lists active tasks by state and priority using the task script", async () =>
   if (source === undefined) throw new Error("Missing task board script");
 
   const api = {
-    list: vi.fn<Api["list"]>(async () => {
+    list: vi.fn<HostApi["list"]>(async () => {
       return [
         task("HIGH", "in-progress", "high"),
         { ...task("TODO", "todo", "mid"), title: "Write CLI docs" },
@@ -25,9 +25,9 @@ it("lists active tasks by state and priority using the task script", async () =>
         { ...task("MISS", "todo", "low"), props: { top: [], groups: [] } },
       ];
     }),
-    listProps: vi.fn<Api["listProps"]>(async () => []),
-    editRecord: vi.fn<Api["editRecord"]>(async () => undefined),
-    createRecord: vi.fn<Api["createRecord"]>(async () => RecordSchema.Id.make("unused")),
+    listProps: vi.fn<HostApi["listProps"]>(async () => []),
+    editRecord: vi.fn<HostApi["editRecord"]>(async () => undefined),
+    createRecord: vi.fn<HostApi["createRecord"]>(async () => RecordSchema.Id.make("unused")),
   };
 
   const output: string[] = [];

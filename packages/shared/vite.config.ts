@@ -5,7 +5,7 @@ export default defineConfig({
     tasks: {
       build: {
         command: "vp pack",
-        dependsOn: ["@manotes/effect-qb-sqlite#build"],
+        dependsOn: ["@manotes/api#build", "@manotes/effect-qb-sqlite#build"],
       },
     },
   },

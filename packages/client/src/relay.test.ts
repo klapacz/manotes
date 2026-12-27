@@ -1,7 +1,7 @@
 import { NodeCrypto } from "@effect/platform-node";
-import { McpEncryption } from "@manotes/shared/mcp/encryption";
-import { McpRelay } from "@manotes/shared/mcp/relay";
-import { McpToken } from "@manotes/shared/mcp/token";
+import { McpEncryption } from "@manotes/api/mcp/encryption";
+import { McpRelay } from "@manotes/api/mcp/relay";
+import { McpToken } from "@manotes/api/mcp/token";
 import { Effect, Layer, Predicate, Redacted, Result, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { describe, expect, it } from "vite-plus/test";

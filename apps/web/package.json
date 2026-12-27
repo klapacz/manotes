@@ -17,6 +17,7 @@
     "@fontsource/bitter": "^5.2.10",
     "@hono/standard-validator": "^0.2.2",
     "@lucide/solid": "1.77.0",
+    "@manotes/api": "workspace:*",
     "@manotes/prosekit-solid": "workspace:*",
     "@manotes/shared": "workspace:*",
     "@manotes/sql-sqlite-wasm": "workspace:*",

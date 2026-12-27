@@ -14,7 +14,7 @@ import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
-import { McpEncryption } from "@manotes/shared/mcp/encryption";
+import { McpEncryption } from "@manotes/api/mcp/encryption";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import * as Y from "yjs";
 import type { EditorPool } from "./editor-pool";
