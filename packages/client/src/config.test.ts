@@ -5,18 +5,18 @@ import { NodeServices } from "@effect/platform-node";
 import { McpToken } from "@manotes/shared/mcp/token";
 import { ConfigProvider, Effect, Redacted, Result } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { CliConfig } from "./cli.config";
+import { ClientConfig } from "./config";
 
-describe("CliConfig.RelayUrl", () => {
+describe("ClientConfig.RelayUrl", () => {
   it("extracts origin and token from a valid relay URL and round-trips", async () => {
     const token = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "graph-42" });
     const raw = `https://manotes.example/relay/${token}`;
 
-    const parsed = await Effect.runPromise(CliConfig.decodeRelayUrl(raw));
+    const parsed = await Effect.runPromise(ClientConfig.decodeRelayUrl(raw));
 
     expect(parsed.origin).toBe("https://manotes.example");
     expect(parsed.pathname[1].graphId).toBe("graph-42");
-    expect(CliConfig.encodeRelayUrl(parsed)).toBe(raw);
+    expect(ClientConfig.encodeRelayUrl(parsed)).toBe(raw);
   });
 
   it("rejects non-relay paths, extra segments, and malformed tokens", async () => {
@@ -29,13 +29,13 @@ describe("CliConfig.RelayUrl", () => {
       "ftp://manotes.example/relay/abc",
       "not-a-url",
     ]) {
-      const result = await Effect.runPromise(CliConfig.decodeRelayUrl(raw).pipe(Effect.result));
+      const result = await Effect.runPromise(ClientConfig.decodeRelayUrl(raw).pipe(Effect.result));
       expect(Result.isFailure(result)).toBe(true);
     }
   });
 });
 
-describe("CliConfig storage", () => {
+describe("ClientConfig storage", () => {
   it("saves multiple named graphs with 0600 permissions and loads them by name", async () => {
     await withTempConfigHome(async (configHome, provider) => {
       const tokenA = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "g-a" });
@@ -47,21 +47,21 @@ describe("CliConfig storage", () => {
 
       await Effect.runPromise(
         Effect.gen(function* () {
-          yield* CliConfig.saveGraph("manotes", {
-            url: yield* CliConfig.decodeRelayUrl(urlA),
+          yield* ClientConfig.saveGraph("manotes", {
+            url: yield* ClientConfig.decodeRelayUrl(urlA),
             key: Redacted.make(keyA),
           });
-          yield* CliConfig.saveGraph("personal", {
-            url: yield* CliConfig.decodeRelayUrl(urlB),
+          yield* ClientConfig.saveGraph("personal", {
+            url: yield* ClientConfig.decodeRelayUrl(urlB),
             key: Redacted.make(keyB),
           });
 
-          const loadedA = yield* CliConfig.getGraph("manotes");
-          const loadedB = yield* CliConfig.getGraph("personal");
+          const loadedA = yield* ClientConfig.getGraph("manotes");
+          const loadedB = yield* ClientConfig.getGraph("personal");
 
-          expect(CliConfig.encodeRelayUrl(loadedA.url)).toBe(urlA);
+          expect(ClientConfig.encodeRelayUrl(loadedA.url)).toBe(urlA);
           expect(Redacted.value(loadedA.key)).toEqual(keyA);
-          expect(CliConfig.encodeRelayUrl(loadedB.url)).toBe(urlB);
+          expect(ClientConfig.encodeRelayUrl(loadedB.url)).toBe(urlB);
           expect(Redacted.value(loadedB.key)).toEqual(keyB);
         }).pipe(Effect.provide(ConfigProvider.layer(provider)), Effect.provide(NodeServices.layer)),
       );
@@ -74,7 +74,7 @@ describe("CliConfig storage", () => {
   it("fails with GraphNotFoundError for an unknown graph name", async () => {
     await withTempConfigHome(async (_configHome, provider) => {
       const result = await Effect.runPromise(
-        CliConfig.getGraph("missing").pipe(
+        ClientConfig.getGraph("missing").pipe(
           Effect.provide(ConfigProvider.layer(provider)),
           Effect.provide(NodeServices.layer),
           Effect.result,
@@ -84,7 +84,7 @@ describe("CliConfig storage", () => {
       expect(Result.isFailure(result)).toBe(true);
 
       if (!Result.isFailure(result)) return;
-      expect(result.failure).toBeInstanceOf(CliConfig.GraphNotFoundError);
+      expect(result.failure).toBeInstanceOf(ClientConfig.GraphNotFoundError);
       expect(result.failure.message).toContain('Graph "missing" is not configured');
     });
   });

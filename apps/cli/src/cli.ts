@@ -1,4 +1,6 @@
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
+import { ClientConfig } from "@manotes/client/config";
+import { ClientRelay } from "@manotes/client/relay";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import {
   Console,
@@ -14,8 +16,6 @@ import {
 } from "effect";
 import { Argument, CliError, Command, Flag } from "effect/cli";
 import { FetchHttpClient } from "effect/http";
-import { CliConfig } from "./cli.config";
-import { CliRelay } from "./cli.relay";
 import { CliUrl } from "./url";
 
 const graphFlag = Flag.String("graph").pipe(
@@ -31,14 +31,14 @@ const add = Command.make(
       Argument.withDescription("Local alias for this graph."),
     ),
     url: Flag.String("url").pipe(
-      Flag.withSchema(CliConfig.RelayUrl),
+      Flag.withSchema(ClientConfig.RelayUrl),
       Flag.withDescription("Relay URL from a client record in Manotes."),
     ),
     key: Flag.Redacted("key").pipe(
       Flag.mapEffect(
         flow(
           Redacted.value,
-          Schema.decodeEffect(CliConfig.ClientKey),
+          Schema.decodeEffect(ClientConfig.ClientKey),
           Effect.mapError(() => {
             return new CliError.InvalidValue({
               kind: "flag",
@@ -53,7 +53,7 @@ const add = Command.make(
     ),
   },
   Effect.fn("Cli.add")(function* ({ name, url, key }) {
-    yield* CliConfig.saveGraph(name, { url, key });
+    yield* ClientConfig.saveGraph(name, { url, key });
     yield* Console.log(`Saved graph "${name}".`);
   }),
 ).pipe(Command.withDescription("Save a graph's relay URL and client key."));
@@ -73,14 +73,14 @@ const execute = Command.make(
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const stdio = yield* Stdio.Stdio;
-    const entry = yield* CliConfig.getGraph(graph);
+    const entry = yield* ClientConfig.getGraph(graph);
 
     const source = yield* Option.match(script, {
       onNone: () => stdio.stdin.pipe(Stream.decodeText(), Stream.mkString),
       onSome: (file) => fs.readFileString(path.resolve(file)),
     });
 
-    const answer = yield* CliRelay.execute(entry, source);
+    const answer = yield* ClientRelay.execute(entry, source);
 
     for (const line of answer.output) yield* Console.log(line);
 
@@ -119,7 +119,7 @@ const url = Command.make(
     ),
   },
   Effect.fn("Cli.url")(function* ({ graph, id, open }) {
-    const entry = yield* CliConfig.getGraph(graph);
+    const entry = yield* ClientConfig.getGraph(graph);
 
     const href = CliUrl.make(
       { origin: entry.url.origin, graphId: entry.url.pathname[1].graphId },

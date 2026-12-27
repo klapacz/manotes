@@ -71,7 +71,7 @@ const encodeConfigFile = Schema.encodeEffect(ConfigFile);
 
 const decodeConfigFile = Schema.decodeEffect(ConfigFile);
 
-export class GraphNotFoundError extends Data.TaggedError("CliConfig.GraphNotFoundError")<{
+export class GraphNotFoundError extends Data.TaggedError("ClientConfig.GraphNotFoundError")<{
   readonly name: string;
   readonly path: string;
 }> {
@@ -80,7 +80,7 @@ export class GraphNotFoundError extends Data.TaggedError("CliConfig.GraphNotFoun
   }
 }
 
-export const saveGraph = Effect.fn("CliConfig.saveGraph")(function* (
+export const saveGraph = Effect.fn("ClientConfig.saveGraph")(function* (
   name: string,
   entry: GraphEntry,
 ) {
@@ -100,7 +100,7 @@ export const saveGraph = Effect.fn("CliConfig.saveGraph")(function* (
   yield* fs.writeFileString(filePath, `${encoded}\n`, { mode: 0o600 });
 });
 
-export const getGraph = Effect.fn("CliConfig.getGraph")(function* (name: string) {
+export const getGraph = Effect.fn("ClientConfig.getGraph")(function* (name: string) {
   const filePath = yield* resolveConfigPath();
   const current = yield* readConfig(filePath);
   const entry = current.graphs[name];
@@ -110,7 +110,7 @@ export const getGraph = Effect.fn("CliConfig.getGraph")(function* (name: string)
   return entry;
 });
 
-const resolveConfigPath = Effect.fn("CliConfig.resolveConfigPath")(function* () {
+const resolveConfigPath = Effect.fn("ClientConfig.resolveConfigPath")(function* () {
   const path = yield* Path.Path;
 
   const xdgConfigHome = yield* EffectConfig.option(
@@ -122,7 +122,7 @@ const resolveConfigPath = Effect.fn("CliConfig.resolveConfigPath")(function* () 
   return path.join(baseDir, "manotes", "config.json");
 });
 
-const readConfig = Effect.fn("CliConfig.readConfig")(function* (filePath: string) {
+const readConfig = Effect.fn("ClientConfig.readConfig")(function* (filePath: string) {
   const fs = yield* FileSystem.FileSystem;
 
   if (!(yield* fs.exists(filePath))) return { graphs: {} } satisfies Config;
@@ -130,4 +130,4 @@ const readConfig = Effect.fn("CliConfig.readConfig")(function* (filePath: string
   return yield* fs.readFileString(filePath).pipe(Effect.flatMap(decodeConfigFile));
 });
 
-export * as CliConfig from "./cli.config";
+export * as ClientConfig from "./config";

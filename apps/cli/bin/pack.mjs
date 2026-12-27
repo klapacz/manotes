@@ -23,9 +23,8 @@ await build({
   platform: "node",
   target: "node22.19",
   format: "esm",
-  // Keep the sandbox's worker and WASM files in their installed npm packages.
-  external: ["@earendil-works/pi-codemode", "ws"],
   alias: {
+    "@manotes/client": path.resolve(app, "../../packages/client/src"),
     "@manotes/shared": path.resolve(app, "../../packages/shared/src"),
     "@manotes/effect-db-sqlite": path.resolve(app, "../../packages/effect-db-sqlite/src"),
     "@manotes/effect-qb-sqlite": path.resolve(app, "../../packages/effect-qb-sqlite/src"),
@@ -56,10 +55,6 @@ await writeFile(
       license: "MIT",
       bin: { manotes: "dist/cli.mjs" },
       engines: manifest.engines,
-      dependencies: {
-        "@earendil-works/pi-codemode": manifest.dependencies["@earendil-works/pi-codemode"],
-        ws: manifest.dependencies.ws,
-      },
     },
     null,
     2,

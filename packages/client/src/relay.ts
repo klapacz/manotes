@@ -3,7 +3,7 @@ import { McpRelay } from "@manotes/shared/mcp/relay";
 import { Data, Effect, Redacted, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { HttpBody, HttpClient, HttpClientResponse } from "effect/http";
-import { CliConfig } from "./cli.config";
+import { ClientConfig } from "./config";
 
 const encodeRequest = Schema.encodeSync(McpRelay.RequestPayloadFromJson);
 
@@ -17,7 +17,7 @@ const decodeHttpResponse = HttpClientResponse.schemaBodyJson(McpRelay.HttpRespon
 
 const decodeHttpError = HttpClientResponse.schemaBodyJson(McpRelay.HttpError);
 
-export class RelayError extends Data.TaggedError("CliRelay.RelayError")<{
+export class RelayError extends Data.TaggedError("ClientRelay.RelayError")<{
   readonly reason: string;
 }> {
   override get message() {
@@ -25,8 +25,8 @@ export class RelayError extends Data.TaggedError("CliRelay.RelayError")<{
   }
 }
 
-export const execute = Effect.fn("CliRelay.execute")(function* (
-  graph: CliConfig.GraphEntry,
+export const execute = Effect.fn("ClientRelay.execute")(function* (
+  graph: ClientConfig.GraphEntry,
   script: string,
 ) {
   const random = yield* SecureRandom.SecureRandom;
@@ -40,7 +40,7 @@ export const execute = Effect.fn("CliRelay.execute")(function* (
     aad: McpRelay.requestAad(requestId),
   }).pipe(Effect.map(encodeEnvelope));
 
-  const response = yield* http.post(CliConfig.encodeRelayUrl(graph.url), {
+  const response = yield* http.post(ClientConfig.encodeRelayUrl(graph.url), {
     body: HttpBody.jsonUnsafe({ requestId, envelope } satisfies McpRelay.HttpRequest),
   });
 
@@ -65,4 +65,4 @@ export const execute = Effect.fn("CliRelay.execute")(function* (
   return yield* decodeAnswer(plaintext);
 });
 
-export * as CliRelay from "./cli.relay";
+export * as ClientRelay from "./relay";

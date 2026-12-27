@@ -5,15 +5,15 @@ import { McpToken } from "@manotes/shared/mcp/token";
 import { Effect, Layer, Predicate, Redacted, Result, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { describe, expect, it } from "vite-plus/test";
-import { CliConfig } from "./cli.config";
-import { CliRelay } from "./cli.relay";
+import { ClientConfig } from "./config";
+import { ClientRelay } from "./relay";
 
-describe("CliRelay.execute", () => {
+describe("ClientRelay.execute", () => {
   it("encrypts the script request, posts it to the relay URL, and decrypts the answer", async () => {
     const key = new Uint8Array(32).fill(7);
     const token = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "graph-1" });
     const rawUrl = `https://manotes.example/relay/${token}`;
-    const url = await Effect.runPromise(CliConfig.decodeRelayUrl(rawUrl));
+    const url = await Effect.runPromise(ClientConfig.decodeRelayUrl(rawUrl));
     const script = 'console.log("hi"); return { title: null };';
     const response = { output: ["hi"], error: null, value: { title: null } };
 
@@ -54,7 +54,7 @@ describe("CliRelay.execute", () => {
     });
 
     const answer = await Effect.runPromise(
-      CliRelay.execute({ url, key: Redacted.make(key) }, script).pipe(
+      ClientRelay.execute({ url, key: Redacted.make(key) }, script).pipe(
         Effect.provide(Layer.succeed(HttpClient.HttpClient, fakeHttp)),
         Effect.provide(NodeCrypto.layer),
       ),
@@ -68,7 +68,7 @@ describe("CliRelay.execute", () => {
     const token = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "graph-1" });
 
     const url = await Effect.runPromise(
-      CliConfig.decodeRelayUrl(`https://manotes.example/relay/${token}`),
+      ClientConfig.decodeRelayUrl(`https://manotes.example/relay/${token}`),
     );
 
     const fakeHttp = HttpClient.make((request) => {
@@ -84,7 +84,7 @@ describe("CliRelay.execute", () => {
     });
 
     const result = await Effect.runPromise(
-      CliRelay.execute({ url, key: Redacted.make(key) }, "1").pipe(
+      ClientRelay.execute({ url, key: Redacted.make(key) }, "1").pipe(
         Effect.provide(Layer.succeed(HttpClient.HttpClient, fakeHttp)),
         Effect.provide(NodeCrypto.layer),
         Effect.result,
@@ -94,7 +94,7 @@ describe("CliRelay.execute", () => {
     expect(Result.isFailure(result)).toBe(true);
 
     if (!Result.isFailure(result)) return;
-    expect(result.failure).toBeInstanceOf(CliRelay.RelayError);
+    expect(result.failure).toBeInstanceOf(ClientRelay.RelayError);
     expect(result.failure.message).toBe("No device is connected to this graph.");
   });
 });

@@ -98,6 +98,9 @@ importers:
       '@effect/platform-node':
         specifier: 4.1.5
         version: 4.1.5(effect@4.1.5)(redis@6.2.1)
+      '@manotes/client':
+        specifier: 'workspace:'
+        version: link:../../packages/client
       '@manotes/shared':
         specifier: 'workspace:'
         version: link:../../packages/shared
@@ -111,6 +114,9 @@ importers:
       '@typescript/native-preview':
         specifier: 7.0.0-dev.20260707.2
         version: 7.0.0-dev.20260707.2
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       vite:
         specifier: npm:@voidzero-dev/vite-plus-core@0.3.1
         version: '@voidzero-dev/vite-plus-core@0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1)'
@@ -378,6 +384,25 @@ importers:
       '@typescript/native-preview':
         specifier: 7.0.0-dev.20260707.2
         version: 7.0.0-dev.20260707.2
+
+  packages/client:
+    dependencies:
+      '@manotes/shared':
+        specifier: 'workspace:'
+        version: link:../shared
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.5
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.5
+        version: 4.1.5(effect@4.1.5)(redis@6.2.1)
+      '@types/node':
+        specifier: ^25.9.1
+        version: 25.9.6
+      vite-plus:
+        specifier: 'catalog:'
+        version: 0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@27.4.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1)
 
   packages/date-time-picker:
     dependencies:
