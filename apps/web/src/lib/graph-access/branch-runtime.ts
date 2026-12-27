@@ -1,4 +1,5 @@
 import { Layer } from "effect";
+import type { SecureRandom } from "effect/crypto";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { EnumOptionRepo } from "@manotes/shared/enum-option.repo";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
@@ -27,5 +28,8 @@ export const main = Layer.mergeAll(
   MaterializedEventService.Service.layer,
   LiveDoc.Service.layer,
 ).pipe(Layer.provideMerge(OpLog.Service.layer));
+
+// Creating a client record also needs the graph's random source for its key.
+export type Services = Layer.Success<typeof main> | SecureRandom.SecureRandom;
 
 export * as BranchRuntime from "./branch-runtime";

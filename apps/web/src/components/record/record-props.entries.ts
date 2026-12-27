@@ -4,7 +4,7 @@ import type { RecordSchema } from "@manotes/shared/record.schema";
 import { RuleProps } from "@manotes/shared/rule-props";
 import { Data, Option, Record, pipe } from "effect";
 import { Atom, AsyncResult } from "effect/reactivity";
-import { bindRt } from "../../lib/rt-atom";
+import { bindBranchRt } from "../../lib/branch-rt-atom";
 import { LivePropsAtom } from "../../lib/live-props.atom";
 
 export type Selection = Data.TaggedEnum<{
@@ -18,7 +18,7 @@ export type Entry = RuleProps.Prop & {
   readonly group: RuleProps.EditorGroup;
 };
 
-export const byRecord = bindRt(() => {
+export const byRecord = bindBranchRt(() => {
   return Atom.family((recordId: RecordSchema.Id) => {
     return Atom.map(LivePropsAtom.byRecord()(recordId), (result) => {
       return AsyncResult.map(result, ({ groups, defs }) => {

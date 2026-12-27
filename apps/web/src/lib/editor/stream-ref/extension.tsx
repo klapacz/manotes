@@ -5,7 +5,7 @@ import { Option, Stream } from "effect";
 import { createFilterLabels, useFilters } from "../../filters";
 import { defineSolidNodeView, type SolidNodeViewProps } from "@manotes/prosekit-solid";
 import { createMemo, Errored } from "solid-js";
-import { useGraphStream } from "../..";
+import { useBranchStream } from "../..";
 import { RecordCache } from "../../record-cache.service";
 import { RecordFormat } from "../../record";
 import { PaneCursor } from "../../record/pane.cursor";
@@ -60,7 +60,7 @@ function StreamRefView(props: SolidNodeViewProps) {
 }
 
 export function createRecordLabel(id: () => RecordSchema.Id | undefined) {
-  return useGraphStream(() => {
+  return useBranchStream(() => {
     const recordId = id();
 
     if (!recordId) return Stream.succeed(undefined);

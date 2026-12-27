@@ -13,9 +13,9 @@ import { LivePropsAtom } from "./live-props.atom";
 let runtime: Atom.AtomRuntime<LiveDoc.Service, never>;
 
 // Exercise the real atom families without mounting a router or graph UI.
-vi.mock("./graph-access/graph-runtime/context", () => ({
-  GraphRuntimeContext: {
-    use: () => () => ({ runtime: { atom: runtime } }),
+vi.mock("./graph-access/branch-runtime-context", () => ({
+  BranchRuntimeContext: {
+    use: () => () => ({ atom: runtime }),
   },
 }));
 
@@ -61,6 +61,20 @@ function snapshot(value: number) {
 }
 
 describe("shared live props atom", () => {
+  it("keeps the same record's atoms separate across branch runtimes", () => {
+    const main = Atom.runtime(Layer.mock(LiveDoc.Service)({}));
+    const draft = Atom.runtime(Layer.mock(LiveDoc.Service)({}));
+
+    runtime = main;
+    const original = LivePropsAtom.byRecord()(recordId);
+
+    runtime = draft;
+    expect(LivePropsAtom.byRecord()(recordId)).not.toBe(original);
+
+    runtime = main;
+    expect(LivePropsAtom.byRecord()(recordId)).toBe(original);
+  });
+
   it("shares one pipeline, replays its latest value to menus, and keeps subscriptions through edits", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {

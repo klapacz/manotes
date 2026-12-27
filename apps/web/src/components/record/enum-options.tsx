@@ -1,7 +1,7 @@
 import { EnumOptionRepo } from "@manotes/shared/enum-option.repo";
 import type { RecordSchema } from "@manotes/shared/record.schema";
 import { Stream } from "effect";
-import { bindRt, createAtomResultStore, createSyncedAtom, MatchTag } from "../../lib";
+import { bindBranchRt, createAtomResultStore, createSyncedAtom, MatchTag } from "../../lib";
 import { ArrowUpRightIcon } from "../icons";
 import { Button } from "../ui/button";
 
@@ -9,7 +9,7 @@ export function Link(props: { propId: RecordSchema.Id; onOpen: () => void }) {
   const id = createSyncedAtom(() => props.propId);
 
   const state = createAtomResultStore(
-    bindRt((rt) => {
+    bindBranchRt((rt) => {
       return rt.atom((get) => {
         return EnumOptionRepo.Service.useSync((repo) => {
           return repo.listOptions({ enum_parent: get(id) }).stream;

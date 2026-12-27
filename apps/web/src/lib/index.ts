@@ -28,7 +28,9 @@ export * as BrowserExtensionClient from "./browser-extension/client";
 
 export * as GraphRuntime from "./graph-access/graph-runtime";
 
-export * from "./rt-atom";
+export { bindBranchRt, useBranchStream } from "./branch-rt-atom";
+
+export { bindGraphRt, useGraphStream } from "./graph-rt-atom";
 
 export * from "./primitives";
 

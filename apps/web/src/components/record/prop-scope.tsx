@@ -7,7 +7,7 @@ import { Effect, Exit, Predicate, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { createMemo, Show } from "solid-js";
 import type * as Y from "yjs";
-import { bindRt, createAtomResultStore, createSyncedAtom, MatchTag } from "../../lib";
+import { bindBranchRt, createAtomResultStore, createSyncedAtom, MatchTag } from "../../lib";
 import { RecordLink } from "../../lib/record/link-component";
 import { Alert } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -36,7 +36,7 @@ export function Header(props: {
   const [mutation, save] = useAtom(Save, { mode: "promiseExit" });
 
   const state = createAtomResultStore(
-    bindRt((rt) => rt.atom((get) => SyncedAttrs.watch({ id: get(propId) }))),
+    bindBranchRt((rt) => rt.atom((get) => SyncedAttrs.watch({ id: get(propId) }))),
   );
 
   const definition = createMemo(() => {
@@ -142,7 +142,7 @@ export function Header(props: {
   );
 }
 
-const Save = bindRt((rt) => {
+const Save = bindBranchRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordPropScope.save")(function* (opts: {
       readonly doc: Y.Doc;

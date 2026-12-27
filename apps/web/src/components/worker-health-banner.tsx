@@ -1,6 +1,6 @@
 import { Match, Stream } from "effect";
 import { Show } from "solid-js";
-import { bindRt, createAtomStore } from "../lib";
+import { bindGraphRt, createAtomStore } from "../lib";
 import { sampleLatest } from "../lib/primitives/stream/sample-latest";
 import { GraphWorkerClient } from "../lib/graph-worker.client";
 import { DedicatedWorkerHealth } from "../lib/graph.worker-rpc";
@@ -12,7 +12,7 @@ const initialHealth = new DedicatedWorkerHealth({
   lastFailure: "",
 });
 
-const WorkerHealth = bindRt((rt) => {
+const WorkerHealth = bindGraphRt((rt) => {
   return rt.atom(
     GraphWorkerClient.Service.useSync((svc) => svc.client.healthStream({})).pipe(
       Stream.unwrap,

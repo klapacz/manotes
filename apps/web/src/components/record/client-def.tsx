@@ -2,7 +2,7 @@ import { McpToken } from "@manotes/shared/mcp/token";
 import { Effect } from "effect";
 import { Base64 } from "effect/encoding";
 import { createMemo, Show } from "solid-js";
-import { bindRt } from "../../lib";
+import { bindGraphRt } from "../../lib";
 import { useAtom } from "../../lib/atom-solid";
 import { GraphRuntimeContext } from "../../lib/graph-access/graph-runtime/context";
 import { ScriptSkill } from "../../lib/script/skill";
@@ -162,7 +162,7 @@ export function Root(props: { attrs: Snapshot }) {
   );
 }
 
-const DownloadSkill = bindRt((rt) => {
+const DownloadSkill = bindGraphRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordClientDef.downloadSkill")(function* (encodedKey: string) {
       yield* ScriptSkill.downloadSkillZip(encodedKey).pipe(
@@ -172,7 +172,7 @@ const DownloadSkill = bindRt((rt) => {
   );
 });
 
-const DownloadPlugin = bindRt((rt) => {
+const DownloadPlugin = bindGraphRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordClientDef.downloadPlugin")(function* (opts: {
       readonly encodedKey: string;

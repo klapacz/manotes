@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 import { VirtualList } from "../../lib/virtual-list";
 import type { RecordSchema } from "@manotes/shared/record.schema";
-import { RecordStreamCache, useGraphStream } from "../../lib";
+import { RecordStreamCache, useBranchStream } from "../../lib";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { RecordStream } from "../../lib/record/stream";
 import { EditorPool } from "./editor-pool";
@@ -49,7 +49,7 @@ export function PaneStream(props: ComponentProps<"section">) {
   // The DB query owns filtering and sorting; the stream only layers the
   // refresh-gated pinned snapshot on top of the matching rows. Each resolved
   // emission has already preloaded and booted the first editor slots.
-  const stream = useGraphStream(
+  const stream = useBranchStream(
     () => {
       const currentQuery = query();
       refreshToken();

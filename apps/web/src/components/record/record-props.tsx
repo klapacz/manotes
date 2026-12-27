@@ -10,7 +10,7 @@ import { Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Show } from "solid-js";
 import type * as Y from "yjs";
-import { bindRt, createAtomResultStore, MatchTag } from "../../lib";
+import { bindBranchRt, createAtomResultStore, MatchTag } from "../../lib";
 import { QueryEngine } from "../../lib/query-engine";
 import { MenuQuery } from "../../lib/menu-query";
 import { CommandList, CommandScroll } from "../ui/command";
@@ -203,7 +203,7 @@ export function ValueMenu(props: {
   );
 }
 
-export const Edit = bindRt((rt) => {
+export const Edit = bindBranchRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordRecordProps.edit")(function* (opts: {
       readonly doc: Y.Doc;

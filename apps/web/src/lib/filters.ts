@@ -5,11 +5,11 @@ import { PresetRecordRepo } from "@manotes/shared/preset-record.repo";
 import { PropDef } from "@manotes/shared/prop-def.service";
 import { EffectStream } from "@manotes/shared/effect/stream";
 import { Array, Effect, Option, Record, Stream } from "effect";
-import { bindRt, useGraphStream } from "./rt-atom";
+import { bindBranchRt, useBranchStream } from "./branch-rt-atom";
 import { RecordCache } from "./record-cache.service";
 import { RecordFormat } from "./record";
 
-const registry = bindRt((rt) => {
+const registry = bindBranchRt((rt) => {
   return rt.atom(
     Effect.all({
       defs: PropDef.Service.useSync((service) => service.listDefs().stream),
@@ -65,5 +65,5 @@ export function resolveFilterLabels(labels: readonly Filters.DisplayLabel[]) {
 }
 
 export function createFilterLabels(labels: () => readonly Filters.DisplayLabel[]) {
-  return useGraphStream(() => resolveFilterLabels(labels()));
+  return useBranchStream(() => resolveFilterLabels(labels()));
 }

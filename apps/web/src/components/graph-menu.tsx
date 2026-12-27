@@ -2,7 +2,7 @@ import { Effect, Exit } from "effect";
 import { For, Show } from "solid-js";
 import { toast } from "./ui/sonner";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
-import { bindRt } from "../lib";
+import { bindGraphRt } from "../lib";
 import { GraphRuntimeContext } from "../lib/graph-access/graph-runtime/context";
 import { KeyStore } from "../lib/graph-access/key-store/service";
 import { LocalRegistry } from "../lib/graph-access/local-registry";
@@ -35,7 +35,7 @@ import { OpenAIKeyModal } from "./openai-key-modal";
 // Source: .reference/shadcn-solid/apps/docs/src/registry/blocks/sidebar-01/components/nav-user.tsx
 // Why: the current-graph control should own graph identity and graph actions.
 // Modifications: removed avatar visuals, replaced user identity with graph identity, and wired the export backup action with Manotes backup services and toast feedback.
-const ExportBackup = bindRt((rt) => {
+const ExportBackup = bindGraphRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsGraphMenu.exportBackup")(function* (sourceGraphDisplayName: string) {
       const backups = yield* GraphBackup.Service;

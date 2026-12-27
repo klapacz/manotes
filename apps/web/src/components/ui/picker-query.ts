@@ -12,14 +12,14 @@ import {
 import { Atom, AsyncResult, type AtomRegistry } from "effect/reactivity";
 import { Option } from "effect";
 import { useAtomResource, useAtomValue } from "../../lib/atom-solid";
-import { bindRt } from "../../lib/rt-atom";
+import { bindBranchRt } from "../../lib/branch-rt-atom";
 import { createSyncedAtom } from "../../lib/primitives";
-import type { RuntimeContext } from "../../lib/graph-access/graph-runtime/manager";
+import type { BranchRuntime } from "../../lib/graph-access/branch-runtime";
 import type { QueryEngine } from "../../lib/query-engine";
 import { MenuSearch } from "../../lib/menu-search";
 
 export type Options<T> = {
-  query: QueryEngine.Query<T, unknown, RuntimeContext | AtomRegistry.AtomRegistry>;
+  query: QueryEngine.Query<T, unknown, BranchRuntime.Services | AtomRegistry.AtomRegistry>;
   label: string;
   initialSearch?: string;
   defaultSearch?: string;
@@ -62,7 +62,7 @@ export function use<T extends { value: string }>(opts: Options<T>) {
 
   const requestAtom = createSyncedAtom(() => ({ text: search(), query: opts.query }));
 
-  const queryAtom = bindRt((rt) => {
+  const queryAtom = bindBranchRt((rt) => {
     return rt.atom((get) => {
       const request = get(requestAtom);
 

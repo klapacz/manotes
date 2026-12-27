@@ -3,7 +3,7 @@ import type { Attrs } from "@manotes/shared/attrs.service";
 import { PropValidation } from "@manotes/shared/prop-validation";
 import { Equal, Result, Stream } from "effect";
 import { createMemo, type Accessor } from "solid-js";
-import { useGraphStream } from "../../lib";
+import { useBranchStream } from "../../lib";
 
 export function use(opts: {
   readonly state: Accessor<Attrs.ValueState<AttrsSchema.PropVal>>;
@@ -13,7 +13,7 @@ export function use(opts: {
     equals: Equal.equals,
   });
 
-  const validated = useGraphStream(() => {
+  const validated = useBranchStream(() => {
     return PropValidation.watch(input()).pipe(
       Stream.map(Result.succeed),
       Stream.catchCause((cause) => Stream.succeed(Result.fail(cause))),

@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { Show } from "solid-js";
 import type * as Y from "yjs";
-import { bindRt } from "../../lib";
+import { bindBranchRt } from "../../lib";
 import { useAtom } from "../../lib/atom-solid";
 import { Button } from "../ui/button";
 import { DescriptionList } from "../ui/description-list";
@@ -56,7 +56,7 @@ export function Root(props: { recordId: AttrsSchema.RecordId; doc: Y.Doc; attrs:
   );
 }
 
-const SetDefault = bindRt((rt) => {
+const SetDefault = bindBranchRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordPresetDef.setDefault")(function* (opts: {
       readonly doc: Y.Doc;

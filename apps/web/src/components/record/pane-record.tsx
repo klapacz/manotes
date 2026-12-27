@@ -4,7 +4,7 @@ import { getRouteApi } from "@tanstack/solid-router";
 import { Option, Stream } from "effect";
 import { Errored, Loading, Show } from "solid-js";
 import Editor from "../../editor";
-import { RecordCache, useGraphStream } from "../../lib";
+import { RecordCache, useBranchStream } from "../../lib";
 import { RecordLink } from "../../lib/record/link";
 import { RecordCreate } from "./record-create";
 import { PaneCtx } from "../../lib/record/pane.ctx";
@@ -31,7 +31,7 @@ export function PaneRecord(props: ComponentProps<"section">) {
 
   const pane = PaneCtx.useRecord();
 
-  const record = useGraphStream(() => {
+  const record = useBranchStream(() => {
     const id = pane().id;
 
     return RecordCache.Service.use((cache) => cache.changes(id)).pipe(

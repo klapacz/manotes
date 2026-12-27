@@ -7,7 +7,7 @@ import { Effect, Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { createMemo, Show } from "solid-js";
 import type * as Y from "yjs";
-import { bindRt, createAtomResultStore, createSyncedAtom, MatchTag } from "../../lib";
+import { bindBranchRt, createAtomResultStore, createSyncedAtom, MatchTag } from "../../lib";
 import { SyncedAttrs } from "../../lib/editor/synced-attrs";
 import { RecordLink } from "../../lib/record/link-component";
 import { Alert } from "../ui/alert";
@@ -35,7 +35,7 @@ export function Header(props: {
   const id = createSyncedAtom(() => props.presetId);
 
   const state = createAtomResultStore(
-    bindRt((rt) => rt.atom((get) => SyncedAttrs.watch({ id: get(id) }))),
+    bindBranchRt((rt) => rt.atom((get) => SyncedAttrs.watch({ id: get(id) }))),
   );
 
   const [mutation, save] = useAtom(Save);
@@ -120,7 +120,7 @@ export function Header(props: {
   );
 }
 
-const Save = bindRt((rt) => {
+const Save = bindBranchRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordPresetFilter.save")(function* (opts: {
       readonly doc: Y.Doc;

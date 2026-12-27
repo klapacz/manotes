@@ -14,7 +14,7 @@ import {
   Show,
   type Accessor,
 } from "solid-js";
-import { bindRt, createAtomStore, useGraphStream } from "../../lib";
+import { bindGraphRt, createAtomStore, useGraphStream } from "../../lib";
 import { AtomUtils } from "../../lib/atom";
 import { createEffectValue } from "../../lib/atom-bridge";
 import { useAtom, useAtomResource } from "../../lib/atom-solid";
@@ -32,7 +32,7 @@ import { RecordDiff } from "./record-diff";
 import { RecordLabel } from "./record-label";
 import { PaneEmptyState, PaneHeader, PaneRefresh, PaneShell, RecordShell } from "./shared";
 
-const PendingClients = bindRt((rt) => {
+const PendingClients = bindGraphRt((rt) => {
   return rt.atom(
     ClientBranch.Service.useSync((branches) => branches.streamPending()).pipe(Stream.unwrap),
   );
@@ -127,7 +127,7 @@ export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: 
   };
 
   const [mutation, merge] = useAtom(
-    bindRt((rt) => {
+    bindGraphRt((rt) => {
       const merge = Effect.fn("ComponentsRecordPaneBranches.merge")(function* (
         current: NonNullable<ReturnType<typeof review>>,
       ) {

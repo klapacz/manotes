@@ -4,11 +4,11 @@ import { Stream } from "effect";
 import { Atom } from "effect/reactivity";
 import { LiveDocAtom } from "./live-doc.atom";
 import { LiveDoc } from "./live-doc.service";
-import { bindRt } from "./rt-atom";
+import { bindBranchRt } from "./branch-rt-atom";
 
-export const byRecord = bindRt((rt) => {
+export const byRecord = bindBranchRt((rt) => {
   return Atom.family((recordId: RecordSchema.Id) => {
-    // Resolve graph context while selecting the atom, before its stream runs.
+    // Resolve branch context while selecting the atom, before its stream runs.
     const doc = LiveDocAtom.byRecord()(recordId);
 
     return rt.atom((get) => {

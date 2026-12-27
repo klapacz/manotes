@@ -7,11 +7,11 @@ import { Option } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { RecordPropsEntries } from "./record-props.entries";
 
-// Pure entry transformations never acquire graph-scoped atoms.
-vi.mock("../../lib/graph-access/graph-runtime/context", () => ({
-  GraphRuntimeContext: {
+// Pure entry transformations never acquire branch-scoped atoms.
+vi.mock("../../lib/graph-access/branch-runtime-context", () => ({
+  BranchRuntimeContext: {
     use: () => {
-      throw new Error("Unexpected graph access in entry transformations");
+      throw new Error("Unexpected branch access in entry transformations");
     },
   },
 }));

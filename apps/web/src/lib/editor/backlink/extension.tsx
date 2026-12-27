@@ -7,7 +7,7 @@ import { Plugin } from "prosekit/pm/state";
 import { defineSolidNodeView, type SolidNodeViewProps } from "@manotes/prosekit-solid";
 import { createEffect, createMemo, Errored } from "solid-js";
 import { RecordCache } from "../../record-cache.service";
-import { useGraphStream } from "../..";
+import { useBranchStream } from "../..";
 import { BacklinkSpec } from "@manotes/shared/editor/backlink/spec";
 import { RecordFormat } from "../../record";
 import { RecordLink } from "../../record/link-component";
@@ -28,7 +28,7 @@ function createBacklinkView(labelSnapshot: Map<RecordSchema.Id, string>) {
     const attrs = createMemo(() => BacklinkSpec.decodeAttrs(props.node.attrs));
     const recordId = () => attrs().id;
 
-    const record = useGraphStream(() => {
+    const record = useBranchStream(() => {
       const id = recordId();
 
       return RecordCache.Service.use((cache) => cache.changes(id)).pipe(Stream.unwrap);

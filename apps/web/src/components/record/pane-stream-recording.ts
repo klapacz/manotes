@@ -4,7 +4,7 @@ import { DateTime, Effect, Option, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { nanoid } from "nanoid";
 import { type Accessor } from "solid-js";
-import { RecordCache, RecordSchema, bindRt, createAtomState } from "../../lib";
+import { RecordCache, RecordSchema, bindBranchRt, createAtomState } from "../../lib";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import type { RecordStream } from "../../lib/record/stream";
 import { toLocalDateString } from "@manotes/shared/temporal/utils";
@@ -20,7 +20,7 @@ export function use() {
   const [draft, setDraft, draftAtom] = createAtomState<AudioMemo.Draft | undefined>(undefined);
   const draftId = () => draft()?.id;
 
-  const completionAtom = bindRt((rt) => {
+  const completionAtom = bindBranchRt((rt) => {
     return rt.atom((get) => {
       const id = get(draftAtom)?.id;
 

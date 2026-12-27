@@ -7,7 +7,7 @@ import { Array, DateTime, Effect, Match as EffectMatch, Option, Predicate, Strea
 import { AsyncResult, Atom } from "effect/reactivity";
 import { For, Match, Show, Switch, createMemo, onSettled, type ParentProps } from "solid-js";
 import { toast } from "./ui/sonner";
-import { MatchAsyncResult, RecordCache, RecordSchema, bindRt } from "../lib";
+import { MatchAsyncResult, RecordCache, RecordSchema, bindGraphRt } from "../lib";
 import { AudioMemoFiles } from "../lib/audio-memo/files";
 import { AudioMemoRecorder } from "../lib/audio-memo/recorder";
 import { AudioMemoRepo } from "../lib/audio-memo/repo";
@@ -28,11 +28,11 @@ export type Draft = AudioMemoSession.Draft;
 const route = getRouteApi("/$graph/");
 
 // Navbar and pane share one subscription for the current graph.
-const recordingsAtom = bindRt((rt) => {
+const recordingsAtom = bindGraphRt((rt) => {
   return rt.atom(AudioMemoRepo.list({ state: ["pending", "error"] }, "desc").stream);
 });
 
-const completionAtom = bindRt((rt) => {
+const completionAtom = bindGraphRt((rt) => {
   const recordings = recordingsAtom();
 
   return rt
@@ -71,7 +71,7 @@ const completionAtom = bindRt((rt) => {
     .pipe(Atom.setIdleTTL(0));
 });
 
-const activePathAtom = bindRt((rt) => {
+const activePathAtom = bindGraphRt((rt) => {
   return rt.atom(
     GraphWorkerClient.Service.useSync(({ client }) => client.audioMemoStatusStream({})).pipe(
       Stream.unwrap,
@@ -173,7 +173,7 @@ export function useNotifyReady(): (recordId: RecordSchema.Id) => void {
 }
 
 export function RecordingRow(props: { draft: Draft; onCancel: () => void }) {
-  const atoms = bindRt((rt) => {
+  const atoms = bindGraphRt((rt) => {
     const recording = rt
       .fn((element: HTMLDivElement) => {
         return AudioMemoSession.make(element, props.draft).pipe(
@@ -307,7 +307,7 @@ export function RecordingRow(props: { draft: Draft; onCancel: () => void }) {
 }
 
 export function SavedRow(props: { recording: AudioMemoRepo.Record }) {
-  const atoms = bindRt((rt) => {
+  const atoms = bindGraphRt((rt) => {
     const player = rt
       .fn(
         Effect.fn("ComponentsAudioMemo.loadPlayer")(function* (element: HTMLDivElement) {

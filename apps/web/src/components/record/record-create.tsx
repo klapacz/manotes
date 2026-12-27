@@ -4,7 +4,7 @@ import { useAtom } from "../../lib/atom-solid";
 import { Array, DateTime, Effect, Match, Option, Result } from "effect";
 import { nanoid } from "nanoid";
 import { toast } from "../ui/sonner";
-import { MaterializedEventService, bindRt } from "../../lib";
+import { MaterializedEventService, bindBranchRt } from "../../lib";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Filters } from "@manotes/shared/record/filters";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
@@ -28,7 +28,7 @@ export type CreateInput = {
   pool?: EditorPool.Pool;
 };
 
-const CreateRecord = bindRt((rt) => {
+const CreateRecord = bindBranchRt((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordCreate.createRecord")(function* (input: CreateInput) {
       const service = yield* MaterializedEventService.Service;

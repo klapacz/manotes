@@ -20,7 +20,7 @@ import { prefilledPayload, useCreateRecord, type CreateInput } from "./record-cr
 
 vi.mock("../../lib", () => ({
   MaterializedEventService,
-  bindRt: <T>(creator: (rt: { fn: <A>(value: A) => A }) => T) => {
+  bindBranchRt: <T>(creator: (rt: { fn: <A>(value: A) => A }) => T) => {
     return () => {
       return creator({ fn: (value) => value });
     };

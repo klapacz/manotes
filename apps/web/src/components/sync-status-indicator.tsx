@@ -1,6 +1,6 @@
 import { Match, Stream } from "effect";
 import { Show } from "solid-js";
-import { bindRt, createAtomStore } from "../lib";
+import { bindGraphRt, createAtomStore } from "../lib";
 import { sampleLatest } from "../lib/primitives/stream/sample-latest";
 import { GraphWorkerClient } from "../lib/graph-worker.client";
 import { SyncStatusLocal } from "@manotes/shared/graph-sync/status.schema";
@@ -8,7 +8,7 @@ import { cx } from "../lib/cva";
 
 const initialStatus = new SyncStatusLocal({ mode: "local" });
 
-const SyncStatus = bindRt((rt) => {
+const SyncStatus = bindGraphRt((rt) => {
   return rt.atom(
     GraphWorkerClient.Service.useSync((svc) => svc.client.syncStatusStream({})).pipe(
       Stream.unwrap,

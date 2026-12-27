@@ -17,7 +17,14 @@ import {
   commandSurfaceClass,
 } from "../../../components/ui/command";
 import { RecordCreate } from "../../../components/record/record-create";
-import { RecordRepo, bindRt, createAtomState, createAtomStore, createSyncedAtom } from "../..";
+import {
+  RecordRepo,
+  bindGraphRt,
+  bindBranchRt,
+  createAtomState,
+  createAtomStore,
+  createSyncedAtom,
+} from "../..";
 import { cx } from "../../cva";
 import { useArrowKeyAliases } from "../autocomplete";
 import { RecordFormat } from "../../record";
@@ -49,7 +56,7 @@ const EMPTY_TAB_CANDIDATES: BrowserExtension.TabCandidate[] = [];
 
 const popupClass = cx(commandSurfaceClass, commandListClass, "block w-56 border p-1 shadow-md");
 
-const CreateTabRecord = bindRt((rt) => {
+const CreateTabRecord = bindGraphRt((rt) => {
   return rt.fn(
     Effect.fn("LibEditorBacklinkMenu.createTabRecord")(function* (
       tab: BrowserExtension.TabCandidate,
@@ -79,7 +86,7 @@ export default function BacklinkMenu(props: { currentRecordId: RecordSchema.Id }
   };
 
   const records = createAtomStore(
-    bindRt((rt) => {
+    bindBranchRt((rt) => {
       return rt.atom((get) => {
         const query = get(rawQueryAtom);
         const currentRecordId = get(currentRecordIdAtom);
@@ -170,7 +177,7 @@ export function TabMenu() {
   useArrowKeyAliases(editor, isOpen);
 
   const tabs = createAtomStore(
-    bindRt((rt) => {
+    bindGraphRt((rt) => {
       return rt.atom((get) => {
         const query = get(rawQueryAtom);
 
