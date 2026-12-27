@@ -71,6 +71,8 @@ export const run = Effect.fn("ExecuteScript.run")(function* (
       }),
     );
   }
+
+  return yield* decodeValue(result.value);
 });
 
 function createGlobals(
@@ -135,6 +137,8 @@ function createGlobals(
     },
   ];
 }
+
+const decodeValue = Schema.decodeUnknownEffect(Schema.UndefinedOr(Schema.Json));
 
 const decodeEditRecordArgs = Schema.decodeUnknownSync(
   Schema.Tuple([RecordSchema.Id, Schema.Array(ExecuteApi.UpdateOp)]),

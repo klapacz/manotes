@@ -1,7 +1,7 @@
 import { ExecuteApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import type { RecordSchema } from "@manotes/shared/record.schema";
-import { Console, Effect } from "effect";
+import { Console, Effect, Result } from "effect";
 import { BranchService } from "../branch.service";
 import { ScriptSandbox } from "./sandbox";
 
@@ -16,7 +16,7 @@ export const run = Effect.fn("ScriptRun.run")(function* (input: {
   const branch = yield* branches.open(input.clientId);
   const api = yield* ExecuteApi.makeApi().pipe(Effect.provideContext(branch.context));
 
-  const error = yield* ExecuteScript.run(input.source, input.label, api).pipe(
+  const result = yield* ExecuteScript.run(input.source, input.label, api).pipe(
     Effect.provideService(ExecuteScript.Sandbox, ScriptSandbox.browserSandbox),
     Effect.provideService(Console.Console, {
       ...console,
@@ -25,16 +25,14 @@ export const run = Effect.fn("ScriptRun.run")(function* (input: {
         output.push(args.join(" "));
       },
     }),
-    Effect.as(null),
-    // Script failures sit next to the output; anything else fails the run.
-    Effect.catchTag("ExecuteScript.ScriptExecutionError", (error) => {
-      return Effect.succeed(error.message);
-    }),
+    Effect.result,
   );
 
-  if (error === null) yield* branch.publish();
+  if (Result.isFailure(result)) return { output, error: result.failure.message };
 
-  return { output, error };
+  yield* branch.publish();
+
+  return { output, error: null, value: result.success };
 }, Effect.scoped);
 
 export * as ScriptRun from "./run";

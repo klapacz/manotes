@@ -9,6 +9,7 @@ export const RequestPayloadFromJson = Schema.fromJsonString(RequestPayload);
 export const AnswerPayload = Schema.Struct({
   output: Schema.Array(Schema.String),
   error: Schema.NullOr(Schema.String),
+  value: Schema.optional(Schema.Json),
 });
 
 export const AnswerPayloadFromJson = Schema.fromJsonString(AnswerPayload);

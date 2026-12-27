@@ -14,6 +14,8 @@ describe("CliRelay.execute", () => {
     const token = McpToken.encodeSync({ version: 0, accountId: "acc-1", graphId: "graph-1" });
     const rawUrl = `https://manotes.example/relay/${token}`;
     const url = await Effect.runPromise(CliConfig.decodeRelayUrl(rawUrl));
+    const script = 'console.log("hi"); return { title: null };';
+    const response = { output: ["hi"], error: null, value: { title: null } };
 
     const fakeHttp = HttpClient.make((request) => {
       return Effect.gen(function* () {
@@ -33,11 +35,11 @@ describe("CliRelay.execute", () => {
           aad: McpRelay.requestAad(requestId),
         }).pipe(Effect.orDie);
 
-        expect(decodeScript(plaintext)).toEqual({ script: 'console.log("hi");' });
+        expect(decodeScript(plaintext)).toEqual({ script });
 
         const answerEnvelope = yield* McpEncryption.encrypt({
           key,
-          plaintext: encodeAnswer({ output: ["hi"], error: null }),
+          plaintext: encodeAnswer(response),
           aad: McpRelay.answerAad(requestId),
         }).pipe(Effect.map(encodeEnvelope), Effect.orDie);
 
@@ -52,13 +54,13 @@ describe("CliRelay.execute", () => {
     });
 
     const answer = await Effect.runPromise(
-      CliRelay.execute({ url, key: Redacted.make(key) }, 'console.log("hi");').pipe(
+      CliRelay.execute({ url, key: Redacted.make(key) }, script).pipe(
         Effect.provide(Layer.succeed(HttpClient.HttpClient, fakeHttp)),
         Effect.provide(NodeCrypto.layer),
       ),
     );
 
-    expect(answer).toEqual({ output: ["hi"], error: null });
+    expect(answer).toEqual(response);
   });
 
   it("surfaces relay HTTP error messages as RelayError", async () => {

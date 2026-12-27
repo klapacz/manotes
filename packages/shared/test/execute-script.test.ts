@@ -234,7 +234,7 @@ describe("ExecuteScript.run", () => {
     expect(api.list).toHaveBeenCalledWith(undefined, expect.any(AbortSignal));
   });
 
-  it("returns property definitions through the sandbox", async () => {
+  it("returns property definitions separately from printed output", async () => {
     const api = makeApi();
     api.listProps.mockResolvedValue([
       {
@@ -246,8 +246,8 @@ describe("ExecuteScript.run", () => {
     ]);
     const output: unknown[] = [];
 
-    await Effect.runPromise(
-      run("text(await api.listProps());", "props.js", api).pipe(
+    const value = await Effect.runPromise(
+      run('text("loading"); return await api.listProps();', "props.js", api).pipe(
         Effect.provideService(Console.Console, {
           ...console,
           log: (...args) => {
@@ -258,7 +258,8 @@ describe("ExecuteScript.run", () => {
     );
 
     expect(api.listProps).toHaveBeenCalledWith(expect.any(AbortSignal));
-    expect(JSON.parse(String(output[0]))).toEqual(await api.listProps.mock.results[0]?.value);
+    expect(output).toEqual(["loading"]);
+    expect(value).toEqual(await api.listProps.mock.results[0]?.value);
   });
 
   it("prints selected records and skips empty lists", async () => {

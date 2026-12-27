@@ -124,23 +124,27 @@ describe("ScriptRun.run", () => {
     expect(mockOpen).toHaveBeenCalledExactlyOnceWith(otherId);
   });
 
-  it("captures output printed via Console.log, publishes the branch, and returns { output, error: null }", async () => {
+  it("publishes the branch and keeps a false return value separate from logs", async () => {
+    const script = "console.log('hello world'); return false;";
     mockRun.mockImplementation((source: string, label: string, api: Api) => {
       return Effect.gen(function* () {
-        expect(source).toBe("console.log('hello world')");
+        expect(source).toBe(script);
         expect(label).toBe("agent");
         expect(api).toBe(dummyApi);
 
         yield* Console.log("first line");
         yield* Console.log("multiple", "tokens", 42);
+
+        return false;
       });
     });
 
-    const result = await Effect.runPromise(runScript("console.log('hello world')", "agent"));
+    const result = await Effect.runPromise(runScript(script, "agent"));
 
     expect(result).toEqual({
       output: ["first line", "multiple tokens 42"],
       error: null,
+      value: false,
     });
     expect(mockOpen).toHaveBeenCalledWith(clientId);
     expect(mockPublish).toHaveBeenCalledTimes(1);
