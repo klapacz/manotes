@@ -428,6 +428,9 @@ importers:
       '@effect/platform-node':
         specifier: 4.1.5
         version: 4.1.5(effect@4.1.5)(redis@6.2.1)
+      '@manotes/model':
+        specifier: 'workspace:'
+        version: link:../model
       '@types/node':
         specifier: ^25.9.1
         version: 25.9.6

@@ -1,0 +1,28 @@
+# Bots
+
+Manage bot instructions in Manotes and sync them to local `AGENTS.md` files.
+
+Run the commands below from the repo root in the dev shell. Keep a Manotes device
+with title filter support connected. The CLI uses the saved graph `manotes` by
+default. Pass `--graph NAME` before or after a subcommand to choose another graph.
+
+```sh
+vp run --no-cache @manotes/client#build
+node packages/client/examples/bots/cli.ts setup
+node packages/client/examples/bots/cli.ts new "Research Assistant" --path /Users/kornel/.local/share/bots/research
+node packages/client/examples/bots/cli.ts sync
+```
+
+1. `setup` checks the properties, Kind options, Instructions rule and Bots preset.
+   It creates missing definitions. Run one setup at a time to avoid duplicates.
+2. `new` creates two pages with the same title. Open the bot in the Bots preset
+   and follow **Instructions** to edit its role and memory instructions. **Memory**
+   opens the bot's notes. Use an absolute directory for `--path` and the Path
+   property. Replace `/Users/kornel` with your home directory.
+3. `sync` lists changes for all unarchived Instructions pages and asks once before
+   writing. Pass `--yes` to skip confirmation. It creates missing directories and
+   writes each page's Markdown to `AGENTS.md` in its Path directory.
+
+Changes from `setup` and `new` are pending in Review. **Sync includes this client's
+pending edits and overwrites local edits.** It skips unchanged files and pages
+without a Path. It never deletes old files.

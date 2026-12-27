@@ -107,7 +107,6 @@ describe("ExecuteScript.run", () => {
     'await api.createRecord({ _tag: "preset" }, []);',
     'await api.createRecord({ _tag: "preset", preset_filter: [], preset_default: "yes" }, []);',
     'await api.createRecord({ _tag: "prop", prop_type: "text", prop_default: { _tag: "number", val: 1 } }, []);',
-    'await api.createRecord({ _tag: "prop", prop_type: "text", prop_targets: [] }, []);',
     'await api.createRecord({ _tag: "prop", prop_type: "link", prop_targets: [{ _tag: "cmp", val: ["rules", "violation", true] }] }, []);',
     'await api.createRecord({ _tag: "rule" }, []);',
     'await api.createRecord({ _tag: "rule", rule_targets: [{ _tag: "cmp", val: ["rules", "violation", true] }] }, []);',
@@ -136,6 +135,21 @@ describe("ExecuteScript.run", () => {
     expect(api.createRecord).not.toHaveBeenCalled();
     expect(api.list).not.toHaveBeenCalled();
     expect(api.listProps).not.toHaveBeenCalled();
+  });
+
+  it("ignores link targets when creating a text property", async () => {
+    const api = makeApi();
+
+    const source =
+      'await api.createRecord({ _tag: "prop", prop_type: "text", prop_targets: [] }, []);';
+
+    await Effect.runPromise(run(source, "props.js", api));
+
+    expect(api.createRecord).toHaveBeenCalledWith(
+      Api.CreatePropInit.make({ prop_type: "text" }),
+      [],
+      expect.any(AbortSignal),
+    );
   });
 
   it("forwards prop sets during creation and grouped sets and clears during editing", async () => {

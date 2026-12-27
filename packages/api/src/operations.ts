@@ -22,17 +22,17 @@ export const PropOp = Schema.Union([SetPropOp, ClearPropOp]);
 
 export type PropOp = typeof PropOp.Type;
 
-const CreateNoteInit = Schema.TaggedStruct("note", {
+export const CreateNoteInit = Schema.TaggedStruct("note", {
   id: Schema.optionalKey(Model.RecordId),
 });
 
-const CreatePresetInit = Schema.TaggedStruct("preset", {
+export const CreatePresetInit = Schema.TaggedStruct("preset", {
   id: Schema.optionalKey(Model.RecordId),
   preset_filter: Model.Filter,
   preset_default: Schema.optionalKey(Schema.Boolean),
 });
 
-const CreatePropInit = Schema.Union([
+export const CreatePropInit = Schema.Union([
   createPropInit(Model.PropValue.cases.text),
   createPropInit(Model.PropValue.cases.number),
   createPropInit(Model.PropValue.cases.bool),
@@ -44,14 +44,14 @@ const CreatePropInit = Schema.Union([
   })),
 ]).pipe(Schema.toTaggedUnion("prop_type"));
 
-const CreateRuleInit = Schema.TaggedStruct("rule", {
+export const CreateRuleInit = Schema.TaggedStruct("rule", {
   id: Schema.optionalKey(Model.RecordId),
   rule_targets: Model.TargetFilter,
   rule_storage: Schema.optionalKey(Model.RuleStorage),
   rule_expects: Schema.optionalKey(Schema.Record(Model.RecordId, Model.RuleExpectation)),
 });
 
-const CreateOwnedInit = Schema.TaggedStruct("owned", {
+export const CreateOwnedInit = Schema.TaggedStruct("owned", {
   id: Schema.optionalKey(Model.RecordId),
   owned_type: Schema.Literal("enum_option"),
   owned_parent: Model.RecordId,
@@ -166,6 +166,5 @@ function createPropInit<const Tag extends Model.PropType, const Value extends Sc
     id: Schema.optionalKey(Model.RecordId),
     prop_type: value.fields._tag,
     prop_default: Schema.optionalKey(value),
-    prop_targets: Schema.optionalKey(Schema.Never),
   });
 }
