@@ -26,7 +26,7 @@ export type Props = {
 export function RecordDiff(props: Props): JSX.Element {
   const before = createMemo(() => props.before, { equals: sameSnapshot });
   const after = createMemo(() => props.after, { equals: sameSnapshot });
-  const header = createMemo(() => recordHeading(after().attrs));
+  const header = createMemo(() => Option.fromNullishOr(RecordFormat.kindLabel(after().attrs.tag)));
 
   return (
     <div
@@ -57,14 +57,6 @@ export function RecordDiff(props: Props): JSX.Element {
       </Show>
     </div>
   );
-}
-
-function recordHeading(attrs: RecordSnapshotAttrs): Option.Option<string> {
-  if (attrs.tag === "owned" && attrs.owned_type === "enum_option") {
-    return Option.some("Enum option");
-  }
-
-  return Option.fromNullishOr(RecordFormat.kindLabel(attrs.tag));
 }
 
 function InitialSnapshotView(props: {

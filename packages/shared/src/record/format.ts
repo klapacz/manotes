@@ -48,7 +48,7 @@ export function kindLabel(tag: Model.RecordTag): string | undefined {
   return Match.value(tag).pipe(
     Match.when("note", () => undefined),
     Match.when("prop", () => "Property"),
-    Match.when("owned", () => "Owned"),
+    Match.when("owned", () => "Enum option"),
     Match.when("rule", () => "Rule"),
     Match.when("preset", () => "Preset"),
     Match.when("client", () => "Agent"),

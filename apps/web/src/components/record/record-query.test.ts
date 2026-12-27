@@ -98,13 +98,13 @@ describe("RecordQuery", () => {
     expect(matches.map((match) => match.value.badge)).toEqual([
       undefined,
       "Property",
-      "Owned",
+      "Enum option",
       "Rule",
       "Preset",
     ]);
     expect(RecordFormat.kindLabel("note")).toBeUndefined();
     expect(RecordFormat.kindLabel("prop")).toBe("Property");
-    expect(RecordFormat.kindLabel("owned")).toBe("Owned");
+    expect(RecordFormat.kindLabel("owned")).toBe("Enum option");
     expect(RecordFormat.kindLabel("rule")).toBe("Rule");
     expect(RecordFormat.kindLabel("preset")).toBe("Preset");
   });
