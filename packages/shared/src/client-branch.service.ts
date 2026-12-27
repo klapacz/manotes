@@ -153,10 +153,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       });
 
       // Watch the same cutoffs as the frozen diff, even if an edit arrives during replay.
-      const clientSeq = yield* ops.streamBatchMaxLocalSeq({
-        branchId,
-        afterLocalSeq: base.clientLocalSeq,
-      });
+      const clientSeq = yield* ops.streamMaxLocalSeq({ branchId });
 
       if (edits.length === 0) {
         const dirty = clientSeq.pipe(
@@ -167,9 +164,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         return { review: Option.none(), dirty };
       }
 
-      const mainSeq = yield* events.streamBatchMaxLocalSeq({
-        afterLocalSeq: base.baseLocalSeq,
-      });
+      const mainSeq = yield* events.streamMaxLocalSeq();
 
       const dirty = Stream.zipLatest(mainSeq, clientSeq).pipe(
         Stream.map(

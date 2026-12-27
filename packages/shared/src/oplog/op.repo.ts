@@ -164,7 +164,7 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       function* (input: {
         readonly branchId: OplogTables.BranchId;
         readonly afterLocalSeq: number;
-        readonly limit?: number;
+        readonly limit: number;
       }) {
         // Count operations, including merges, without loading their payloads.
         const localSeqRows = yield* db.reactiveQuery(
@@ -173,8 +173,8 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
             Query.where(
               OpFilter.filter({ branchId: input.branchId, afterLocalSeq: input.afterLocalSeq }),
             ),
-            Query.orderBy(op.localSeq, input.limit === undefined ? "desc" : "asc"),
-            Query.limit(input.limit ?? 1),
+            Query.orderBy(op.localSeq, "asc"),
+            Query.limit(input.limit),
           ),
         );
 
@@ -247,18 +247,23 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
         .pipe(Effect.map(Option.match({ onNone: () => 0, onSome: (row) => row.commitSeq ?? 0 })));
     });
 
-    const getMaxLocalSeq = Effect.fn("OplogOpRepo.getMaxLocalSeq")(function* ({
-      branchId,
-      tag,
-    }: MaxLocalSeqFilter = {}) {
-      return yield* db
-        .find(
-          maxLocalSeqSelect.pipe(
-            Query.from(OplogTables.op),
-            Query.where(OpFilter.filter({ branchId, tag })),
-          ),
-        )
-        .pipe(Effect.map(Option.match({ onNone: () => 0, onSome: (row) => row.localSeq ?? 0 })));
+    const getMaxLocalSeq = Effect.fn("OplogOpRepo.getMaxLocalSeq")(function* (
+      filter: MaxLocalSeqFilter = {},
+    ) {
+      const row = yield* db.find(selectMaxLocalSeqPlan(filter));
+
+      return Option.match(row, { onNone: () => 0, onSome: (row) => row.localSeq ?? 0 });
+    });
+
+    const streamMaxLocalSeq = Effect.fn("OplogOpRepo.streamMaxLocalSeq")(function* (
+      filter: MaxLocalSeqFilter = {},
+    ) {
+      const rows = yield* db.reactiveQuery(selectMaxLocalSeqPlan(filter));
+
+      return rows.pipe(
+        Stream.map((rows) => rows[0]?.localSeq ?? 0),
+        Stream.changes,
+      );
     });
 
     const streamHasPending = Effect.fn("OplogOpRepo.streamHasPending")(function* ({
@@ -294,6 +299,7 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       streamBranchActivity,
       streamBatchMaxLocalSeq,
       streamHasPending,
+      streamMaxLocalSeq,
     };
   }),
 }) {
@@ -325,7 +331,12 @@ const pendingCountSelect = Query.select({
 
 const lastCommitSelect = Query.select({ commitSeq: Query.max(OplogTables.op.commitSeq) });
 
-const maxLocalSeqSelect = Query.select({ localSeq: Query.max(OplogTables.op.localSeq) });
+const selectMaxLocalSeqPlan = (filter: MaxLocalSeqFilter) => {
+  return Query.select({ localSeq: Query.max(OplogTables.op.localSeq) }).pipe(
+    Query.from(OplogTables.op),
+    Query.where(OpFilter.filter(filter)),
+  );
+};
 
 const localSeqSelect = Query.select({ localSeq: OplogTables.op.localSeq });
 
