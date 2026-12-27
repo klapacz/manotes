@@ -2,15 +2,18 @@
 
 Manage bot instructions in Manotes and sync them to local `AGENTS.md` files.
 
-Run the commands below from the repo root in the dev shell. Keep a Manotes device
-with title filter support connected. The CLI uses the saved graph `manotes` by
-default. Pass `--graph NAME` before or after a subcommand to choose another graph.
+From the repo root, install with `nix profile add .#bots` or try
+`nix run .#bots -- --help` without installing. For Home Manager, add
+`inputs.manotes.packages.${pkgs.stdenv.hostPlatform.system}.bots` to `home.packages`.
+
+[Connect the Manotes CLI](../../../../README.md#cli-with-nix) and keep a Manotes
+device with title filter support connected. The default saved graph is `manotes`.
+Pass `--graph NAME` before or after a subcommand to choose another graph.
 
 ```sh
-vp run --no-cache @manotes/client#build
-node packages/client/examples/bots/cli.ts setup
-node packages/client/examples/bots/cli.ts new "Research Assistant" --path /Users/kornel/.local/share/bots/research
-node packages/client/examples/bots/cli.ts sync
+bots setup
+bots new "Research Assistant" --path /Users/kornel/.local/share/bots/research
+bots sync
 ```
 
 1. `setup` checks the properties, Kind options, Instructions rule and Bots preset.
@@ -26,3 +29,6 @@ node packages/client/examples/bots/cli.ts sync
 Changes from `setup` and `new` are pending in Review. **Sync includes this client's
 pending edits and overwrites local edits.** It skips unchanged files and pages
 without a Path. It never deletes old files.
+
+For development, run `vp run --no-cache @manotes/client#build` in the dev shell,
+then use `node packages/client/examples/bots/cli.ts` in place of `bots`.

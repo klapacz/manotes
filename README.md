@@ -45,6 +45,9 @@ unlock your cloud graph, then choose **Set up CLI** from the graph menu. Run the
 generated init command in a new empty directory. Dust has separate accounts and
 graphs from sand; keep their CLI directories separate too.
 
+The flake also exports [`bots`](packages/client/examples/bots/README.md) for syncing
+bot instructions to local `AGENTS.md` files.
+
 ## Contributing
 
 Feel free to open an issue if you would like to suggest or add something. PRs for larger changes without prior discussion in an issue will

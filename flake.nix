@@ -29,6 +29,7 @@
         { pkgs }:
         rec {
           manotes = pkgs.callPackage ./nix/package.nix { };
+          bots = pkgs.callPackage ./nix/bots.nix { inherit manotes; };
           solid-form-vendor = pkgs.callPackage ./apps/web/nix/form/vendor.nix { };
           virtua-vendor = pkgs.callPackage ./apps/web/nix/virtua.nix { };
           default = manotes;
@@ -38,16 +39,17 @@
       apps = forEachSystem (
         { pkgs }:
         let
-          package = self.packages.${pkgs.stdenv.hostPlatform.system}.manotes;
-          app = {
+          packages = self.packages.${pkgs.stdenv.hostPlatform.system};
+          app = package: {
             type = "app";
             program = pkgs.lib.getExe package;
             meta.description = package.meta.description;
           };
         in
-        {
-          manotes = app;
-          default = app;
+        rec {
+          manotes = app packages.manotes;
+          bots = app packages.bots;
+          default = manotes;
         }
       );
 

@@ -64,6 +64,7 @@ stdenv.mkDerivation (finalAttrs: {
   };
 
   pnpmWorkspaces = [ "@manotes/cli..." ];
+  passthru.pnpm = pnpm;
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs) pname version src pnpmWorkspaces;
     inherit pnpm;
