@@ -5,6 +5,7 @@ import * as Y from "yjs";
 import { initProseMirrorDoc, updateYFragment } from "y-prosemirror";
 import { AttrsSchema } from "./attrs.schema";
 import { DB } from "./db.service";
+import { OpLogWriter } from "./op-log-writer.service";
 import { OpLog } from "./op-log.service";
 import { Materializer } from "./materializer.service";
 import { RecordRepo } from "./record.repo";
@@ -178,6 +179,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   const db = yield* DB.Service;
   const recordRepo = yield* RecordRepo.Service;
   const log = yield* OpLog.Service;
+  const writer = yield* OpLogWriter.Service;
   const materializer = yield* Materializer.Service;
   const defs = yield* PropDef.Service;
   const ruleRecords = yield* RuleRecord.Service;
@@ -222,7 +224,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         if (update === null) return;
 
         const createdAt = yield* DateTime.now;
-        const event = yield* log.create({ recordId: id, payload: update, createdAt });
+        const event = yield* writer.create({ recordId: id, payload: update, createdAt });
 
         // Reuse production derivation for body, attrs, and backlinks.
         // The next editRecord call sees this update even before Markdown is written.
@@ -260,7 +262,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         });
 
         const createdAt = yield* DateTime.now;
-        const event = yield* log.create({ recordId: id, payload: update, createdAt });
+        const event = yield* writer.create({ recordId: id, payload: update, createdAt });
 
         yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: event.localSeq });
 

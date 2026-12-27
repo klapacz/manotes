@@ -11,7 +11,6 @@ export const layer = Layer.effect(
     const branchId = OpGraph.mainBranchId;
 
     return OpLogSrc.Service.of({
-      create: (input) => graph.edit({ ...input, branchId }),
       getMaxLocalSeq: () => ops.getMaxLocalSeq({ branchId }),
       visibleEdits: (range) => graph.visibleEdits({ ...range, branchId }),
       streamBatchMaxLocalSeq: (batch) => ops.getBatchMaxLocalSeq({ ...batch, branchId }).stream,

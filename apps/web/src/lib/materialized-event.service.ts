@@ -1,6 +1,6 @@
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { Effect, Layer, Context, DateTime } from "effect";
-import { OpLog } from "@manotes/shared/op-log.service";
+import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { RecordRepo } from "@manotes/shared/record.repo";
 
@@ -12,12 +12,13 @@ type CreateInput = {
 
 export class Service extends Context.Service<Service>()("MaterializedEventService.Service", {
   make: Effect.gen(function* () {
-    const log = yield* OpLog.Service;
     const checkpointRepo = yield* MaterializationCheckpointRepo.Service;
     const recordRepo = yield* RecordRepo.Service;
 
     const create = Effect.fn("MaterializedEventService.create")(function* (input: CreateInput) {
-      const event = yield* log.create({
+      const writer = yield* OpLogWriter.require;
+
+      const event = yield* writer.create({
         recordId: input.recordId,
         payload: input.payload,
         createdAt: input.createdAt,

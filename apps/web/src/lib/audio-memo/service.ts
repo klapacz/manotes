@@ -8,7 +8,7 @@ import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { RecordRepo } from "@manotes/shared/record.repo";
-import { OpLog } from "@manotes/shared/op-log.service";
+import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { RecordDoc } from "@manotes/shared/record/doc";
@@ -89,7 +89,7 @@ const publish = Effect.fn("AudioMemoService.publish")(function* (
   transcript: string,
 ) {
   const db = yield* OplogDB.Service;
-  const log = yield* OpLog.Service;
+  const writer = yield* OpLogWriter.Service;
   const checkpoint = yield* MaterializationCheckpointRepo.Service;
   const categoryId = yield* getCategoryRecordId();
 
@@ -103,7 +103,7 @@ const publish = Effect.fn("AudioMemoService.publish")(function* (
 
   const localSeq = yield* db.transaction(
     Effect.gen(function* () {
-      const event = yield* log.create({
+      const event = yield* writer.create({
         recordId,
         createdAt: recordedAt,
         payload,
@@ -121,7 +121,7 @@ const publish = Effect.fn("AudioMemoService.publish")(function* (
 const CATEGORY_TITLE = "Audio memos";
 
 const getCategoryRecordId = Effect.fn("AudioMemoService.getCategoryRecordId")(function* () {
-  const log = yield* OpLog.Service;
+  const writer = yield* OpLogWriter.Service;
   const records = yield* RecordRepo.Service;
 
   const category = yield* records.findIdByTitle(CATEGORY_TITLE);
@@ -130,7 +130,7 @@ const getCategoryRecordId = Effect.fn("AudioMemoService.getCategoryRecordId")(fu
   const createdAt = yield* DateTime.now;
 
   if (Option.isNone(category)) {
-    yield* log.create({
+    yield* writer.create({
       recordId: categoryId,
       createdAt,
       payload: ProsemirrorEncode.encodeDocument([

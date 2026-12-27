@@ -1,3 +1,4 @@
+import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { createContext, useContext, type Accessor } from "solid-js";
 import type { BranchLayer } from "./graph-access/branch-layer";
 import type { GraphLayer } from "./graph-access/graph-layer";
@@ -12,5 +13,11 @@ export function use() {
 }
 
 export const { bind, useStream } = RtBindings.make(use);
+
+export function useIsWritable() {
+  const rt = use();
+
+  return () => rt().runSync(OpLogWriter.isWritable);
+}
 
 export * as BranchRt from "./branch-rt";

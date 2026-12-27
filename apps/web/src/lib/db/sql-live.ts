@@ -1,4 +1,5 @@
 import { Context, Effect, Layer } from "effect";
+import { customAlphabet } from "nanoid";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
@@ -33,6 +34,20 @@ export const OplogSqlLive = Layer.effect(
     });
   }),
 );
+
+const generateBranchId = customAlphabet(
+  "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+  21,
+);
+
+export const forkMain = Effect.fn("SqlLive.forkMain")(function* (
+  sqlite: SqliteWasmClient.SqliteClient,
+) {
+  const name = `b_${generateBranchId()}`;
+  yield* sqlite.branch.fork(MAIN_BRANCH, name);
+
+  return name;
+});
 
 export function branchSqlLayer(branchName: string) {
   return Layer.effect(

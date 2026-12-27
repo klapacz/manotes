@@ -2,6 +2,7 @@ import { RecordSchema } from "@manotes/shared/record.schema";
 import { Chunk, Data, Deferred, Effect, Layer, pipe, Queue, Context, Stream } from "effect";
 import * as Y from "yjs";
 import { ySyncPluginKey } from "y-prosemirror";
+import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { OpLog } from "@manotes/shared/op-log.service";
 import { Array, DateTime, Option } from "effect";
 import { RecordRepo } from "@manotes/shared/record.repo";
@@ -27,6 +28,7 @@ export type SetupInput = { recordId: RecordSchema.Id };
 export class Service extends Context.Service<Service>()("EditorSyncService.Service", {
   make: Effect.gen(function* () {
     const log = yield* OpLog.Service;
+    const writer = yield* Effect.serviceOption(OpLogWriter.Service);
     const recordRepo = yield* RecordRepo.Service;
     const recordCache = yield* RecordCache.Service;
 
@@ -58,6 +60,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
     });
 
     const persistChunk = Effect.fn("persistChunk")(function* (
+      writer: OpLogWriter.Writer,
       recordId: RecordSchema.Id,
       chunk: Chunk.NonEmptyChunk<OutcomingUpdateCtx>,
     ) {
@@ -72,7 +75,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
         ),
       );
 
-      yield* log.create({
+      yield* writer.create({
         payload: merged,
         createdAt: yield* DateTime.now,
         recordId: recordId,
@@ -83,6 +86,12 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
       doc: Y.Doc,
       recordId: RecordSchema.Id,
     ) {
+      if (Option.isNone(writer)) return;
+
+      const persist = (chunk: Chunk.NonEmptyChunk<OutcomingUpdateCtx>) => {
+        return persistChunk(writer.value, recordId, chunk);
+      };
+
       yield* Stream.callback<OutcomingUpdateCtx>((queue) => {
         return Effect.sync(() => {
           const listener: EditorUpdateListener = (update, origin) => {
@@ -99,9 +108,9 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
       }).pipe(
         Stream.filter((updateCtx) => updateCtx.origin !== REMOTE_ORIGIN),
         streamDebounceNoDrop("1 second", (remaining) => {
-          return persistChunk(recordId, remaining).pipe(Effect.orDie);
+          return persist(remaining).pipe(Effect.orDie);
         }),
-        Stream.runForEach((chunk) => persistChunk(recordId, chunk)),
+        Stream.runForEach(persist),
       );
     });
 

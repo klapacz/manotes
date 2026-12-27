@@ -73,6 +73,7 @@
     "./op-log-src.buffered": "./dist/op-log-src.buffered.mjs",
     "./op-log-src.main": "./dist/op-log-src.main.mjs",
     "./op-log-src.service": "./dist/op-log-src.service.mjs",
+    "./op-log-writer.service": "./dist/op-log-writer.service.mjs",
     "./op-log.service": "./dist/op-log.service.mjs",
     "./oplog-db.service": "./dist/oplog-db.service.mjs",
     "./oplog.tables": "./dist/oplog.tables.mjs",

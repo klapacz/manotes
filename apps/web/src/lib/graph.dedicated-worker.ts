@@ -8,6 +8,7 @@ import { RpcGroup, RpcServer, RpcWorker } from "effect/rpc";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { DB } from "@manotes/shared/db.service";
+import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { OpLog } from "@manotes/shared/op-log.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
@@ -208,7 +209,7 @@ function buildServiceLayer(opts: {
     // Keep DB.Config, SqlClients, and OpLog in the final layer output
     // because downstream effects read them directly after build.
     Layer.provide(GraphSyncConfigLayer),
-    Layer.provideMerge(OpLog.main),
+    Layer.provideMerge([OpLog.main, OpLogWriter.main]),
     Layer.provideMerge(DBWithConfigLayer),
   );
 }

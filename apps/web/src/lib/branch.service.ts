@@ -10,8 +10,7 @@ import type { RecordSchema } from "@manotes/shared/record.schema";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
 import { Context, Effect, Layer } from "effect";
-import { customAlphabet } from "nanoid";
-import { MAIN_BRANCH, branchSqlLayer } from "./db/sql-live";
+import { branchSqlLayer, forkMain } from "./db/sql-live";
 
 export interface Branch {
   readonly name: string;
@@ -25,8 +24,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
     const mainSqlite = yield* SqliteWasmClient.SqliteClient;
 
     const fork = Effect.fn("BranchService.fork")(function* (clientId: RecordSchema.Id) {
-      const name = `b_${generateBranchId()}`;
-      yield* mainSqlite.branch.fork(MAIN_BRANCH, name);
+      const name = yield* forkMain(mainSqlite);
 
       // Capture the oplog after copying main so the fork's checkpoint cannot be ahead.
       const draft = yield* clientBranches
@@ -90,10 +88,5 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
     Layer.provide(ClientBranch.Service.layer),
   );
 }
-
-const generateBranchId = customAlphabet(
-  "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
-  21,
-);
 
 export * as BranchService from "./branch.service";

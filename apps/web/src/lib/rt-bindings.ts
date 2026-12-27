@@ -1,10 +1,18 @@
-import type { Stream } from "effect";
-import type { Atom } from "effect/reactivity";
+import { type Context, Effect, Layer, type Stream } from "effect";
+import { Atom } from "effect/reactivity";
 import type { Accessor } from "solid-js";
 import { createEffectStream } from "./atom-bridge";
 import type { ManagedRt } from "./managed-rt";
 
-export type Rt<R, ER> = Pick<ManagedRt.Rt<R, ER>, "atom" | "runFork">;
+export type Rt<R, ER> = Pick<ManagedRt.Rt<R, ER>, "atom" | "runFork" | "runSync">;
+
+export function fromContext<R>(services: Context.Context<R>): Rt<R, never> {
+  return {
+    atom: Atom.runtime(Layer.succeedContext(services)),
+    runSync: (effect) => Effect.runSync(Effect.provideContext(effect, services)),
+    runFork: (effect, options) => Effect.runFork(Effect.provideContext(effect, services), options),
+  };
+}
 
 export function make<R, ER>(use: () => Accessor<Rt<R, ER>>) {
   function bind<T>(create: (rt: Atom.AtomRuntime<R, ER>) => T) {

@@ -4,8 +4,6 @@ import type { OpGraph } from "./op-graph";
 import type { OplogTables } from "./oplog.tables";
 import type { RecordSchema } from "./record.schema";
 
-export type Create = Omit<OplogTables.NewEditInput, "branchId">;
-
 export type Range = {
   readonly recordId?: RecordSchema.Id;
   readonly afterLocalSeq: number;
@@ -19,12 +17,9 @@ export type Batch = {
 
 type Graph = typeof OpGraph.Service.Service;
 
-type CreateError = Effect.Error<ReturnType<Graph["edit"]>>;
-
 type VisibleEditsError = Effect.Error<ReturnType<Graph["visibleEdits"]>>;
 
 export type Source = {
-  readonly create: (input: Create) => Effect.Effect<OplogTables.EditOp, CreateError>;
   readonly getMaxLocalSeq: () => EffectDB.ReadResult<number>;
   readonly visibleEdits: (
     range: Range,

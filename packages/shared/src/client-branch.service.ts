@@ -104,9 +104,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         ).pipe(db.transaction);
       });
 
-      const layer = OpLog.Service.layer.pipe(Layer.provide(buffered.layer));
-
-      return { layer, publish };
+      return { layer: buffered.writable, publish };
     });
 
     const unmergedEdits = Effect.fnUntraced(function* (heads: {
@@ -222,7 +220,14 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         return MergeResult.Merged();
       }, db.transaction);
 
-      return { review: Option.some({ changes, merge }), dirty };
+      const buffered = yield* OpLogSrcBuffered.make({
+        base: log,
+        branchId: snapshot.branchId,
+        baseLocalSeq: snapshot.baseLocalSeq,
+        draftEdits: snapshot.draftEdits,
+      });
+
+      return { review: Option.some({ changes, merge, layer: buffered.readOnly }), dirty };
     });
 
     return { fork, streamPending, preview };

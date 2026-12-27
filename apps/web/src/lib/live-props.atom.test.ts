@@ -17,7 +17,7 @@ vi.mock("./branch-rt", async () => {
   const { RtBindings } = await import("./rt-bindings");
 
   return {
-    BranchRt: RtBindings.make(() => () => ({ atom: runtime, runFork: vi.fn() })),
+    BranchRt: RtBindings.make(() => () => ({ atom: runtime, runFork: vi.fn(), runSync: vi.fn() })),
   };
 });
 

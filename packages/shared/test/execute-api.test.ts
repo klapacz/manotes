@@ -32,6 +32,7 @@ import { NodeTestRuntime } from "./node-runtime";
 import { BacklinkLabels } from "@manotes/shared/backlink-labels";
 import { CliList } from "@manotes/shared/list";
 import { OpRepo } from "@manotes/shared/oplog/op.repo";
+import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { OpLog } from "@manotes/shared/op-log.service";
 import { ExecuteApi } from "@manotes/shared/execute-api";
 import { RecordDoc } from "@manotes/shared/record/doc";
@@ -48,6 +49,7 @@ const INITIAL_MARKDOWN = dedent`
 type RuntimeServices =
   | DB.Service
   | OpLog.Service
+  | OpLogWriter.Service
   | OpRepo.Service
   | Materializer.Service
   | RecordRepo.Service
@@ -327,6 +329,7 @@ describe("ExecuteApi.editRecord", () => {
       Effect.gen(function* () {
         const seeded = yield* seedRecord(RECORD_ID, INITIAL_MARKDOWN);
         const log = yield* OpLog.Service;
+        const writer = yield* OpLogWriter.Service;
         const recordRepo = yield* RecordRepo.Service;
 
         const pendingMarkdown = dedent`
@@ -335,7 +338,7 @@ describe("ExecuteApi.editRecord", () => {
           Remote pending.
         `;
 
-        const pending = yield* log.create({
+        const pending = yield* writer.create({
           recordId: RECORD_ID,
           payload: deltaFromMarkdown(seeded.update, pendingMarkdown),
           createdAt: yield* DateTime.now,
@@ -635,8 +638,9 @@ describe("ExecuteApi.createRecord", () => {
         const recordRepo = yield* RecordRepo.Service;
         const ops = yield* OpRepo.Service;
         const log = yield* OpLog.Service;
+        const writer = yield* OpLogWriter.Service;
         const before = yield* recordRepo.getById(RECORD_ID);
-        yield* log.create({
+        yield* writer.create({
           recordId: RecordSchema.Id.make("unmaterialized"),
           payload: fullUpdateFromMarkdown("Existing."),
           createdAt: yield* DateTime.now,
@@ -1309,8 +1313,8 @@ describe("ExecuteApi.list", () => {
     await runIntegration(
       Effect.gen(function* () {
         const ops = yield* OpRepo.Service;
-        const log = yield* OpLog.Service;
-        yield* log.create({
+        const writer = yield* OpLogWriter.Service;
+        yield* writer.create({
           recordId: RECORD_ID,
           payload: fullUpdateFromMarkdown("# Interrupted\n\nPending body."),
           createdAt: yield* DateTime.now,
@@ -1401,10 +1405,10 @@ function seedRecord(recordId: RecordSchema.Id, markdown: string, commitSeq = 1) 
 
   return Effect.gen(function* () {
     const ops = yield* OpRepo.Service;
-    const log = yield* OpLog.Service;
+    const writer = yield* OpLogWriter.Service;
     const materializer = yield* Materializer.Service;
 
-    const event = yield* log.create({
+    const event = yield* writer.create({
       recordId,
       payload: update,
       createdAt: yield* DateTime.now,
@@ -1429,10 +1433,10 @@ const seedPropsRecord = Effect.fn("ExecuteApiTest.seedPropsRecord")(function* (
 
   Y.applyUpdate(doc, fullUpdateFromMarkdown(markdown));
   yield* configure(doc);
-  const log = yield* OpLog.Service;
+  const writer = yield* OpLogWriter.Service;
   const materializer = yield* Materializer.Service;
 
-  const event = yield* log.create({
+  const event = yield* writer.create({
     recordId,
     payload: Y.encodeStateAsUpdate(doc),
     createdAt: yield* DateTime.now,
