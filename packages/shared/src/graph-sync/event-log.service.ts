@@ -35,7 +35,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
       event: GraphSyncMessages.CommittedEvent,
     ) {
       const id = yield* Schema.decodeEffect(OplogTables.OpId)(event.id);
-      const existing = Array.head(yield* ops.find({ filter: { opId: id } }));
+      const existing = Array.head(yield* ops.find({ filter: { opId: id } }).exec);
 
       yield* Option.match(existing, {
         onSome: Effect.fnUntraced(function* (op) {
@@ -98,7 +98,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
 
     // Read one snapshot in localSeq order so every pending parent precedes its children.
     const readPending = Effect.fnUntraced(function* () {
-      const pending = yield* ops.find({ filter: { pending: true }, limit: PUSH_BATCH_SIZE });
+      const pending = yield* ops.find({ filter: { pending: true }, limit: PUSH_BATCH_SIZE }).exec;
 
       if (!Array.isReadonlyArrayNonEmpty(pending)) return Option.none();
 

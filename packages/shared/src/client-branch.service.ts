@@ -4,7 +4,6 @@ import {
   Context,
   Data,
   Effect,
-  Filter,
   Layer,
   Option,
   Order,
@@ -14,6 +13,7 @@ import {
   pipe,
 } from "effect";
 import * as Y from "yjs";
+import { EffectTag } from "./effect/tag";
 import { RecordDoc } from "./record/doc";
 import { RecordDiffEngine, type RecordSnapshot } from "./record/diff";
 import { RecordRevisions } from "./record/revisions";
@@ -55,7 +55,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       const baseLocalSeq = yield* events.getMaxLocalSeq();
       const mainHeads = yield* ops.findHeads({ branchId: Oplog.mainBranchId });
       const clientHeads = yield* ops.findHeads({ branchId });
-      const clientLocalSeq = yield* ops.getMaxLocalSeq({ branchId });
+      const clientLocalSeq = yield* ops.getMaxLocalSeq({ branchId }).exec;
 
       return { baseLocalSeq, mainHeads, clientHeads, clientLocalSeq };
     }, db.transaction);
@@ -109,7 +109,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 
       return yield* ops
         .find({ filter: { opIds, tag: "edit" } })
-        .pipe(Effect.map(Array.filterMap(Filter.tagged("edit"))));
+        .exec.pipe(EffectTag.filter("edit"));
     });
 
     const streamPending = Effect.fn("ClientBranch.streamPending")(function* () {
@@ -153,7 +153,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       });
 
       // Watch the same cutoffs as the frozen diff, even if an edit arrives during replay.
-      const clientSeq = yield* ops.streamMaxLocalSeq({ branchId });
+      const clientSeq = ops.getMaxLocalSeq({ branchId }).stream;
 
       if (edits.length === 0) {
         const dirty = clientSeq.pipe(
@@ -189,7 +189,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
             recordIds: Array.map(groups, (group) => group[0].recordId),
           },
         })
-        .pipe(Effect.map(Array.filterMap(Filter.tagged("edit"))));
+        .exec.pipe(EffectTag.filter("edit"));
 
       const mainEditsByRecord = Array.groupBy(mainEdits, (edit) => edit.recordId);
 

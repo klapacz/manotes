@@ -75,7 +75,7 @@ describe("ExecuteApi.editRecord", () => {
         expect(after.date).toBe("2024-02-29");
         expect(after.content).toEqual(before.content);
         expect(after.createdAt).toEqual(before.createdAt);
-        const pending = yield* ops.find({ filter: { pending: true }, limit: 10 });
+        const pending = yield* ops.find({ filter: { pending: true }, limit: 10 }).exec;
         expect(pending).toHaveLength(1);
         expect(after.updatedAt).toEqual(pending[0]!.createdAt);
 
@@ -109,7 +109,7 @@ describe("ExecuteApi.editRecord", () => {
         const record = yield* recordRepo.getById(RECORD_ID);
         expect(record.date).toBe("2024-02-29");
         expect(markdownFromContent(record.content)).toBe("# Plan\n\nBeta.\n");
-        expect(yield* ops.find({ filter: { pending: true }, limit: 10 })).toHaveLength(1);
+        expect(yield* ops.find({ filter: { pending: true }, limit: 10 }).exec).toHaveLength(1);
       }),
     );
   });
@@ -398,7 +398,7 @@ describe("ExecuteApi prop operations", () => {
         const record = yield* records.getById(RECORD_ID);
         expect(record.date).toBe("2024-02-29");
         expect(record.text).toContain("Beta");
-        expect(yield* ops.find({ filter: { pending: true }, limit: 10 })).toHaveLength(1);
+        expect(yield* ops.find({ filter: { pending: true }, limit: 10 }).exec).toHaveLength(1);
 
         const rows = yield* db.query(
           Query.select(Tables.props.columns).pipe(
@@ -518,7 +518,7 @@ describe("ExecuteApi prop operations", () => {
         const record = yield* records.getById(RecordSchema.Id.make("created-props"));
         expect(RECORD_SCHEMA.nodeFromJSON(record.content).firstChild?.type.name).toBe("paragraph");
         expect(record.text).toBe("");
-        expect(yield* ops.find({ filter: { pending: true }, limit: 10 })).toHaveLength(2);
+        expect(yield* ops.find({ filter: { pending: true }, limit: 10 }).exec).toHaveLength(2);
       }),
     );
   });
@@ -578,7 +578,7 @@ describe("ExecuteApi.createRecord", () => {
         expect(markdownFromContent(record.content)).toBe(markdown);
         const updates = yield* eventLog.allVisibleEdits(record.id);
         expect(markdownAfterReplay(updates.map((event) => event.payload))).toBe(markdown);
-        expect(yield* ops.find({ filter: { pending: true }, limit: 10 })).toHaveLength(2);
+        expect(yield* ops.find({ filter: { pending: true }, limit: 10 }).exec).toHaveLength(2);
       }),
     );
   });

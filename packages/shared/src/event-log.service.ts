@@ -12,8 +12,9 @@ const makeMain = Effect.gen(function* () {
   const branchId = Oplog.mainBranchId;
 
   const create = (input: Create) => oplog.edit({ ...input, branchId });
-  const getMaxLocalSeq = () => ops.getMaxLocalSeq({ branchId });
-  const streamMaxLocalSeq = () => ops.streamMaxLocalSeq({ branchId });
+  const maxLocalSeq = ops.getMaxLocalSeq({ branchId });
+  const getMaxLocalSeq = () => maxLocalSeq.exec;
+  const streamMaxLocalSeq = () => Effect.succeed(maxLocalSeq.stream);
 
   const visibleEdits = (range: {
     readonly recordId?: RecordSchema.Id;

@@ -5,6 +5,7 @@ import { DBUsedTables } from "./db.used-tables";
 import * as Sqlite from "effect-qb/sqlite";
 import { SqliteJson } from "@manotes/effect-qb-sqlite/json";
 
+import { EffectDB } from "./effect-db";
 import { DBValues } from "./db.values";
 
 export const values = DBValues.values;
@@ -61,7 +62,9 @@ export function makeFromSql(sql: SqlClient.SqlClient) {
     return yield* Effect.sync(() => sql.reactive(DBUsedTables.usedTables(plan), query<P>(plan)));
   });
 
-  return { transaction: sql.withTransaction, query, find, execute, reactiveQuery, ...json };
+  const read = (name: string) => EffectDB.makeRead({ name, query, sql });
+
+  return { transaction: sql.withTransaction, read, query, find, execute, reactiveQuery, ...json };
 }
 
 export type Database = ReturnType<typeof makeFromSql>;

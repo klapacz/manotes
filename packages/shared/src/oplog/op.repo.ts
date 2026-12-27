@@ -14,6 +14,7 @@ import {
 import { SqlSchema, Statement } from "effect/sql";
 import type { Filters } from "../db.filters";
 import { DB } from "../db.service";
+import { EffectDB } from "../effect-db";
 import { EffectOption } from "../effect/effect-option";
 import { OplogDB } from "../oplog-db.service";
 import { OplogTables } from "../oplog.tables";
@@ -74,8 +75,8 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       }
     }, db.transaction);
 
-    const find = Effect.fn("OplogOpRepo.find")(function* (options: FindOptions = {}) {
-      return yield* db.query(selectOpsPlan(options)).pipe(Effect.flatMap(OplogTables.decodeOps));
+    const find = db.read("OplogOpRepo.find")((options: FindOptions = {}) => {
+      return selectOpsPlan(options).pipe(EffectDB.query, EffectDB.flatMap(OplogTables.decodeOps));
     });
 
     const findHeads = Effect.fn("OplogOpRepo.findHeads")(function* (filter: {
@@ -134,12 +135,6 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       }
 
       return ids;
-    });
-
-    const stream = Effect.fn("OplogOpRepo.stream")(function* (options: FindOptions = {}) {
-      const reactive = yield* db.reactiveQuery(selectOpsPlan(options));
-
-      return reactive.pipe(Stream.mapEffect((rows) => OplogTables.decodeOps(rows)));
     });
 
     const streamBranchActivity = Effect.fn("OplogOpRepo.streamBranchActivity")(function* (input: {
@@ -247,22 +242,15 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
         .pipe(Effect.map(Option.match({ onNone: () => 0, onSome: (row) => row.commitSeq ?? 0 })));
     });
 
-    const getMaxLocalSeq = Effect.fn("OplogOpRepo.getMaxLocalSeq")(function* (
+    const getMaxLocalSeq = db.read("OplogOpRepo.getMaxLocalSeq")((
       filter: MaxLocalSeqFilter = {},
-    ) {
-      const row = yield* db.find(selectMaxLocalSeqPlan(filter));
-
-      return Option.match(row, { onNone: () => 0, onSome: (row) => row.localSeq ?? 0 });
-    });
-
-    const streamMaxLocalSeq = Effect.fn("OplogOpRepo.streamMaxLocalSeq")(function* (
-      filter: MaxLocalSeqFilter = {},
-    ) {
-      const rows = yield* db.reactiveQuery(selectMaxLocalSeqPlan(filter));
-
-      return rows.pipe(
-        Stream.map((rows) => rows[0]?.localSeq ?? 0),
-        Stream.changes,
+    ) => {
+      return Query.select({ localSeq: Query.max(op.localSeq) }).pipe(
+        Query.from(op),
+        Query.where(OpFilter.filter(filter)),
+        EffectDB.find,
+        EffectDB.map(Option.match({ onNone: () => 0, onSome: (row) => row.localSeq ?? 0 })),
+        EffectDB.stream(Stream.changes),
       );
     });
 
@@ -295,11 +283,9 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       insert,
       insertMany,
       markCommitted,
-      stream,
       streamBranchActivity,
       streamBatchMaxLocalSeq,
       streamHasPending,
-      streamMaxLocalSeq,
     };
   }),
 }) {
@@ -330,13 +316,6 @@ const pendingCountSelect = Query.select({
 });
 
 const lastCommitSelect = Query.select({ commitSeq: Query.max(OplogTables.op.commitSeq) });
-
-const selectMaxLocalSeqPlan = (filter: MaxLocalSeqFilter) => {
-  return Query.select({ localSeq: Query.max(OplogTables.op.localSeq) }).pipe(
-    Query.from(OplogTables.op),
-    Query.where(OpFilter.filter(filter)),
-  );
-};
 
 const localSeqSelect = Query.select({ localSeq: OplogTables.op.localSeq });
 

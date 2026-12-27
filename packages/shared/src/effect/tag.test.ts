@@ -2,6 +2,32 @@ import { Effect, Option } from "effect";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { EffectTag } from "./tag";
 
+describe("EffectTag.filter", () => {
+  it("keeps matching values in order and narrows the array", () => {
+    const first = Option.some(1);
+    const second = Option.some(2);
+    const input = Effect.succeed([first, Option.none<number>(), second]);
+    const result = input.pipe(EffectTag.filter("Some"));
+
+    expectTypeOf(result).toEqualTypeOf<Effect.Effect<Array<Option.Some<number>>>>();
+    expect(Effect.runSync(result)).toEqual([first, second]);
+
+    // @ts-expect-error Only tags in the input union are valid.
+    input.pipe(EffectTag.filter("Other"));
+  });
+
+  it("preserves upstream failures", () => {
+    const input: Effect.Effect<ReadonlyArray<Option.Option<number>>, string> = Effect.fail(
+      "offline",
+    );
+
+    const result = input.pipe(EffectTag.filter("Some"));
+
+    expectTypeOf(result).toEqualTypeOf<Effect.Effect<Array<Option.Some<number>>, string>>();
+    expect(Effect.runSync(Effect.flip(result))).toBe("offline");
+  });
+});
+
 describe("EffectTag.expect", () => {
   it("narrows the union and returns the original value", () => {
     const value = Option.some(42);

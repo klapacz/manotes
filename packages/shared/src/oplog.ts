@@ -1,4 +1,4 @@
-import { Array, Context, DateTime, Effect, Equal, Filter, Layer, Option, Struct } from "effect";
+import { Array, Context, DateTime, Effect, Equal, Layer, Option, Struct } from "effect";
 import { EffectTag } from "./effect/tag";
 import { OplogDB } from "./oplog-db.service";
 import { OplogTables } from "./oplog.tables";
@@ -65,9 +65,9 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
       );
 
       if (!crossesBranches) {
-        const edits = yield* ops.find({ filter: { ...range, tag: "edit" } });
-
-        return Array.filterMap(edits, Filter.tagged("edit"));
+        return yield* ops
+          .find({ filter: { ...range, tag: "edit" } })
+          .exec.pipe(EffectTag.filter("edit"));
       }
 
       const beforeHeads = yield* ops.findHeads({
@@ -84,9 +84,10 @@ export class Service extends Context.Service<Service>()("Oplog.Service", {
 
       // The cutoff applies to heads. A merge can reveal edits older than the checkpoint.
       const opIds = yield* diff({ sourceHeads: afterHeads, targetHeads: beforeHeads });
-      const newOps = yield* ops.find({ filter: { opIds, recordId: range.recordId } });
 
-      return Array.filterMap(newOps, Filter.tagged("edit"));
+      return yield* ops
+        .find({ filter: { opIds, recordId: range.recordId } })
+        .exec.pipe(EffectTag.filter("edit"));
     }, db.transaction);
 
     const merge = Effect.fn("Oplog.merge")(function* ({

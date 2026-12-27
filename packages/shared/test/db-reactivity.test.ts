@@ -3,13 +3,14 @@ import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { DB } from "@manotes/shared/db.service";
+import { EffectDB } from "@manotes/shared/effect-db";
 import { Tables } from "@manotes/shared/db.tables";
 import { RecordFilter } from "@manotes/shared/record/filter";
-import { Effect, Exit, Layer, Stream } from "effect";
+import { Effect, Exit, Layer, Option, Schema, Stream } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { Query } from "effect-qb";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { NodeTestRuntime } from "./node-runtime";
 
 type CheckpointUpdate = Pick<Tables.MaterializationCheckpoint, "lastAppliedLocalSeq" | "updatedAt">;
@@ -28,6 +29,76 @@ const database = NodeTestRuntime.dbLayer.pipe(
 );
 
 describe("automatic reactive query dependencies", () => {
+  it("traces one-shot reads and the full stream pipeline separately", async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const db = yield* DB.Service;
+
+        const read = db.read("Test.read")(() => {
+          return Query.select({ id: Tables.records.id }).pipe(
+            Query.from(Tables.records),
+            EffectDB.query,
+            EffectDB.flatMap(() => Effect.currentSpan),
+            EffectDB.stream(
+              Stream.mapEffect(
+                Effect.fnUntraced(function* (querySpan) {
+                  const streamSpan = yield* Effect.currentSpan;
+
+                  return [querySpan.name, streamSpan.name];
+                }),
+              ),
+            ),
+          );
+        });
+
+        const result = read();
+        expect((yield* result.exec).name).toBe("Test.read.exec");
+        expect(yield* Stream.runHead(result.stream)).toEqual(
+          Option.some(["Test.read.stream", "Test.read.stream"]),
+        );
+      }).pipe(Effect.provide(database)),
+    );
+  });
+
+  it("shares decoding and arguments while allowing a different stream result", async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* Effect.yieldNow;
+        const db = yield* DB.Service;
+        const sql = yield* SqlClient.SqlClient;
+
+        const readCount = db.read("readCount")((fallback: number) => {
+          return Query.select({ text: Tables.records.text }).pipe(
+            Query.from(Tables.records),
+            EffectDB.find,
+            EffectDB.map(
+              Option.match({ onNone: () => String(fallback), onSome: (row) => row.text }),
+            ),
+            EffectDB.flatMap(Schema.decodeEffect(Schema.FiniteFromString)),
+            EffectDB.stream(Stream.map((count) => count > fallback)),
+          );
+        });
+
+        const count = readCount(2);
+        expectTypeOf<Effect.Success<typeof count.exec>>().toEqualTypeOf<number>();
+        expectTypeOf<Stream.Success<typeof count.stream>>().toEqualTypeOf<boolean>();
+
+        const pull = yield* Stream.toPull(count.stream);
+        expect(yield* count.exec).toBe(2);
+        expect((yield* pull)[0]).toBe(false);
+
+        yield* sql`INSERT INTO records (id, content, text, createdAt, updatedAt, lastEventLocalSeq)
+          VALUES ('note', '{}', '3', '2026-10-13', '2026-10-13', 0)`;
+        expect(yield* count.exec).toBe(3);
+        expect((yield* pull)[0]).toBe(true);
+
+        yield* sql`UPDATE records SET text = 'invalid' WHERE id = 'note'`;
+        expect(yield* Effect.flip(count.exec)).toBeInstanceOf(Schema.SchemaError);
+        expect(yield* Effect.flip(pull)).toBeInstanceOf(Schema.SchemaError);
+      }).pipe(Effect.scoped, Effect.provide(database), Effect.timeout("5 seconds")),
+    );
+  });
+
   it("refreshes when only a nested property or backlink table changes", async () => {
     await Effect.runPromise(
       Effect.gen(function* () {

@@ -303,6 +303,9 @@ it.each(["recording", "saving"] as const)(
 );
 
 const testDB = OplogDB.Service.of({
+  read: () => {
+    throw new Error("Unexpected read");
+  },
   query: () => Effect.die("Unexpected query"),
   execute: () => Effect.die("Unexpected execute"),
   jsonArrayFrom: () => {

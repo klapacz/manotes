@@ -23,6 +23,7 @@
     "./editor/list/spec": "./dist/editor/list/spec.mjs",
     "./editor/stream-ref/spec": "./dist/editor/stream-ref/spec.mjs",
     "./editor/table/spec": "./dist/editor/table/spec.mjs",
+    "./effect-db": "./dist/effect-db.mjs",
     "./effect/effect-option": "./dist/effect/effect-option.mjs",
     "./effect/option": "./dist/effect/option.mjs",
     "./effect/stream": "./dist/effect/stream.mjs",

@@ -183,7 +183,7 @@ it("rolls back the entire replay and cursor if a parent is missing", async () =>
       const failure = yield* Effect.flip(phone.sync.applyCommittedEvents([events[0], skipped]));
       expect(failure).toBeInstanceOf(ParentRepo.InvalidParentsError);
       expect(yield* phone.sync.getLastCommitSeq()).toBe(0);
-      expect(yield* phone.ops.find()).toEqual([]);
+      expect(yield* phone.ops.find().exec).toEqual([]);
 
       yield* phone.sync.applyCommittedEvents(events);
       expect(yield* phone.ops.findHeads({ branchId: main })).toEqual([c.id]);

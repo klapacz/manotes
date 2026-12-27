@@ -161,7 +161,7 @@ describe("operation parents and branch heads", () => {
           yield* oplog.merge({ sourceHeads: [c.id], targetBranchId: main }),
         );
 
-        expect(yield* ops.find({ filter: { tag: "merge" } })).toMatchObject([
+        expect(yield* ops.find({ filter: { tag: "merge" } }).exec).toMatchObject([
           { id: mergeId, branchId: main, recordId: null, payload: null, commitSeq: null },
         ]);
         expect(yield* parents.find(mergeId)).toEqual([a.id, c.id]);
@@ -327,9 +327,9 @@ describe("operation parents and branch heads", () => {
         const z = yield* oplog.append({ op: edit("z", draft), parentIds: [y.id] });
 
         yield* oplog.merge({ sourceHeads: [y.id], targetBranchId: main });
-        const firstMerge = yield* ops.getMaxLocalSeq();
+        const firstMerge = yield* ops.getMaxLocalSeq().exec;
         yield* oplog.merge({ sourceHeads: [z.id], targetBranchId: main });
-        const secondMerge = yield* ops.getMaxLocalSeq();
+        const secondMerge = yield* ops.getMaxLocalSeq().exec;
 
         // Read both checkpoints after the branch has advanced past the first merge.
         expect(
@@ -423,7 +423,7 @@ describe("operation parents and branch heads", () => {
           yield* oplog.visibleEdits({
             branchId: main,
             afterLocalSeq: d.localSeq,
-            upToLocalSeq: yield* ops.getMaxLocalSeq(),
+            upToLocalSeq: yield* ops.getMaxLocalSeq().exec,
           }),
         ).toEqual([b]);
         expect(yield* oplog.diff({ sourceHeads: [e.id], targetHeads: [mergeId] })).toEqual([e.id]);
@@ -474,7 +474,7 @@ describe("operation parents and branch heads", () => {
 
         expect(error).toBeInstanceOf(ParentRepo.InvalidParentsError);
         expect(yield* ops.findHeads({ branchId: main })).toEqual([a.id]);
-        expect(yield* ops.find({ filter: { tag: "merge" } })).toEqual([]);
+        expect(yield* ops.find({ filter: { tag: "merge" } }).exec).toEqual([]);
       }),
     );
   });
@@ -560,7 +560,7 @@ describe("operation parents and branch heads", () => {
         const visible = yield* oplog.visibleEdits({
           branchId: main,
           afterLocalSeq: 0,
-          upToLocalSeq: yield* ops.getMaxLocalSeq(),
+          upToLocalSeq: yield* ops.getMaxLocalSeq().exec,
         });
 
         expect(visible.map((op) => op.id)).toEqual(roots.map((op) => op.id));
@@ -682,7 +682,7 @@ describe("oplog/projection split and buffered event log", () => {
 
         for (const id of ["draft-edit", "merge"]) {
           const opId = OplogTables.OpId.make(id);
-          expect(yield* ops.find({ filter: { ...mainEdits, opId } })).toEqual([]);
+          expect(yield* ops.find({ filter: { ...mainEdits, opId } }).exec).toEqual([]);
           const error = yield* Effect.flip(ops.markCommitted({ ...mainEdits, opId, commitSeq: 1 }));
           expect(error).toBeInstanceOf(DB.NotFoundError);
           expect(yield* ops.getLastCommitSeq()).toBe(0);
@@ -709,16 +709,15 @@ describe("oplog/projection split and buffered event log", () => {
         const third = yield* events.create(edit);
         yield* ops.markCommitted({ opId: third.id, commitSeq: 2 });
 
-        expect(yield* ops.find({ filter: { pending: true }, limit: 10 })).toEqual([first]);
-        expect(yield* ops.find({ filter: { upToLocalSeq: 0 } })).toEqual([]);
+        expect(yield* ops.find({ filter: { pending: true }, limit: 10 }).exec).toEqual([first]);
+        expect(yield* ops.find({ filter: { upToLocalSeq: 0 } }).exec).toEqual([]);
         const range = { afterLocalSeq: first.localSeq, upToLocalSeq: second.localSeq };
-        expect(yield* ops.find({ filter: range })).toMatchObject([{ id: second.id }]);
+        expect(yield* ops.find({ filter: range }).exec).toMatchObject([{ id: second.id }]);
 
-        const options = { filter: { pending: false }, limit: 1 };
-        const rows = yield* ops.find(options);
+        const committed = ops.find({ filter: { pending: false }, limit: 1 });
+        const rows = yield* committed.exec;
         expect(rows).toMatchObject([{ id: second.id }]);
-        const stream = yield* ops.stream(options);
-        expect(Option.getOrThrow(yield* Stream.runHead(stream))).toEqual(rows);
+        expect(Option.getOrThrow(yield* Stream.runHead(committed.stream))).toEqual(rows);
       }),
     );
   });
@@ -966,7 +965,7 @@ describe("oplog/projection split and buffered event log", () => {
         expect(yield* ops.findHeads({ branchId })).toEqual([]);
         yield* draft.publish();
 
-        const writes = yield* ops.find({ filter: { branchId } });
+        const writes = yield* ops.find({ filter: { branchId } }).exec;
         expect(writes).toHaveLength(2);
         const first = Array.getUnsafe(writes, 0);
         const second = Array.getUnsafe(writes, 1);
@@ -1036,7 +1035,7 @@ describe("oplog/projection split and buffered event log", () => {
           await api.editRecord("note", [{ kind: "body.replace", text: "Draft", with: "Next" }]);
         `,
         );
-        const writes = yield* ops.find({ filter: { branchId } });
+        const writes = yield* ops.find({ filter: { branchId } }).exec;
         expect(writes).toHaveLength(2);
         const secondId = Array.getUnsafe(writes, 1).id;
         expect(yield* parents.find(secondId)).toEqual(Array.append(firstHeads, d.id).toSorted());
@@ -1050,7 +1049,7 @@ describe("oplog/projection split and buffered event log", () => {
         expect(mergedMarkdown).toContain("Main");
         expect(mergedMarkdown).not.toContain("Draft");
         yield* merged.publish();
-        expect(yield* ops.find({ filter: { branchId } })).toEqual(writes);
+        expect(yield* ops.find({ filter: { branchId } }).exec).toEqual(writes);
       }),
     );
   });
@@ -1074,7 +1073,7 @@ describe("oplog/projection split and buffered event log", () => {
         }).pipe(Effect.provide(draft.layer));
 
         yield* Effect.flip(draft.publish());
-        expect(yield* ops.getMaxLocalSeq()).toBe(original.localSeq);
+        expect(yield* ops.getMaxLocalSeq().exec).toBe(original.localSeq);
         expect(yield* parents.find(OplogTables.OpId.make("first"))).toEqual([]);
       }),
     );

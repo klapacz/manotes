@@ -16,7 +16,7 @@ export class Service extends Context.Service<Service>()("GraphBackup.Service", {
       readonly sourceGraphDisplayName: string;
     }) {
       const exportedAt = yield* DateTime.now;
-      const all = yield* ops.find();
+      const all = yield* ops.find().exec;
       const parentIdsByOp = yield* parents.findMany(Array.map(all, (op) => op.id));
 
       return {
