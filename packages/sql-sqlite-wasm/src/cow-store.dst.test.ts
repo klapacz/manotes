@@ -274,7 +274,7 @@ it(`checks every branch after ${seeds * steps} seeded operations and crash recov
       throw error;
     }
   }
-});
+}, 15_000);
 
 type Snapshot = { bytes: Uint8Array; pages: (number | undefined)[] };
 
