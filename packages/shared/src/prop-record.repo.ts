@@ -1,13 +1,13 @@
-import * as ManotesApi from "@manotes/api";
+import * as Model from "@manotes/model";
 import { Query } from "effect-qb";
 import { Context, Effect, Layer, Schema, Struct } from "effect";
 import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
 
-export { PropDefs as Defs, PropDef as ValidDef, type PropDef as Def } from "@manotes/api";
+export { PropDefs as Defs, PropDef as ValidDef, type PropDef as Def } from "@manotes/model";
 
-const decodeDefs = Schema.decodeUnknownEffect(Schema.Array(ManotesApi.PropDef));
+const decodeDefs = Schema.decodeUnknownEffect(Schema.Array(Model.PropDef));
 
 export class Service extends Context.Service<Service>()("PropRecordRepo.Service", {
   make: Effect.gen(function* () {

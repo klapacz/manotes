@@ -1,15 +1,13 @@
-import type * as ManotesSchema from "./schema";
+import type * as Model from "@manotes/model";
+import type * as Args from "./args";
+import type * as List from "./list";
 
-export type Api = {
-  readonly list: (
-    ...args: typeof ManotesSchema.ListArgs.Encoded
-  ) => Promise<readonly ManotesSchema.Record[]>;
+export type Methods = {
+  readonly list: (...args: typeof Args.ListArgs.Encoded) => Promise<readonly List.Record[]>;
   readonly listProps: (
-    ...args: typeof ManotesSchema.ListPropsArgs.Encoded
-  ) => Promise<readonly ManotesSchema.PropDef[]>;
-  readonly showList: (...args: typeof ManotesSchema.ShowListArgs.Encoded) => Promise<void>;
-  readonly createRecord: (
-    ...args: typeof ManotesSchema.CreateRecordArgs.Encoded
-  ) => Promise<ManotesSchema.RecordId>;
-  readonly editRecord: (...args: typeof ManotesSchema.EditRecordArgs.Encoded) => Promise<void>;
+    ...args: typeof Args.ListPropsArgs.Encoded
+  ) => Promise<readonly Model.PropDef[]>;
+  readonly showList: (...args: typeof Args.ShowListArgs.Encoded) => Promise<void>;
+  readonly createRecord: (...args: typeof Args.CreateRecordArgs.Encoded) => Promise<Model.RecordId>;
+  readonly editRecord: (...args: typeof Args.EditRecordArgs.Encoded) => Promise<void>;
 };

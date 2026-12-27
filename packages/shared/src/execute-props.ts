@@ -1,4 +1,4 @@
-import type * as ManotesApi from "@manotes/api";
+import type * as Api from "@manotes/api";
 import { Array, Effect, Match, Option, Record, Result, Stream, pipe } from "effect";
 import { AttrsSchema } from "./attrs.schema";
 import { Attrs } from "./attrs.service";
@@ -13,7 +13,7 @@ import type * as Y from "yjs";
 export const apply = Effect.fn("ExecuteProps.apply")(function* (opts: {
   readonly doc: Y.Doc;
   readonly recordId: RecordSchema.Id;
-  readonly op: ManotesApi.PropOp;
+  readonly op: Api.PropOp;
 }) {
   const attrs = yield* Attrs.Service;
   const prop = { doc: opts.doc, propId: opts.op.propId };
@@ -133,7 +133,7 @@ export const readGroups = Effect.fn("ExecuteProps.readGroups")(function* (opts: 
 export function toValue(opts: {
   readonly state: Attrs.ValueState<AttrsSchema.PropVal>;
   readonly labels: ReadonlyMap<RecordSchema.Id, string>;
-}): ManotesApi.DisplayValue {
+}): Api.DisplayValue {
   if (Attrs.ValueState.$is("Unset")(opts.state)) return { state: opts.state, label: null };
 
   return {
@@ -151,7 +151,7 @@ export function toValue(opts: {
 export function toEntry(opts: {
   readonly prop: RuleProps.Prop;
   readonly labels: ReadonlyMap<RecordSchema.Id, string>;
-}): ManotesApi.PropEntry {
+}): Api.PropEntry {
   return {
     propId: opts.prop.propId,
     label: Option.match(opts.prop.def, {
@@ -167,7 +167,7 @@ export function toEntry(opts: {
 export function toGroups(opts: {
   readonly groups: RuleProps.EditorGroups;
   readonly labels: ReadonlyMap<RecordSchema.Id, string>;
-}): ManotesApi.PropGroups {
+}): Api.PropGroups {
   return {
     top: Record.collect(opts.groups.top.props, (_, prop) => toEntry({ prop, labels: opts.labels })),
     groups: Record.collect(opts.groups.groups, (_, group) => ({

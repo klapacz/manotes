@@ -26,6 +26,7 @@ await build({
   alias: {
     "@manotes/api": path.resolve(app, "../../packages/api/src"),
     "@manotes/client": path.resolve(app, "../../packages/client/src"),
+    "@manotes/model": path.resolve(app, "../../packages/model/src"),
     "@manotes/shared": path.resolve(app, "../../packages/shared/src"),
     "@manotes/effect-db-sqlite": path.resolve(app, "../../packages/effect-db-sqlite/src"),
     "@manotes/effect-qb-sqlite": path.resolve(app, "../../packages/effect-qb-sqlite/src"),

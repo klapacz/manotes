@@ -1,4 +1,4 @@
-import * as ManotesApi from "@manotes/api";
+import * as Api from "@manotes/api";
 import type {
   CodemodeSandboxBase,
   CodemodeSandboxBaseOptions,
@@ -139,14 +139,14 @@ function createGlobals(
 
 const decodeValue = Schema.decodeUnknownEffect(Schema.UndefinedOr(Schema.Json));
 
-const decodeEditRecordArgs = Schema.decodeUnknownSync(ManotesApi.EditRecordArgs);
+const decodeEditRecordArgs = Schema.decodeUnknownSync(Api.EditRecordArgs);
 
-const decodeCreateRecordArgs = Schema.decodeUnknownSync(ManotesApi.CreateRecordArgs);
+const decodeCreateRecordArgs = Schema.decodeUnknownSync(Api.CreateRecordArgs);
 
-const decodeListArgs = Schema.decodeUnknownSync(ManotesApi.ListArgs);
+const decodeListArgs = Schema.decodeUnknownSync(Api.ListArgs);
 
-const decodeListPropsArgs = Schema.decodeUnknownSync(ManotesApi.ListPropsArgs);
+const decodeListPropsArgs = Schema.decodeUnknownSync(Api.ListPropsArgs);
 
-const decodeShowListArgs = Schema.decodeUnknownSync(ManotesApi.ShowListArgs);
+const decodeShowListArgs = Schema.decodeUnknownSync(Api.ShowListArgs);
 
 export * as ExecuteScript from "./execute-script";

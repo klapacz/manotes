@@ -1,4 +1,4 @@
-import * as ManotesApi from "@manotes/api";
+import * as Api from "@manotes/api";
 import { AttrsSchema } from "./attrs.schema";
 import { RECORD_SCHEMA } from "./prosemirror/app-schema";
 import { MdSerialize } from "./prosemirror/md/serialize";
@@ -72,7 +72,7 @@ export const list = Effect.fn("CliList.list")(function* (opts: RecordRepo.ListOp
   });
 });
 
-export function format(format: ManotesApi.ListFormat, items: readonly ManotesApi.Record[]): string {
+export function format(format: Api.ListFormat, items: readonly Api.Record[]): string {
   switch (format) {
     case "oneline":
       return items.map(formatHeader).join("\n");
@@ -91,7 +91,7 @@ export function format(format: ManotesApi.ListFormat, items: readonly ManotesApi
 
 const readItem = Effect.fn("CliList.readItem")(function* (opts: {
   readonly row: RecordRepo.ListRecord;
-  readonly props: ManotesApi.PropGroups;
+  readonly props: Api.PropGroups;
   readonly labels: ReadonlyMap<RecordSchema.Id, string>;
   readonly backlinkLabels: ReadonlyMap<RecordSchema.Id, string>;
 }) {
@@ -109,10 +109,10 @@ const readItem = Effect.fn("CliList.readItem")(function* (opts: {
   };
 
   return yield* Match.value(opts.row._tag).pipe(
-    Match.when("note", () => Effect.succeed(ManotesApi.Record.cases.note.make(common))),
+    Match.when("note", () => Effect.succeed(Api.Record.cases.note.make(common))),
     Match.when("owned", () => {
       return Effect.succeed(
-        ManotesApi.Record.cases.owned.make({
+        Api.Record.cases.owned.make({
           ...common,
           owned_type: opts.row.owned_type,
           owned_parent: opts.row.owned_parent,
@@ -128,7 +128,7 @@ const readItem = Effect.fn("CliList.readItem")(function* (opts: {
         labels: opts.labels,
       }).pipe(
         Effect.map((propDefault) => {
-          return ManotesApi.Record.cases.prop.make({
+          return Api.Record.cases.prop.make({
             ...common,
             prop_type: opts.row.prop_type,
             prop_default: propDefault,
@@ -139,7 +139,7 @@ const readItem = Effect.fn("CliList.readItem")(function* (opts: {
     }),
     Match.when("rule", () => {
       return Effect.succeed(
-        ManotesApi.Record.cases.rule.make({
+        Api.Record.cases.rule.make({
           ...common,
           rule_storage: opts.row.rule_storage,
           rule_targets: opts.row.rule_targets,
@@ -158,23 +158,23 @@ const readItem = Effect.fn("CliList.readItem")(function* (opts: {
     }),
     Match.when("preset", () => {
       return Effect.succeed(
-        ManotesApi.Record.cases.preset.make({
+        Api.Record.cases.preset.make({
           ...common,
           preset_filter: opts.row.preset_filter,
           preset_default: opts.row.preset_default,
         }),
       );
     }),
-    Match.when("client", () => Effect.succeed(ManotesApi.Record.cases.client.make(common))),
+    Match.when("client", () => Effect.succeed(Api.Record.cases.client.make(common))),
     Match.exhaustive,
   );
 });
 
-function formatHeader(item: ManotesApi.Record): string {
+function formatHeader(item: Api.Record): string {
   return `${item.title ?? "Untitled"} ${item.id} ${item.date}`;
 }
 
-function formatWithBody(item: ManotesApi.Record, body: string, settings = ""): string {
+function formatWithBody(item: Api.Record, body: string, settings = ""): string {
   const header = formatHeader(item);
 
   const content = pipe(
@@ -194,7 +194,7 @@ function formatWithBody(item: ManotesApi.Record, body: string, settings = ""): s
   return `${header}\n\n${content}`;
 }
 
-function formatProps(props: ManotesApi.PropGroups): string {
+function formatProps(props: Api.PropGroups): string {
   const lines = [
     ...Array.map(props.top, (prop) => {
       return `  ${formatPropRow({ prop, grouped: false })}`;
@@ -214,7 +214,7 @@ function formatProps(props: ManotesApi.PropGroups): string {
   return ["Props:", ...lines].join("\n");
 }
 
-function formatPropGroupHeader(group: ManotesApi.RuleGroup): string {
+function formatPropGroupHeader(group: Api.RuleGroup): string {
   const label = `${group.label} [${group.ruleId}]`;
 
   return Match.value(group.status).pipe(
@@ -225,11 +225,8 @@ function formatPropGroupHeader(group: ManotesApi.RuleGroup): string {
   );
 }
 
-function formatPropRow(opts: {
-  readonly prop: ManotesApi.PropEntry;
-  readonly grouped: boolean;
-}): string {
-  const unset = ManotesApi.ValueState.guards.Unset(opts.prop.value.state);
+function formatPropRow(opts: { readonly prop: Api.PropEntry; readonly grouped: boolean }): string {
+  const unset = Api.ValueState.guards.Unset(opts.prop.value.state);
 
   const annotations = pipe(
     {
@@ -248,7 +245,7 @@ function formatPropRow(opts: {
   return `${row} (${annotations.join(", ")})`;
 }
 
-function formatPropValue(value: ManotesApi.DisplayValue): string {
+function formatPropValue(value: Api.DisplayValue): string {
   return Match.value(value.state).pipe(
     Match.tag("Unset", () => "unset"),
     Match.tag("Valid", (state) => {
@@ -275,7 +272,7 @@ function formatAssignedPropValue(value: AttrsSchema.PropVal, label: string | nul
   );
 }
 
-function formatSettings(item: ManotesApi.Record): string {
+function formatSettings(item: Api.Record): string {
   return Match.value(item).pipe(
     Match.tag("note", () => ""),
     Match.tag("prop", (item) => {
@@ -352,7 +349,7 @@ function formatTargets(targets: AttrsSchema.Filter): string {
 function serializeContent(
   content: RecordRepo.Record["content"],
   options: MdSerialize.Options,
-): Pick<ManotesApi.Record, "markdown" | "snippets"> {
+): Pick<Api.Record, "markdown" | "snippets"> {
   const doc = RECORD_SCHEMA.nodeFromJSON(content);
   const { markdown, blocks } = MdSerialize.withBlockSpans(doc, options);
 

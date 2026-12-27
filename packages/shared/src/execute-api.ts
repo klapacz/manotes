@@ -1,4 +1,4 @@
-import type * as ManotesApi from "@manotes/api";
+import type * as Api from "@manotes/api";
 import { RecordSchema } from "./record.schema";
 import { Array, DateTime, Effect, Match, Option, Record, Result, Schema } from "effect";
 import { nanoid } from "nanoid";
@@ -30,12 +30,12 @@ export type HostApi = {
   readonly listProps: (signal?: AbortSignal) => Promise<readonly PropRecordRepo.Def[]>;
   readonly editRecord: (
     id: RecordSchema.Id,
-    ops: readonly ManotesApi.UpdateOp[],
+    ops: readonly Api.UpdateOp[],
     signal?: AbortSignal,
   ) => Promise<void>;
   readonly createRecord: (
-    init: ManotesApi.CreateInit,
-    ops: readonly ManotesApi.CreateOp[],
+    init: Api.CreateInit,
+    ops: readonly Api.CreateOp[],
     signal?: AbortSignal,
   ) => Promise<RecordSchema.Id>;
 };
@@ -58,7 +58,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
 
   const editRecord = Effect.fn("ExecuteApi.editRecord")(function* (
     id: RecordSchema.Id,
-    ops: readonly ManotesApi.UpdateOp[],
+    ops: readonly Api.UpdateOp[],
   ) {
     // Read, edit, and save in one SQLite transaction. A concurrent writer cannot
     // slip between a separate stale check and the insert; a lock conflict fails.
@@ -99,8 +99,8 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   });
 
   const createRecord = Effect.fn("ExecuteApi.createRecord")(function* (
-    init: ManotesApi.CreateInit,
-    ops: readonly ManotesApi.CreateOp[],
+    init: Api.CreateInit,
+    ops: readonly Api.CreateOp[],
   ) {
     const id = yield* Schema.decodeEffect(RecordSchema.CreateId)(init.id ?? nanoid());
 
@@ -166,7 +166,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   } satisfies HostApi;
 });
 
-function resolveOps(ops: readonly ManotesApi.UpdateOp[]) {
+function resolveOps(ops: readonly Api.UpdateOp[]) {
   const [body, attr] = Array.partition(ops, (op) => {
     if (op.kind === "body.append" || op.kind === "body.replace") return Result.succeed(op);
 
@@ -178,7 +178,7 @@ function resolveOps(ops: readonly ManotesApi.UpdateOp[]) {
 
 const initializeAttrs = Effect.fn("ExecuteApi.initializeAttrs")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly init: ManotesApi.CreateInit;
+  readonly init: Api.CreateInit;
 }) {
   const attrs = yield* Attrs.Service;
 
@@ -235,7 +235,7 @@ const initializeAttrs = Effect.fn("ExecuteApi.initializeAttrs")(function* (opts:
 const applyAttrOp = Effect.fn("ExecuteApi.applyAttrOp")(function* (opts: {
   readonly doc: Y.Doc;
   readonly recordId: RecordSchema.Id;
-  readonly op: ManotesApi.AttrOp;
+  readonly op: Api.AttrOp;
 }) {
   const attrs = yield* Attrs.Service;
 
@@ -285,9 +285,9 @@ const applyAttrOp = Effect.fn("ExecuteApi.applyAttrOp")(function* (opts: {
 
 const createInitialUpdate = Effect.fn("ExecuteApi.createInitialUpdate")(function* (opts: {
   readonly recordId: RecordSchema.Id;
-  readonly init: ManotesApi.CreateInit;
+  readonly init: Api.CreateInit;
   readonly body: readonly EditDocument.Edit[];
-  readonly attr: readonly ManotesApi.AttrOp[];
+  readonly attr: readonly Api.AttrOp[];
 }) {
   // Creation must persist the empty paragraph too; a date edit alone has no body.
   const doc = yield* Effect.try({
@@ -322,7 +322,7 @@ const createUpdate = Effect.fn("ExecuteApi.createUpdate")(function* (opts: {
   readonly recordId: RecordSchema.Id;
   readonly snapshot: RecordRepo.MaterializedYUpdate;
   readonly body: readonly EditDocument.Edit[];
-  readonly attr: readonly ManotesApi.AttrOp[];
+  readonly attr: readonly Api.AttrOp[];
   readonly backlinkLabels: ReadonlyMap<RecordSchema.Id, string>;
 }) {
   if (opts.body.length === 0 && opts.attr.length === 0) return null;

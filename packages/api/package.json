@@ -9,10 +9,10 @@
     "./mcp/token": "./dist/mcp/token.mjs"
   },
   "scripts": {
-    "build": "vp pack",
     "dev": "vp pack --watch --no-clean"
   },
   "dependencies": {
+    "@manotes/model": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

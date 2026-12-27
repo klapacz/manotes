@@ -1,5 +1,9 @@
-export type { Api } from "./api";
+export type { Methods } from "./api";
 
-export * from "./schema";
+export * from "./args";
 
-export * as ManotesSchema from "./schema";
+export * from "./list";
+
+export * from "./operations";
+
+export * from "./props";

@@ -1,4 +1,4 @@
-import * as ManotesApi from "@manotes/api";
+import * as Model from "@manotes/model";
 import { Effect, Schema } from "effect";
 import { YSchema } from "./y-schema";
 
@@ -19,10 +19,10 @@ export {
   filterExpr,
   makeFilterExpr,
   makeTargetFilterExpr,
-} from "@manotes/api";
+} from "@manotes/model";
 
 export const PropValues = YSchema.Map({
-  schema: Schema.Record(ManotesApi.RecordId, ManotesApi.PropValue),
+  schema: Schema.Record(Model.RecordId, Model.PropValue),
   key: "propId",
 });
 
@@ -36,7 +36,7 @@ export type PropGroup = typeof PropGroup.Type;
 
 // Scalar entries use property IDs; groups use rule IDs. Groups contain scalar values only.
 export const Props = YSchema.Map({
-  schema: Schema.Record(ManotesApi.RecordId, Schema.Union([ManotesApi.PropValue, PropGroup])),
+  schema: Schema.Record(Model.RecordId, Schema.Union([Model.PropValue, PropGroup])),
   key: "id",
 });
 
@@ -56,7 +56,7 @@ const records = Schema.TaggedUnion({
   rule: common,
   preset: common,
   client: common,
-} satisfies Record<ManotesApi.RecordTag, typeof common>);
+} satisfies Record<Model.RecordTag, typeof common>);
 
 /*
  * Property definitions
@@ -64,18 +64,18 @@ const records = Schema.TaggedUnion({
  * Combine the value cases with filters before composing the complete record union.
  */
 export const PropAttrs = Schema.Union([
-  propAttrs(ManotesApi.PropValue.cases.text),
-  propAttrs(ManotesApi.PropValue.cases.number),
-  propAttrs(ManotesApi.PropValue.cases.bool),
-  propAttrs(ManotesApi.PropValue.cases.date),
-  propAttrs(ManotesApi.PropValue.cases.enum),
-  propAttrs(ManotesApi.PropValue.cases.link).mapFields((fields) => ({
+  propAttrs(Model.PropValue.cases.text),
+  propAttrs(Model.PropValue.cases.number),
+  propAttrs(Model.PropValue.cases.bool),
+  propAttrs(Model.PropValue.cases.date),
+  propAttrs(Model.PropValue.cases.enum),
+  propAttrs(Model.PropValue.cases.link).mapFields((fields) => ({
     ...fields,
-    prop_targets: Schema.optionalKey(ManotesApi.TargetFilter),
+    prop_targets: Schema.optionalKey(Model.TargetFilter),
   })),
 ]).pipe(Schema.toTaggedUnion("prop_type"));
 
-function propAttrs<const Tag extends ManotesApi.PropType, const Value extends Schema.Constraint>(
+function propAttrs<const Tag extends Model.PropType, const Value extends Schema.Constraint>(
   value: Schema.TaggedStruct<Tag, { readonly val: Value }>,
 ) {
   return Schema.Struct({
@@ -188,20 +188,20 @@ export const Attrs = Schema.Union([
   Schema.Struct({
     ...records.cases.owned.fields,
     owned_type: Schema.Literal("enum_option"),
-    owned_parent: ManotesApi.RecordId,
+    owned_parent: Model.RecordId,
   }),
   Schema.Struct({
     ...records.cases.rule.fields,
-    rule_storage: ManotesApi.RuleStorage,
-    rule_targets: ManotesApi.TargetFilter,
+    rule_storage: Model.RuleStorage,
+    rule_targets: Model.TargetFilter,
     rule_expects: YSchema.Map({
-      schema: Schema.Record(ManotesApi.RecordId, ManotesApi.RuleExpectation),
+      schema: Schema.Record(Model.RecordId, Model.RuleExpectation),
       key: "propId",
     }),
   }),
   Schema.Struct({
     ...records.cases.preset.fields,
-    preset_filter: ManotesApi.Filter,
+    preset_filter: Model.Filter,
     preset_default: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({

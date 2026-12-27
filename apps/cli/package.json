@@ -13,6 +13,7 @@
   "dependencies": {
     "@effect/platform-node": "catalog:",
     "@manotes/client": "workspace:",
+    "@manotes/model": "workspace:",
     "@manotes/shared": "workspace:",
     "effect": "catalog:"
   },

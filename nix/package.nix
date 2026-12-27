@@ -36,6 +36,10 @@ stdenv.mkDerivation (finalAttrs: {
       ../apps/cli/src
       ../apps/cli/vite.config.ts
       ../apps/cli/tsconfig.json
+      ../packages/model/package.json
+      ../packages/model/tsconfig.json
+      ../packages/model/vite.config.ts
+      ../packages/model/src
       ../packages/api/package.json
       ../packages/api/tsconfig.json
       ../packages/api/vite.config.ts

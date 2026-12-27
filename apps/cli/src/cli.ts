@@ -1,7 +1,7 @@
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
 import { ClientConfig } from "@manotes/client/config";
 import { ClientRelay } from "@manotes/client/relay";
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Model from "@manotes/model";
 import {
   Console,
   Effect,
@@ -109,7 +109,7 @@ const url = Command.make(
   {
     graph: graphFlag,
     id: Argument.String("id").pipe(
-      Argument.withSchema(RecordSchema.Id),
+      Argument.withSchema(Model.RecordId),
       Argument.optional,
       Argument.withDescription("Record ID to open. Omit to show the graph root URL."),
     ),

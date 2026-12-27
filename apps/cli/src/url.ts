@@ -1,5 +1,5 @@
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
-import { RecordSchema } from "@manotes/shared/record.schema";
+import type * as Model from "@manotes/model";
 import { Effect, Match } from "effect";
 import { CliError } from "effect/cli";
 import { ChildProcess } from "effect/process";
@@ -7,7 +7,7 @@ import type { RecordSearch } from "@manotes/shared/record/search";
 
 export function make(
   config: { readonly origin: string; readonly graphId: string },
-  id?: RecordSchema.Id,
+  id?: Model.RecordId,
 ): string {
   const url = new URL(`/open/${encodeURIComponent(config.graphId)}`, config.origin);
 

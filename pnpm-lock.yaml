@@ -101,6 +101,9 @@ importers:
       '@manotes/client':
         specifier: 'workspace:'
         version: link:../../packages/client
+      '@manotes/model':
+        specifier: 'workspace:'
+        version: link:../../packages/model
       '@manotes/shared':
         specifier: 'workspace:'
         version: link:../../packages/shared
@@ -175,6 +178,9 @@ importers:
       '@manotes/api':
         specifier: workspace:*
         version: link:../../packages/api
+      '@manotes/model':
+        specifier: workspace:*
+        version: link:../../packages/model
       '@manotes/prosekit-solid':
         specifier: workspace:*
         version: link:../../packages/prosekit-solid
@@ -393,6 +399,9 @@ importers:
 
   packages/api:
     dependencies:
+      '@manotes/model':
+        specifier: workspace:*
+        version: link:../model
       effect:
         specifier: 'catalog:'
         version: 4.1.5
@@ -504,6 +513,19 @@ importers:
         specifier: 'catalog:'
         version: 0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@27.4.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1)
 
+  packages/model:
+    dependencies:
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.5
+    devDependencies:
+      '@types/node':
+        specifier: ^25.9.1
+        version: 25.9.6
+      vite-plus:
+        specifier: 'catalog:'
+        version: 0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@27.4.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1)
+
   packages/prosekit-solid:
     dependencies:
       '@prosemirror-adapter/core':
@@ -534,6 +556,9 @@ importers:
       '@manotes/effect-qb-sqlite':
         specifier: workspace:*
         version: link:../effect-qb-sqlite
+      '@manotes/model':
+        specifier: workspace:*
+        version: link:../model
       diff:
         specifier: ^8.0.4
         version: 8.0.4

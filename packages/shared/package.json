@@ -123,6 +123,7 @@
     "@manotes/api": "workspace:*",
     "@manotes/effect-db-sqlite": "workspace:*",
     "@manotes/effect-qb-sqlite": "workspace:*",
+    "@manotes/model": "workspace:*",
     "diff": "^8.0.4",
     "effect": "catalog:",
     "effect-qb": "0.24.1",

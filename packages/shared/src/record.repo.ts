@@ -1,4 +1,4 @@
-import type * as ManotesApi from "@manotes/api";
+import type * as Api from "@manotes/api";
 import { Query, Table } from "effect-qb";
 import { RecordDateExpr } from "./record/date-expr.internal";
 import { RecordFilter } from "./record/filter";
@@ -178,7 +178,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     });
 
     const list = Effect.fn("RecordRepo.list")(function* (
-      opts: ManotesApi.ListOpts = {},
+      opts: Api.ListOpts = {},
       metadata: RecordFilter.Metadata = {},
     ): Effect.fn.Return<readonly ListRecord[], QueryError> {
       const rules = metadata.rules ?? [];

@@ -1,3 +1,3 @@
-export { PlainDateString } from "@manotes/api";
+export { PlainDateString } from "@manotes/model";
 
 export * as TemporalSchema from "./temporal.schema";
