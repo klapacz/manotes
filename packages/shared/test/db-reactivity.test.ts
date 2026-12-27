@@ -87,7 +87,7 @@ describe("automatic reactive query dependencies", () => {
         expect(yield* count.exec).toBe(2);
         expect((yield* pull)[0]).toBe(false);
 
-        yield* sql`INSERT INTO records (id, content, text, createdAt, updatedAt, lastEventLocalSeq)
+        yield* sql`INSERT INTO records (id, content, text, createdAt, updatedAt, lastAppliedLocalSeq)
           VALUES ('note', '{}', '3', '2026-10-13', '2026-10-13', 0)`;
         expect(yield* count.exec).toBe(3);
         expect((yield* pull)[0]).toBe(true);
@@ -106,7 +106,7 @@ describe("automatic reactive query dependencies", () => {
         yield* Effect.yieldNow;
         const sql = yield* SqlClient.SqlClient;
         const db = yield* DB.Service;
-        yield* sql`INSERT INTO records (id, content, text, createdAt, updatedAt, lastEventLocalSeq)
+        yield* sql`INSERT INTO records (id, content, text, createdAt, updatedAt, lastAppliedLocalSeq)
           VALUES ('note', '{}', 'body', '2026-10-13', '2026-10-13', 0)`;
 
         const stream = yield* db.reactiveQuery(

@@ -35,7 +35,7 @@ export const ListOpts = Schema.Struct({
 export type ListOpts = typeof ListOpts.Type;
 
 export type ListRecord = Types.MergeRight<
-  Omit<Tables.Record, "materializedYUpdate" | "lastEventLocalSeq" | "attrs_valid">,
+  Omit<Tables.Record, "materializedYUpdate" | "lastAppliedLocalSeq" | "attrs_valid">,
   {
     readonly date: string;
     readonly props: readonly Pick<Tables.Prop, "path" | "propId" | "value">[];
@@ -65,7 +65,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
                 materializedYUpdate: values.materializedYUpdate ?? null,
                 createdAt: values.createdAt,
                 updatedAt: values.updatedAt,
-                lastEventLocalSeq: values.lastEventLocalSeq ?? 0,
+                lastAppliedLocalSeq: values.lastAppliedLocalSeq ?? 0,
               }),
             ),
             Query.returning(recordColumns),
@@ -350,7 +350,7 @@ export type Create = Types.MergeRight<
   {
     readonly id?: RecordSchema.Id;
     readonly materializedYUpdate?: MaterializedYUpdate;
-    readonly lastEventLocalSeq?: StoredRecord["lastEventLocalSeq"];
+    readonly lastAppliedLocalSeq?: StoredRecord["lastAppliedLocalSeq"];
   }
 >;
 
@@ -385,7 +385,7 @@ export type BootResult = {
 
 export const bootResultEmpty = (): BootResult => ({
   record: {
-    lastEventLocalSeq: 0,
+    lastAppliedLocalSeq: 0,
     materializedYUpdate: null,
   },
   backlinks: [],
@@ -404,7 +404,7 @@ const recordFields = [
   "materializedYUpdate",
   "createdAt",
   "updatedAt",
-  "lastEventLocalSeq",
+  "lastAppliedLocalSeq",
 ] as const;
 
 // Explicit column and select types keep QB's JSON metadata nameable in emitted declarations.
@@ -453,7 +453,7 @@ export type Preview = Query.ResultRow<typeof previewSelect>;
 
 const bootSelect = Query.select({
   materializedYUpdate: Tables.records.materializedYUpdate,
-  lastEventLocalSeq: Tables.records.lastEventLocalSeq,
+  lastAppliedLocalSeq: Tables.records.lastAppliedLocalSeq,
 });
 
 /** The editor loads this snapshot once, then follows visible edits. */

@@ -344,7 +344,7 @@ describe("ExecuteApi.editRecord", () => {
           createdAt: yield* DateTime.now,
         });
 
-        expect((yield* recordRepo.getById(RECORD_ID)).lastEventLocalSeq).toBe(seeded.localSeq);
+        expect((yield* recordRepo.getById(RECORD_ID)).lastAppliedLocalSeq).toBe(seeded.localSeq);
 
         yield* runTestScript(dedent`
           await api.editRecord("${RECORD_ID}", [
@@ -356,7 +356,7 @@ describe("ExecuteApi.editRecord", () => {
         const record = yield* recordRepo.getById(RECORD_ID);
 
         expect(edits).toHaveLength(3);
-        expect(record.lastEventLocalSeq).toBeGreaterThan(pending.localSeq);
+        expect(record.lastAppliedLocalSeq).toBeGreaterThan(pending.localSeq);
         expect(markdownFromContent(record.content)).toBe(
           `${dedent`
           # Plan

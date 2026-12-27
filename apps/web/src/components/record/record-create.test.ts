@@ -57,7 +57,7 @@ vi.mock("../../lib/atom-solid", () => ({
                       materializedYUpdate: input.payload,
                       createdAt: input.createdAt,
                       updatedAt: input.createdAt,
-                      lastEventLocalSeq: 1,
+                      lastAppliedLocalSeq: 1,
                     };
                   });
                 },

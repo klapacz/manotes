@@ -32,7 +32,7 @@ export const records = Table.make("records", {
   materializedYUpdate: Column.blob().pipe(Column.nullable),
   createdAt: Column.text().pipe(Column.schema(Schema.DateTimeUtcFromString)),
   updatedAt: Column.text().pipe(Column.schema(Schema.DateTimeUtcFromString)),
-  lastEventLocalSeq: Column.int(),
+  lastAppliedLocalSeq: Column.int(),
 })
   .pipe(Index.make((table) => [table._tag]).pipe(Index.named("records_tag_idx")))
   .pipe(Index.make((table) => [table.owned_parent]).pipe(Index.named("records_owned_parent_idx")));

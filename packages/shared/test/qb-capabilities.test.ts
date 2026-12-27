@@ -289,7 +289,7 @@ async function seedRules(database: DatabaseSync, executor: ReturnType<typeof mak
   await Effect.runPromise(executor.execute(Query.createTable(Tables.ruleExpects)));
 
   const insertRecord = database.prepare(`INSERT INTO records
-    (id, _tag, content, text, createdAt, updatedAt, lastEventLocalSeq)
+    (id, _tag, content, text, createdAt, updatedAt, lastAppliedLocalSeq)
     VALUES (?, 'rule', '{}', ?, '2026-10-14', '2026-10-14', 0)`);
 
   for (const id of ["empty", "filtered", "populated"]) insertRecord.run(id, id);

@@ -50,7 +50,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
         materializedYUpdate: materialized.materializedYUpdate,
         createdAt: timestamps.createdAt,
         updatedAt: timestamps.updatedAt,
-        lastEventLocalSeq: input.upToLocalSeq,
+        lastAppliedLocalSeq: input.upToLocalSeq,
       };
 
       if (input.record) {
@@ -70,7 +70,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
       function* (input: { recordId: RecordSchema.Id; upToLocalSeq: number }) {
         const existing = yield* recordRepo.findById(input.recordId);
         const record = Option.getOrUndefined(existing);
-        const afterLocalSeq = record?.lastEventLocalSeq ?? 0;
+        const afterLocalSeq = record?.lastAppliedLocalSeq ?? 0;
 
         if (afterLocalSeq >= input.upToLocalSeq) return;
 
@@ -120,7 +120,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
               const recordId = group[0].recordId;
               const existing = yield* recordRepo.findById(recordId);
               const record = Option.getOrUndefined(existing);
-              const recordSeq = record?.lastEventLocalSeq ?? 0;
+              const recordSeq = record?.lastAppliedLocalSeq ?? 0;
 
               if (recordSeq >= upToLocalSeq) return;
 

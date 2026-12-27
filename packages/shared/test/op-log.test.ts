@@ -272,10 +272,10 @@ describe("operation parents and branch heads", () => {
         expect(note.text).toContain("D");
         expect(note.text).toContain("X");
         expect(note.text).not.toContain("Z");
-        expect(note.lastEventLocalSeq).toBe(mergeSeq);
+        expect(note.lastAppliedLocalSeq).toBe(mergeSeq);
         expect(yield* records.getById(otherId)).toMatchObject({
           text: "Y",
-          lastEventLocalSeq: mergeSeq,
+          lastAppliedLocalSeq: mergeSeq,
         });
         expect((yield* log.allVisibleEdits()).map((edit) => edit.id)).toEqual([
           a.id,
@@ -314,7 +314,7 @@ describe("operation parents and branch heads", () => {
 
         const note = yield* records.getById(recordId);
         expect(note.text.split("").toSorted()).toEqual(["A", "D", "X"]);
-        expect(note.lastEventLocalSeq).toBe(yield* log.getMaxLocalSeq().exec);
+        expect(note.lastAppliedLocalSeq).toBe(yield* log.getMaxLocalSeq().exec);
         const revisions = log.streamForRecord(recordId);
         const history = Option.getOrThrow(yield* Stream.runHead(revisions));
         expect(history.map((edit) => edit.id)).toEqual([a.id, x.id, d.id]);

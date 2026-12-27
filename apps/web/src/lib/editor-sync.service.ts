@@ -134,7 +134,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
               yield* applyMaterializedYUpdate(doc, initial.record.materializedYUpdate);
               yield* Deferred.succeed(ready, void 0);
 
-              yield* applyIncomingUpdates(doc, input.recordId, initial.record.lastEventLocalSeq);
+              yield* applyIncomingUpdates(doc, input.recordId, initial.record.lastAppliedLocalSeq);
             }),
             saveOutcomingUpdates(doc, input.recordId),
           ],

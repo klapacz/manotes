@@ -110,7 +110,7 @@ describe("typed JSON subquery helpers", () => {
       await Effect.runPromise(executor.execute(Query.createTable(Tables.records)));
       await Effect.runPromise(executor.execute(Query.createTable(Tables.ruleExpects)));
       database.exec(`INSERT INTO records
-        (id, _tag, content, text, createdAt, updatedAt, lastEventLocalSeq)
+        (id, _tag, content, text, createdAt, updatedAt, lastAppliedLocalSeq)
         VALUES ('rule', 'rule', '{}', '', '2026-10-14', '2026-10-14', 0)`);
       const insert = database.prepare("INSERT INTO rule_expects VALUES ('rule', ?, ?)");
       const required = AttrsSchema.RuleExpectation.cases.required.make({});
