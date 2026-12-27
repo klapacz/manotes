@@ -56,7 +56,7 @@ export const forkScoped = Effect.fn("SqlLive.forkScoped")(function* () {
   const name = yield* Effect.acquireRelease(forkMain(sqlite), (name) => {
     return sqlite.branch.remove(name).pipe(
       Effect.catchCause((cause) => {
-        return Effect.logWarning(`Failed to remove preview ${name}`, cause);
+        return Effect.logWarning(`Failed to remove SQLite branch ${name}`, cause);
       }),
     );
   });

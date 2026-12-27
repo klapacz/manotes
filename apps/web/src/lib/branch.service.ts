@@ -12,30 +12,21 @@ import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
 import { Context, Effect, Layer } from "effect";
 import { SqlLive } from "./db/sql-live";
 
-export interface Branch {
-  readonly name: string;
-  readonly draft: ClientBranch.Fork;
-}
-
 export class Service extends Context.Service<Service>()("BranchService.Service", {
   make: Effect.gen(function* () {
     const config = yield* DB.Config;
     const clientBranches = yield* ClientBranch.Service;
     const mainSqlite = yield* SqliteWasmClient.SqliteClient;
 
-    const fork = Effect.fn("BranchService.fork")(function* (clientId: RecordSchema.Id) {
-      const name = yield* SqlLive.forkMain(mainSqlite);
+    const forkSql = SqlLive.forkScoped().pipe(
+      Effect.provideService(DB.Config, config),
+      Effect.provideService(SqliteWasmClient.SqliteClient, mainSqlite),
+    );
 
+    const open = Effect.fn("BranchService.open")(function* (clientId: RecordSchema.Id) {
       // Capture the oplog after copying main so the fork's checkpoint cannot be ahead.
-      const draft = yield* clientBranches
-        .fork(clientId)
-        .pipe(Effect.onError(() => mainSqlite.branch.remove(name).pipe(Effect.ignore)));
-
-      return { name, draft } satisfies Branch;
-    });
-
-    const open = Effect.fn("BranchService.open")(function* (branch: Branch) {
-      const sqlLayer = SqlLive.branch({ name: branch.name, config });
+      const sql = yield* forkSql;
+      const draft = yield* clientBranches.fork(clientId);
 
       const branchLayer = Layer.mergeAll(
         DB.Service.layer,
@@ -46,7 +37,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
         BacklinkService.Service.layer,
         MaterializationCheckpointRepo.Service.layer,
         Materializer.Service.layer,
-      ).pipe(Layer.provideMerge(branch.draft.layer), Layer.provideMerge(sqlLayer));
+      ).pipe(Layer.provideMerge(draft.layer), Layer.provideMerge(sql));
 
       const context = yield* Layer.buildWithMemoMap(
         branchLayer,
@@ -57,29 +48,10 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
       const materializer = Context.get(context, Materializer.Service);
       yield* materializer.catchUp();
 
-      return context;
+      return { context, publish: draft.publish };
     });
 
-    const publish = Effect.fn("BranchService.publish")(function* (branch: Branch) {
-      yield* branch.draft.publish();
-
-      yield* mainSqlite.branch.remove(branch.name).pipe(
-        Effect.catchCause((cause) => {
-          return Effect.logWarning(`Failed to remove published branch ${branch.name}`, cause);
-        }),
-      );
-    });
-
-    const discard = Effect.fn("BranchService.discard")(function* (branch: Branch) {
-      yield* mainSqlite.branch.remove(branch.name);
-    });
-
-    return {
-      fork,
-      open,
-      publish,
-      discard,
-    };
+    return { open };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(

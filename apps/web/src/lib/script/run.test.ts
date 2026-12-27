@@ -17,13 +17,11 @@ const mockMakeApi = vi.fn();
 
 const mockRun = vi.fn();
 
-const mockFork = vi.fn();
-
 const mockOpen = vi.fn();
 
 const mockPublish = vi.fn();
 
-const mockDiscard = vi.fn();
+const mockRelease = vi.fn();
 
 vi.mock("@manotes/shared/execute-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@manotes/shared/execute-api")>();
@@ -52,10 +50,7 @@ vi.mock("@manotes/shared/execute-script", async (importOriginal) => {
 const mockBranchServiceLayer = Layer.succeed(
   BranchService.Service,
   BranchService.Service.of({
-    fork: (...args) => mockFork(...args),
-    open: (...args) => mockOpen(...args),
-    publish: (...args) => mockPublish(...args),
-    discard: (...args) => mockDiscard(...args),
+    open: (clientId) => mockOpen(clientId),
   }),
 );
 
@@ -73,15 +68,16 @@ describe("ScriptRun.run", () => {
     createRecord: vi.fn(),
   };
 
-  const dummyBranch = { name: "b_test123" };
-
   beforeEach(() => {
     vi.clearAllMocks();
     mockMakeApi.mockReturnValue(Effect.succeed(dummyApi));
-    mockFork.mockReturnValue(Effect.succeed(dummyBranch));
-    mockOpen.mockReturnValue(Effect.succeed(Context.empty()));
+    mockOpen.mockReturnValue(
+      Effect.acquireRelease(
+        Effect.succeed({ context: Context.empty(), publish: mockPublish }),
+        () => Effect.sync(mockRelease),
+      ),
+    );
     mockPublish.mockReturnValue(Effect.void);
-    mockDiscard.mockReturnValue(Effect.void);
   });
 
   it("routes a relay script to the client record whose key matched", async () => {
@@ -125,10 +121,10 @@ describe("ScriptRun.run", () => {
       ),
     );
 
-    expect(mockFork).toHaveBeenCalledExactlyOnceWith(otherId);
+    expect(mockOpen).toHaveBeenCalledExactlyOnceWith(otherId);
   });
 
-  it("captures output printed via Console.log, publishes branch, and returns { output, error: null }", async () => {
+  it("captures output printed via Console.log, publishes the branch, and returns { output, error: null }", async () => {
     mockRun.mockImplementation((source: string, label: string, api: Api) => {
       return Effect.gen(function* () {
         expect(source).toBe("console.log('hello world')");
@@ -146,10 +142,9 @@ describe("ScriptRun.run", () => {
       output: ["first line", "multiple tokens 42"],
       error: null,
     });
-    expect(mockFork).toHaveBeenCalledWith(clientId);
-    expect(mockOpen).toHaveBeenCalledWith(dummyBranch);
-    expect(mockPublish).toHaveBeenCalledWith(dummyBranch);
-    expect(mockDiscard).not.toHaveBeenCalled();
+    expect(mockOpen).toHaveBeenCalledWith(clientId);
+    expect(mockPublish).toHaveBeenCalledTimes(1);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
   it("returns empty output and null error when script produces no output", async () => {
@@ -161,11 +156,11 @@ describe("ScriptRun.run", () => {
       output: [],
       error: null,
     });
-    expect(mockPublish).toHaveBeenCalledWith(dummyBranch);
-    expect(mockDiscard).not.toHaveBeenCalled();
+    expect(mockPublish).toHaveBeenCalledTimes(1);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 
-  it("catches ScriptExecutionError, discards branch, and returns { output, error: message }", async () => {
+  it("catches ScriptExecutionError, releases the fork, and returns { output, error: message }", async () => {
     mockRun.mockImplementation(() => {
       return Effect.gen(function* () {
         yield* Console.log("log before error");
@@ -186,31 +181,31 @@ describe("ScriptRun.run", () => {
       output: ["log before error"],
       error: "agent: ReferenceError: notDefined is not defined",
     });
-    expect(mockDiscard).toHaveBeenCalledWith(dummyBranch);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
     expect(mockPublish).not.toHaveBeenCalled();
   });
 
-  it("discards branch and does not catch non-execution errors (fails the run effect)", async () => {
+  it("releases the fork and does not catch non-execution errors (fails the run effect)", async () => {
     mockRun.mockImplementation(() => Effect.die(new Error("Unexpected crash")));
 
     await expect(Effect.runPromise(runScript("console.log(1)", "agent"))).rejects.toThrow(
       "Unexpected crash",
     );
-    expect(mockDiscard).toHaveBeenCalledWith(dummyBranch);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
     expect(mockPublish).not.toHaveBeenCalled();
   });
 
-  it("discards branch if ExecuteApi.makeApi fails", async () => {
+  it("releases the fork if ExecuteApi.makeApi fails", async () => {
     mockMakeApi.mockReturnValue(Effect.fail(new Error("Failed to initialize database API")));
 
     await expect(Effect.runPromise(runScript("console.log(1)", "agent"))).rejects.toThrow(
       "Failed to initialize database API",
     );
-    expect(mockDiscard).toHaveBeenCalledWith(dummyBranch);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
     expect(mockPublish).not.toHaveBeenCalled();
   });
 
-  it("discards branch on interruption", async () => {
+  it("releases the fork on interruption", async () => {
     const started = Deferred.makeUnsafe<void>();
 
     mockRun.mockImplementation(() => {
@@ -229,11 +224,21 @@ describe("ScriptRun.run", () => {
       }),
     );
 
-    expect(mockDiscard).toHaveBeenCalledWith(dummyBranch);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
     expect(mockPublish).not.toHaveBeenCalled();
   });
 
-  it("discards branch on interruption during publish", async () => {
+  it("releases the fork if publishing fails", async () => {
+    mockRun.mockReturnValue(Effect.void);
+    mockPublish.mockReturnValue(Effect.fail(new Error("Publish failed")));
+
+    await expect(Effect.runPromise(runScript("const x = 1;", "agent"))).rejects.toThrow(
+      "Publish failed",
+    );
+    expect(mockRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases the fork on interruption during publish", async () => {
     const publishing = Deferred.makeUnsafe<void>();
 
     mockRun.mockImplementation(() => Effect.void);
@@ -253,7 +258,7 @@ describe("ScriptRun.run", () => {
       }),
     );
 
-    expect(mockPublish).toHaveBeenCalledWith(dummyBranch);
-    expect(mockDiscard).toHaveBeenCalledWith(dummyBranch);
+    expect(mockPublish).toHaveBeenCalledTimes(1);
+    expect(mockRelease).toHaveBeenCalledTimes(1);
   });
 });
