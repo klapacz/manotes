@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { DatabaseSync } from "node:sqlite";
 import { DateTime, Effect, Schema } from "effect";
 import { Query } from "effect-qb";
@@ -5,17 +6,15 @@ import * as Sqlite from "effect-qb/sqlite";
 import { describe, expect, it } from "vite-plus/test";
 import { Tables } from "../src/db.tables";
 import { DB } from "../src/db.service";
-import { RecordSchema } from "../src/record.schema";
-import { AttrsSchema } from "../src/attrs.schema";
 import { BuiltinAttrs } from "../src/builtin-attrs";
 import { RecordFilter } from "../src/record/filter";
 import { Filters } from "../src/record/filters";
 
-const expr = AttrsSchema.makeFilterExpr;
+const expr = Model.makeFilterExpr;
 
-const id = (value: string) => RecordSchema.Id.make(value);
+const id = (value: string) => Model.RecordId.make(value);
 
-const boolean = (value: { val: boolean }) => AttrsSchema.PropVal.cases.bool.make(value);
+const boolean = (value: { val: boolean }) => Model.PropValue.cases.bool.make(value);
 
 const createdAt = DateTime.makeUnsafe("2026-10-15T12:00:00Z");
 
@@ -33,7 +32,7 @@ describe("record filter expressions", () => {
         "alpha",
         JSON.stringify(["group"]),
         propId,
-        JSON.stringify(AttrsSchema.PropVal.cases.text.make({ val: "wrong" })),
+        JSON.stringify(Model.PropValue.cases.text.make({ val: "wrong" })),
       );
       insert.run("body", "[]", propId, null);
 
@@ -71,7 +70,7 @@ describe("record filter expressions", () => {
 
   it("executes nested AND/OR, empty groups, IDs, and literal substring searches", async () => {
     await withRecords(async (executor) => {
-      const ids = (filter: AttrsSchema.Filter) => findIds(executor, filter);
+      const ids = (filter: Model.Filter) => findIds(executor, filter);
       expect(await ids([])).toEqual(["alpha", "body", "prop"]);
       expect(await ids([expr.and({ val: [] })])).toEqual(["alpha", "body", "prop"]);
       expect(await ids([expr.or({ val: [] })])).toEqual([]);
@@ -106,7 +105,7 @@ describe("record filter expressions", () => {
           "body",
           "[]",
           "flag",
-          JSON.stringify(AttrsSchema.PropVal.cases.text.make({ val: "wrong" })),
+          JSON.stringify(Model.PropValue.cases.text.make({ val: "wrong" })),
         );
       const eq = expr.cmp({ val: [["prop", id("flag")], "=", boolean({ val: true })] });
       expect(await findIds(executor, [eq])).toEqual(["alpha", "prop"]);
@@ -192,8 +191,8 @@ describe("record filter expressions", () => {
   it("filters date properties using stored values, defaults, and violations", async () => {
     await withRecords(async (executor, database) => {
       const dueId = id("due");
-      const defaultDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-12-07" });
-      const otherDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-12-20" });
+      const defaultDate = Model.PropValue.cases.date.make({ val: "2026-12-07" });
+      const otherDate = Model.PropValue.cases.date.make({ val: "2026-12-20" });
 
       await Effect.runPromise(
         executor.execute(
@@ -226,7 +225,7 @@ describe("record filter expressions", () => {
         "body",
         "[]",
         dueId,
-        JSON.stringify(AttrsSchema.PropVal.cases.text.make({ val: "2026-12-07" })),
+        JSON.stringify(Model.PropValue.cases.text.make({ val: "2026-12-07" })),
       );
 
       const metadata: RecordFilter.Metadata = {
@@ -259,8 +258,8 @@ describe("record filter expressions", () => {
 
   it("filters builtin:date using stored values, createdAt fallback, and violations", async () => {
     await withRecords(async (executor, database) => {
-      const createdDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-10-15" });
-      const customDate = AttrsSchema.PropVal.cases.date.make({ val: "2026-12-20" });
+      const createdDate = Model.PropValue.cases.date.make({ val: "2026-10-15" });
+      const customDate = Model.PropValue.cases.date.make({ val: "2026-12-20" });
 
       const insertProp = database.prepare(
         "INSERT INTO props (recordId, path, propId, value) VALUES (?, ?, ?, ?)",
@@ -271,7 +270,7 @@ describe("record filter expressions", () => {
         "body",
         "[]",
         BuiltinAttrs.dateId,
-        JSON.stringify(AttrsSchema.PropVal.cases.text.make({ val: "2026-10-15" })),
+        JSON.stringify(Model.PropValue.cases.text.make({ val: "2026-10-15" })),
       );
 
       expect(
@@ -303,7 +302,7 @@ describe("record filter expressions", () => {
 
 async function findIds(
   executor: ReturnType<typeof makeExecutor>,
-  filter: AttrsSchema.Filter,
+  filter: Model.Filter,
   metadata: RecordFilter.Metadata = {},
 ) {
   const rows = await Effect.runPromise(

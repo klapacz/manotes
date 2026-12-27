@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import type { ComponentProps } from "@solidjs/web";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Effect, Equal, Fiber, Option, Stream } from "effect";
@@ -12,7 +13,6 @@ import {
   isPending,
 } from "solid-js";
 import { VirtualList } from "../../lib/virtual-list";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { RecordStreamCache, BranchRt } from "../../lib";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { RecordStream } from "../../lib/record/stream";
@@ -140,7 +140,7 @@ export function PaneStream(props: ComponentProps<"section">) {
   // Rendering, keyboard order and retention all derive from these same rows.
   const listOrder = createMemo(() => recordIdsFromRows(list()));
 
-  const [lastFocused, setLastFocused] = createSignal<RecordSchema.Id>();
+  const [lastFocused, setLastFocused] = createSignal<Model.RecordId>();
 
   const record = recording.createControls({
     // Recording is available everywhere for now.
@@ -245,12 +245,12 @@ export function PaneStream(props: ComponentProps<"section">) {
   );
 }
 
-function preloadRecordIds(items: RecordStream.InnerItems): ReadonlyArray<RecordSchema.Id> {
+function preloadRecordIds(items: RecordStream.InnerItems): ReadonlyArray<Model.RecordId> {
   return items.slice(0, PRELOAD_EDITOR_COUNT).map(({ record }) => record.id);
 }
 
 function recordIdsFromRows(
   rows: ReadonlyArray<RecordStream.ListItem>,
-): ReadonlyArray<RecordSchema.Id> {
+): ReadonlyArray<Model.RecordId> {
   return rows.map(RecordStream.recordId);
 }

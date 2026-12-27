@@ -1,4 +1,4 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Model from "@manotes/model";
 import type { RecordRepo } from "@manotes/shared/record.repo";
 import { useAtom } from "../../lib/atom-solid";
 import { Array, DateTime, Effect, Match, Option, Result } from "effect";
@@ -12,7 +12,6 @@ import type { UnknownNodeJSON } from "@manotes/shared/node-json";
 import type { Hotkey } from "@tanstack/hotkeys";
 import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { Attrs } from "@manotes/shared/attrs.service";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { McpEncryption } from "@manotes/api/mcp/encryption";
 import { RecordDoc } from "@manotes/shared/record/doc";
@@ -32,7 +31,7 @@ const CreateRecord = BranchRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordCreate.createRecord")(function* (input: CreateInput) {
       const materializedOpService = yield* MaterializedOpService.Service;
-      const recordId = RecordSchema.Id.make(nanoid());
+      const recordId = Model.RecordId.make(nanoid());
       const payload = yield* resolvePayload(recordId, input);
 
       const record = yield* materializedOpService.create({
@@ -49,7 +48,7 @@ const CreateRecord = BranchRt.bind((rt) => {
 });
 
 const resolvePayload = Effect.fn("ComponentsRecordCreate.resolvePayload")(function* (
-  recordId: RecordSchema.Id,
+  recordId: Model.RecordId,
   input: CreateInput,
 ) {
   const base = yield* basePayload(input);
@@ -68,7 +67,7 @@ const basePayload = Effect.fn("ComponentsRecordCreate.basePayload")(function* (i
 });
 
 const withDate = Effect.fn("ComponentsRecordCreate.withDate")(function* (
-  recordId: RecordSchema.Id,
+  recordId: Model.RecordId,
   payload: Uint8Array<ArrayBufferLike>,
   date: string,
 ) {
@@ -84,7 +83,7 @@ const withDate = Effect.fn("ComponentsRecordCreate.withDate")(function* (
     doc,
     recordId,
     propId: BuiltinAttrs.dateId,
-    value: AttrsSchema.PropVal.cases.date.make({ val: date }),
+    value: Model.PropValue.cases.date.make({ val: date }),
   });
 
   return yield* Effect.sync(() => Y.encodeStateAsUpdate(doc));
@@ -186,7 +185,7 @@ export const prefilledPayload = Effect.fn("ComponentsRecordRecordCreate.prefille
   Effect.scoped,
 );
 
-function needsHeading(comparisons: readonly AttrsSchema.FilterCmp[]): boolean {
+function needsHeading(comparisons: readonly Model.FilterCmp[]): boolean {
   return Array.some(comparisons, (comparison) => {
     return Match.value(comparison).pipe(
       Match.when(["title", "exists", true], () => true),

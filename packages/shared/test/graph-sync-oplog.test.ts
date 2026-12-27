@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { DB } from "@manotes/shared/db.service";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
@@ -8,7 +9,6 @@ import { OpGraph } from "@manotes/shared/op-graph";
 import { OplogTables } from "@manotes/shared/oplog.tables";
 import { OpRepo } from "@manotes/shared/oplog/op.repo";
 import { ParentRepo } from "@manotes/shared/oplog/parent.repo";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { Array, Context, DateTime, Effect, Layer, Option, Stream } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
@@ -19,7 +19,7 @@ const main = OplogTables.BranchId.make("main");
 const draft = OplogTables.BranchId.make("draft");
 
 const note = {
-  recordId: RecordSchema.Id.make("note"),
+  recordId: Model.RecordId.make("note"),
   payload: new Uint8Array([0, 0]),
   createdAt: DateTime.makeUnsafe("2026-05-01T10:00:00Z"),
 };

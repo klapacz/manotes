@@ -1,11 +1,11 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
+import type * as Model from "@manotes/model";
 import { Effect, Layer, Context, DateTime } from "effect";
 import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { RecordRepo } from "@manotes/shared/record.repo";
 
 type CreateInput = {
-  recordId: RecordSchema.Id;
+  recordId: Model.RecordId;
   createdAt: DateTime.Utc;
   payload: Uint8Array<ArrayBufferLike>;
 };

@@ -1,13 +1,12 @@
+import * as Api from "@manotes/api";
+import * as Model from "@manotes/model";
 import { readFile } from "node:fs/promises";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { Console, Effect } from "effect";
 import { expect, it, vi } from "vite-plus/test";
 import type { HostApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import { NodeTestRuntime } from "./node-runtime";
-import { CliList } from "@manotes/shared/list";
 import { Attrs } from "@manotes/shared/attrs.service";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 
 it("lists active tasks by state and priority using the task script", async () => {
   const script = await readFile(new URL("../../../scripts/tasks", import.meta.url), "utf8");
@@ -27,7 +26,7 @@ it("lists active tasks by state and priority using the task script", async () =>
     }),
     listProps: vi.fn<HostApi["listProps"]>(async () => []),
     editRecord: vi.fn<HostApi["editRecord"]>(async () => undefined),
-    createRecord: vi.fn<HostApi["createRecord"]>(async () => RecordSchema.Id.make("unused")),
+    createRecord: vi.fn<HostApi["createRecord"]>(async () => Model.RecordId.make("unused")),
   };
 
   const output: string[] = [];
@@ -56,29 +55,29 @@ it("lists active tasks by state and priority using the task script", async () =>
   expect(api.list).toHaveBeenCalledWith(
     {
       filter: [
-        AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-        AttrsSchema.makeFilterExpr.cmp({
+        Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+        Model.makeFilterExpr.cmp({
           val: [
-            ["prop", RecordSchema.Id.make("prop:kind")],
+            ["prop", Model.RecordId.make("prop:kind")],
             "=",
-            AttrsSchema.PropVal.cases.enum.make({ val: RecordSchema.Id.make("option:kind:task") }),
+            Model.PropValue.cases.enum.make({ val: Model.RecordId.make("option:kind:task") }),
           ],
         }),
-        AttrsSchema.makeFilterExpr.cmp({
+        Model.makeFilterExpr.cmp({
           val: [
-            ["prop", RecordSchema.Id.make("builtin:archived")],
+            ["prop", Model.RecordId.make("builtin:archived")],
             "=",
-            AttrsSchema.PropVal.cases.bool.make({ val: false }),
+            Model.PropValue.cases.bool.make({ val: false }),
           ],
         }),
-        AttrsSchema.makeFilterExpr.or({
+        Model.makeFilterExpr.or({
           val: ["in-progress", "todo"].map((state) => {
-            return AttrsSchema.makeFilterExpr.cmp({
+            return Model.makeFilterExpr.cmp({
               val: [
-                ["prop", RecordSchema.Id.make("prop:state")],
+                ["prop", Model.RecordId.make("prop:state")],
                 "=",
-                AttrsSchema.PropVal.cases.enum.make({
-                  val: RecordSchema.Id.make(`option:state:${state}`),
+                Model.PropValue.cases.enum.make({
+                  val: Model.RecordId.make(`option:state:${state}`),
                 }),
               ],
             });
@@ -92,12 +91,8 @@ it("lists active tasks by state and priority using the task script", async () =>
   expect(api.createRecord).not.toHaveBeenCalled();
 });
 
-function task(
-  id: string,
-  state: string,
-  priority: "urgent" | "high" | "mid" | "low",
-): CliList.Item {
-  return CliList.Item.cases.note.make({
+function task(id: string, state: string, priority: "urgent" | "high" | "mid" | "low"): Api.Record {
+  return Api.Record.cases.note.make({
     props: {
       top: [
         prop("id", "text", id, id),
@@ -113,7 +108,7 @@ function task(
       ],
       groups: [],
     },
-    id: RecordSchema.Id.make(`record-${id}`),
+    id: Model.RecordId.make(`record-${id}`),
     title: `Task ${id}`,
     text: "Task context.",
     date: "2026-11-08",
@@ -129,15 +124,15 @@ function prop(
   type: "enum" | "link" | "text",
   value: string,
   label: string,
-): CliList.Item["props"]["top"][number] {
+): Api.Record["props"]["top"][number] {
   return {
-    propId: RecordSchema.Id.make(`prop:${name}`),
+    propId: Model.RecordId.make(`prop:${name}`),
     label: name,
     def: null,
     expectation: null,
     value: {
       state: Attrs.ValueState.Valid({
-        value: AttrsSchema.PropVal.cases[type].make({ val: RecordSchema.Id.make(value) }),
+        value: Model.PropValue.cases[type].make({ val: Model.RecordId.make(value) }),
       }),
       label,
     },

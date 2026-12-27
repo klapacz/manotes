@@ -1,18 +1,18 @@
+import * as Model from "@manotes/model";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { identity, Match, Option, Predicate, Schema } from "effect";
-import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
 import { PaneSchema } from "./pane.schema";
 import { RecordSearch } from "./search";
 import { Filters } from "./filters";
 
-const expr = AttrsSchema.makeFilterExpr;
+const expr = Model.makeFilterExpr;
 
 const registry = Filters.builtin;
 
-const id = AttrsSchema.RecordId.make("priority");
+const id = Model.RecordId.make("priority");
 
-const other = AttrsSchema.RecordId.make("other");
+const other = Model.RecordId.make("other");
 
 describe("Filters definitions and Outline operations", () => {
   it("offers valid and invalid choices only in stream registries, including nested filters", () => {
@@ -28,7 +28,7 @@ describe("Filters definitions and Outline operations", () => {
       expect(group.entries).toHaveLength(3);
       expect(Option.isSome(streams.getLabel(expression))).toBe(true);
       const nested = [expr.or({ val: [expr.and({ val: [expression] })] })];
-      expect(Schema.decodeUnknownOption(AttrsSchema.TargetFilter)(nested)).toEqual(Option.none());
+      expect(Schema.decodeUnknownOption(Model.TargetFilter)(nested)).toEqual(Option.none());
     }
   });
 
@@ -78,7 +78,7 @@ describe("Filters definitions and Outline operations", () => {
     ).toHaveLength(1);
 
     const unmatched = Filters.named({
-      expression: AttrsSchema.makeTargetFilterExpr.or({ val: [] }),
+      expression: Model.makeTargetFilterExpr.or({ val: [] }),
       getLabel: () => Filters.Label.Literal({ val: "Custom" }),
     });
 
@@ -110,7 +110,7 @@ describe("Filters definitions and Outline operations", () => {
   it("replaces recognized family and comparison choices in AND and appends alternatives in OR", () => {
     const enumChoices = [Filters.enumOptions.make(id), Filters.enumOptions.make(other)];
 
-    const kindChoices = AttrsSchema.RecordTag.literals.map((tag) => {
+    const kindChoices = Model.RecordTag.literals.map((tag) => {
       return expr.cmp({ val: ["_tag", "=", tag] });
     });
 
@@ -167,7 +167,7 @@ describe("Filters definitions and Outline operations", () => {
 
   it("uses picker choice labels for comparisons by default", () => {
     const expressions = [
-      ...AttrsSchema.RecordTag.literals.map((tag) => expr.cmp({ val: ["_tag", "=", tag] })),
+      ...Model.RecordTag.literals.map((tag) => expr.cmp({ val: ["_tag", "=", tag] })),
       expr.cmp({ val: ["owned_type", "=", "enum_option"] }),
     ];
 
@@ -195,30 +195,30 @@ describe("Filters definitions and Outline operations", () => {
 
   it("unmaps choice values for default labels and rejects unrecognized expressions", () => {
     const entry = Filters.comparison({
-      when: [["prop", id], "=", Schema.is(AttrsSchema.PropVal.cases.bool)],
-      make: (value: AttrsSchema.PropVal) => [["prop", id], "=", value] as const,
+      when: [["prop", id], "=", Schema.is(Model.PropValue.cases.bool)],
+      make: (value: Model.PropValue) => [["prop", id], "=", value] as const,
       picker: Filters.Picker.Choices({
         label: "Status",
         groups: [{ label: "Values", choices: [{ label: "Off", value: false }] }],
-        map: (val: boolean) => AttrsSchema.PropVal.cases.bool.make({ val }),
+        map: (val: boolean) => Model.PropValue.cases.bool.make({ val }),
         unmap: (value) => {
           return Option.map(
-            Schema.decodeUnknownOption(AttrsSchema.PropVal.cases.bool)(value),
+            Schema.decodeUnknownOption(Model.PropValue.cases.bool)(value),
             (value) => value.val,
           );
         },
       }),
     });
 
-    const value = AttrsSchema.PropVal.cases.bool.make({ val: false });
+    const value = Model.PropValue.cases.bool.make({ val: false });
     const expression = entry.make(value);
     expect(entry.getLabel(expression)).toEqual(Option.some(Filters.Label.Literal({ val: "Off" })));
     expect(entry.selection(expression)).toEqual(Option.some(false));
     expect(entry.select(false)).toEqual(Option.some(expression));
 
     for (const unknown of [
-      entry.make(AttrsSchema.PropVal.cases.bool.make({ val: true })),
-      expr.cmp({ val: [["prop", id], "=", AttrsSchema.PropVal.cases.text.make({ val: "false" })] }),
+      entry.make(Model.PropValue.cases.bool.make({ val: true })),
+      expr.cmp({ val: [["prop", id], "=", Model.PropValue.cases.text.make({ val: "false" })] }),
       expr.cmp({ val: [["prop", other], "=", value] }),
       expr.cmp({ val: [["prop", id], "exists", false] }),
       expr.and({ val: [expression] }),
@@ -286,7 +286,7 @@ describe("Filters definitions and Outline operations", () => {
 
   it("keeps fixed and parameterized named builders distinct with the same definition kind", () => {
     expectTypeOf(Filters.aliases.unarchived.make).parameters.toEqualTypeOf<[]>();
-    expectTypeOf(Filters.enumOptions.make).parameters.toEqualTypeOf<[AttrsSchema.RecordId]>();
+    expectTypeOf(Filters.enumOptions.make).parameters.toEqualTypeOf<[Model.RecordId]>();
     expect(Filters.aliases.unarchived._tag).toBe(Filters.enumOptions._tag);
     expect(Filters.aliases.unarchived.selection(Filters.aliases.unarchived.make())).toEqual(
       Option.some(undefined),
@@ -326,7 +326,7 @@ describe("Filters definitions and Outline operations", () => {
     expect(Option.flatMap(value, changed.findGroup)).toEqual(Option.none());
 
     const unknown = expr.cmp({
-      val: [["prop", id], "=", AttrsSchema.PropVal.cases.text.make({ val: "retain" })],
+      val: [["prop", id], "=", Model.PropValue.cases.text.make({ val: "retain" })],
     });
 
     expect(Filters.updateGroup([unknown], [], identity)).toEqual([unknown]);
@@ -356,26 +356,26 @@ describe("Filters definitions and Outline operations", () => {
         id,
         title: "Text",
         prop_type: "text" as const,
-        prop_default: AttrsSchema.PropVal.cases.text.make({ val: "default" }),
+        prop_default: Model.PropValue.cases.text.make({ val: "default" }),
       },
       {
         id,
         title: "Number",
         prop_type: "number" as const,
-        prop_default: AttrsSchema.PropVal.cases.number.make({ val: 42 }),
+        prop_default: Model.PropValue.cases.number.make({ val: 42 }),
       },
       {
         id,
         title: "Date",
         prop_type: "date" as const,
-        prop_default: AttrsSchema.PropVal.cases.date.make({ val: "2026-12-07" }),
+        prop_default: Model.PropValue.cases.date.make({ val: "2026-12-07" }),
       },
       {
         id,
         title: "Link",
         prop_type: "link" as const,
-        prop_default: AttrsSchema.PropVal.cases.link.make({ val: other }),
-        prop_targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
+        prop_default: Model.PropValue.cases.link.make({ val: other }),
+        prop_targets: [Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
       },
     ]) {
       const entry = Filters.property(def).entries[0]!;
@@ -399,7 +399,7 @@ describe("Filters definitions and Outline operations", () => {
     expect(dateEntry.select("2026-12-07T10:00:00")).toEqual(Option.none());
     expect(dateEntry.select("2025-02-29")).toEqual(Option.none());
 
-    const outgoing = AttrsSchema.makeTargetFilterExpr.cmp({
+    const outgoing = Model.makeTargetFilterExpr.cmp({
       val: [["link", "->", id], "exists", true],
     });
 
@@ -410,10 +410,10 @@ describe("Filters definitions and Outline operations", () => {
   it("rejects invalid scalar values without coercion or throwing", () => {
     const number = Filters.Picker.Number({
       label: "Number",
-      map: (val) => AttrsSchema.PropVal.cases.number.make({ val }),
+      map: (val) => Model.PropValue.cases.number.make({ val }),
       unmap: (value) => {
         return Option.map(
-          Schema.decodeUnknownOption(AttrsSchema.PropVal.cases.number)(value),
+          Schema.decodeUnknownOption(Model.PropValue.cases.number)(value),
           (value) => value.val,
         );
       },
@@ -427,7 +427,7 @@ describe("Filters definitions and Outline operations", () => {
       expect(number.unmap(value)).toEqual(Option.none());
     }
 
-    const zero = AttrsSchema.PropVal.cases.number.make({ val: 0 });
+    const zero = Model.PropValue.cases.number.make({ val: 0 });
     expect(number.map(0)).toEqual(Option.some(zero));
     expect(number.unmap(zero)).toEqual(Option.some(0));
     expect(Filters.property(BuiltinAttrs.date).entries[0]!.select("not a date")).toEqual(
@@ -451,7 +451,7 @@ describe("Filters definitions and Outline operations", () => {
       expect(choices.map(value)).toEqual(Option.none());
     }
 
-    for (const value of [true, "false", AttrsSchema.PropVal.cases.bool.make({ val: false })]) {
+    for (const value of [true, "false", Model.PropValue.cases.bool.make({ val: false })]) {
       expect(choices.unmap(value)).toEqual(Option.none());
     }
   });
@@ -486,7 +486,7 @@ describe("Filters definitions and Outline operations", () => {
       val: [
         Filters.Label.Record({ id, val: identity }),
         Filters.Label.Literal({ val: " is " }),
-        Filters.Label.Value({ val: AttrsSchema.PropVal.cases.enum.make({ val: other }) }),
+        Filters.Label.Value({ val: Model.PropValue.cases.enum.make({ val: other }) }),
       ],
     });
 
@@ -504,12 +504,12 @@ describe("Filters definitions and Outline operations", () => {
 
   it("round-trips registry output through canonical URL and target codecs", () => {
     const filter = [
-      AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+      Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
       Filters.enumOptions.make(id),
       Filters.aliases.unarchived.make(),
     ];
 
-    expect(Schema.decodeOption(AttrsSchema.TargetFilter)(filter)).toEqual(Option.some(filter));
+    expect(Schema.decodeOption(Model.TargetFilter)(filter)).toEqual(Option.some(filter));
     const codec = Schema.fromJsonString(RecordSearch.Schema);
 
     const settings = Schema.decodeOption(RecordSearch.Schema)({

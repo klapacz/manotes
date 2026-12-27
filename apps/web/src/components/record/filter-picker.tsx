@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import type { JSX } from "@solidjs/web";
 /**
  * Only the public API was checked. The implementation has not been carefully reviewed.
@@ -5,7 +6,6 @@ import type { JSX } from "@solidjs/web";
  * @module
  */
 import type { RecordRepo } from "@manotes/shared/record.repo";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Filters } from "@manotes/shared/record/filters";
 import { Array, Equal, Match, Option, Predicate, Result, Stream } from "effect";
 import { Show, createMemo, createSignal, untrack } from "solid-js";
@@ -37,12 +37,12 @@ export function FilterLabel(props: { label: Filters.DisplayLabel }) {
 export function FilterPicker(props: {
   label: string;
   filters: Filters.Registry;
-  value?: AttrsSchema.FilterExpr;
-  siblings?: AttrsSchema.Filter;
+  value?: Model.FilterExpr;
+  siblings?: Model.Filter;
   menu?: FilterMenu;
   onMenuChange?: (menu: FilterMenu) => void;
-  onSelect: (expression: AttrsSchema.FilterExpr) => void;
-  onOpenRecord?: (id: AttrsSchema.RecordId) => void;
+  onSelect: (expression: Model.FilterExpr) => void;
+  onOpenRecord?: (id: Model.RecordId) => void;
   onClear?: () => void;
   onClose?: () => void;
   children: JSX.Element;
@@ -104,11 +104,11 @@ export function FilterPicker(props: {
 
 function FilterCommands(props: {
   filters: Filters.Registry;
-  value?: AttrsSchema.FilterExpr;
-  siblings?: AttrsSchema.Filter;
+  value?: Model.FilterExpr;
+  siblings?: Model.Filter;
   body?: boolean;
-  onSelect: (expression: AttrsSchema.FilterExpr) => void;
-  onOpenRecord?: (id: AttrsSchema.RecordId) => void;
+  onSelect: (expression: Model.FilterExpr) => void;
+  onOpenRecord?: (id: Model.RecordId) => void;
   onClear?: () => void;
 }) {
   // Seed the initial subpage on mount only; FilterCommands unmounts after the
@@ -171,12 +171,12 @@ function FilterCommands(props: {
       {
         value: "and",
         label: "AND group",
-        run: () => props.onSelect(AttrsSchema.makeFilterExpr.and({ val: [] })),
+        run: () => props.onSelect(Model.makeFilterExpr.and({ val: [] })),
       },
       {
         value: "or",
         label: "OR group",
-        run: () => props.onSelect(AttrsSchema.makeFilterExpr.or({ val: [] })),
+        run: () => props.onSelect(Model.makeFilterExpr.or({ val: [] })),
       },
     ];
 
@@ -254,15 +254,15 @@ function FilterCommands(props: {
   );
 }
 
-type Choice = Picker.Choice & { expression: AttrsSchema.FilterExpr };
+type Choice = Picker.Choice & { expression: Model.FilterExpr };
 
 type Candidate = Picker.Choice & { raw: Filters.PickerValue };
 
 function GroupCommands(props: {
   group: Filters.Group;
   search?: string;
-  value?: AttrsSchema.FilterExpr;
-  onSelect: (expression: AttrsSchema.FilterExpr) => void;
+  value?: Model.FilterExpr;
+  onSelect: (expression: Model.FilterExpr) => void;
   onBack: () => void;
   onClear?: () => void;
 }) {
@@ -385,7 +385,7 @@ function GroupCommands(props: {
 function entryQuery(
   entry: Filters.Definition,
   index: number,
-  expression?: AttrsSchema.FilterExpr,
+  expression?: Model.FilterExpr,
 ): QueryEngine.Query<Choice, unknown, RecordRepo.Service | RecordCache.Service> {
   const selection = expression ? entry.selection(expression) : Option.none();
 

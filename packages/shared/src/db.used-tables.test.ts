@@ -1,11 +1,10 @@
-import { RecordSchema } from "./record.schema";
+import * as Model from "@manotes/model";
 import { Query, Table } from "effect-qb";
 import { describe, expect, it } from "vite-plus/test";
 import { Tables } from "./db.tables";
 import { DBUsedTables } from "./db.used-tables";
 import { RecordFilter } from "./record/filter";
 import { BuiltinAttrs } from "./builtin-attrs";
-import { AttrsSchema } from "./attrs.schema";
 import type { DB } from "./db.service";
 
 describe("query table dependencies", () => {
@@ -25,26 +24,26 @@ describe("query table dependencies", () => {
       Query.from(Tables.records),
       Query.where(
         RecordFilter.filterPredicate([
-          AttrsSchema.makeFilterExpr.cmp({
+          Model.makeFilterExpr.cmp({
             val: [
               ["prop", BuiltinAttrs.archivedId],
               "=",
-              AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              Model.PropValue.cases.bool.make({ val: false }),
             ],
           }),
-          AttrsSchema.makeFilterExpr.cmp({
+          Model.makeFilterExpr.cmp({
             val: [
-              ["prop", AttrsSchema.RecordId.make("priority")],
+              ["prop", Model.RecordId.make("priority")],
               "=",
-              AttrsSchema.PropVal.cases.number.make({ val: 7 }),
+              Model.PropValue.cases.number.make({ val: 7 }),
             ],
           }),
-          AttrsSchema.makeFilterExpr.cmp({ val: ["body", "contains", "50%_!"] }),
-          AttrsSchema.makeFilterExpr.cmp({
-            val: [["link", "->", RecordSchema.Id.make("project")], "exists", true],
+          Model.makeFilterExpr.cmp({ val: ["body", "contains", "50%_!"] }),
+          Model.makeFilterExpr.cmp({
+            val: [["link", "->", Model.RecordId.make("project")], "exists", true],
           }),
-          AttrsSchema.makeFilterExpr.cmp({
-            val: [["link", "<-", RecordSchema.Id.make("source")], "exists", true],
+          Model.makeFilterExpr.cmp({
+            val: [["link", "<-", Model.RecordId.make("source")], "exists", true],
           }),
         ]),
       ),

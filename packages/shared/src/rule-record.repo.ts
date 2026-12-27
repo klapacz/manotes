@@ -1,23 +1,18 @@
+import * as Model from "@manotes/model";
 import { Query } from "effect-qb";
 import { Context, Effect, Layer, Schema, Struct } from "effect";
-import { AttrsSchema } from "./attrs.schema";
 import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
-import { RecordSchema } from "./record.schema";
 import { RecordFilter } from "./record/filter";
 import { Filters } from "./record/filters";
 import type { RuleExpect } from "./rule-expect";
 
 export const Rule = Schema.Struct({
-  id: RecordSchema.Id,
+  id: Model.RecordId,
   title: Schema.NullOr(Schema.String),
-  rule_storage: Schema.NullOr(AttrsSchema.RuleStorage).pipe(
-    Schema.decodeTo(AttrsSchema.RuleStorage),
-  ),
-  rule_targets: Schema.NullOr(AttrsSchema.TargetFilter).pipe(
-    Schema.decodeTo(AttrsSchema.TargetFilter),
-  ),
+  rule_storage: Schema.NullOr(Model.RuleStorage).pipe(Schema.decodeTo(Model.RuleStorage)),
+  rule_targets: Schema.NullOr(Model.TargetFilter).pipe(Schema.decodeTo(Model.TargetFilter)),
 });
 
 export type Rule = typeof Rule.Type;
@@ -53,7 +48,7 @@ export class Service extends Context.Service<Service>()("RuleRecordRepo.Service"
       Query.from(Tables.records),
       Query.where(
         RecordFilter.filterPredicate([
-          AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "rule"] }),
+          Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "rule"] }),
           Filters.aliases.unarchived.make(),
         ]),
       ),

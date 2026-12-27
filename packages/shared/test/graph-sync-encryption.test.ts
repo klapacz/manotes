@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { Aead, Mac, SecureRandom } from "effect/crypto";
 import { Buffer } from "node:buffer";
 import { createDecipheriv, createHmac } from "node:crypto";
@@ -5,7 +6,6 @@ import { DateTime, Effect, Layer } from "effect";
 import { decode, encode } from "msgpackr";
 import { expect, it } from "vite-plus/test";
 import { OplogTables } from "../src/oplog.tables";
-import { RecordSchema } from "../src/record.schema";
 import { GraphSyncContext } from "../src/graph-sync/context";
 import { GraphSyncEncryptionSchema } from "../src/graph-sync/encryption/schema";
 import { GraphSyncEncryption } from "../src/graph-sync/encryption/service";
@@ -14,7 +14,7 @@ const graphKey = new Uint8Array(32).fill(42);
 
 const createdAt = DateTime.makeUnsafe("2026-11-26T12:00:00Z");
 
-const recordId = RecordSchema.Id.make("record-1");
+const recordId = Model.RecordId.make("record-1");
 
 const payload = new Uint8Array([1, 2, 3]);
 

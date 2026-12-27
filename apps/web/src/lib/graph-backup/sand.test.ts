@@ -1,20 +1,19 @@
 /* eslint-disable anti-slop-effect/no-manual-tagged-construction -- Sand wire fixtures deliberately use legacy literal tags. */
+import * as Model from "@manotes/model";
 import { DateTime, Effect, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import * as Y from "yjs";
 import { yXmlFragmentToProseMirrorRootNode } from "y-prosemirror";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
 import { Msgpack } from "@manotes/shared/msgpack";
 import { StreamRefSpec } from "@manotes/shared/editor/stream-ref/spec";
 import { Filters } from "@manotes/shared/record/filters";
 import { RECORD_SCHEMA } from "@manotes/shared/prosemirror/app-schema";
-import { TemporalSchema } from "@manotes/shared/temporal.schema";
 import { GraphBackupFile } from "./file";
 
 const encodeLegacyDatePayload = Schema.encodeSync(
-  Msgpack.schema(Schema.Struct({ date: TemporalSchema.PlainDateString })),
+  Msgpack.schema(Schema.Struct({ date: Model.PlainDateString })),
 );
 
 type LegacyEvent = GraphBackupSchema.Record & { readonly type: "update" | "date" };
@@ -23,13 +22,13 @@ const exportedAt = Schema.decodeUnknownSync(Schema.DateTimeUtcFromString)(
   "2026-10-01T12:00:00.000Z",
 );
 
-const cmp = AttrsSchema.makeFilterExpr.cmp;
+const cmp = Model.makeFilterExpr.cmp;
 
-const project = AttrsSchema.RecordId.make("project");
+const project = Model.RecordId.make("project");
 
 type LegacyFilter = {
   readonly type?: string | { readonly _tag: string; readonly enum_parent?: string };
-  readonly props?: Readonly<Record<string, AttrsSchema.PropVal>>;
+  readonly props?: Readonly<Record<string, Model.PropValue>>;
   readonly search?: string;
   readonly date?: string;
   readonly backlinksTo?: string;
@@ -77,7 +76,7 @@ describe("temporary sand backup import", () => {
       ],
     ],
     [{ type: "prop" }, [cmp({ val: ["_tag", "=", "prop"] }), Filters.aliases.unarchived.make()]],
-  ] satisfies readonly (readonly [LegacyFilter, AttrsSchema.Filter])[])(
+  ] satisfies readonly (readonly [LegacyFilter, Model.Filter])[])(
     "converts legacy type and archive defaults %#",
     async (filter, expected) => {
       const source = new Y.Doc();
@@ -124,13 +123,13 @@ describe("temporary sand backup import", () => {
           val: [["prop", BuiltinAttrs.dateId], "=", { _tag: "date", val: "2026-10-01" }],
         }),
         cmp({ val: [["link", "->", project], "exists", true] }),
-        cmp({ val: [["link", "<-", AttrsSchema.RecordId.make("source")], "exists", true] }),
+        cmp({ val: [["link", "<-", Model.RecordId.make("source")], "exists", true] }),
         cmp({
-          val: [["prop", AttrsSchema.RecordId.make("status")], "=", { _tag: "enum", val: project }],
+          val: [["prop", Model.RecordId.make("status")], "=", { _tag: "enum", val: project }],
         }),
         cmp({
           val: [
-            ["prop", AttrsSchema.RecordId.make("builtin:archived")],
+            ["prop", Model.RecordId.make("builtin:archived")],
             "=",
             { _tag: "bool", val: true },
           ],
@@ -157,7 +156,7 @@ describe("temporary sand backup import", () => {
       const events = [update(source, "first")];
 
       appendReference(other, { type: { _tag: "rule" } });
-      events.push({ ...update(other, "other"), recordId: AttrsSchema.RecordId.make("other") });
+      events.push({ ...update(other, "other"), recordId: Model.RecordId.make("other") });
 
       for (let index = 0; index < 105; index++) {
         const before = Y.encodeStateVector(source);
@@ -185,7 +184,7 @@ describe("temporary sand backup import", () => {
       );
 
       for (const event of edits(backup)) {
-        if (event.recordId === AttrsSchema.RecordId.make("other")) {
+        if (event.recordId === Model.RecordId.make("other")) {
           Y.applyUpdate(otherReplay, event.payload);
           continue;
         }
@@ -325,7 +324,7 @@ describe("temporary sand backup import", () => {
   });
 });
 
-function appendReference(doc: Y.Doc, filter: LegacyFilter | AttrsSchema.Filter) {
+function appendReference(doc: Y.Doc, filter: LegacyFilter | Model.Filter) {
   const reference = new Y.XmlElement("streamRef");
 
   const paragraph = new Y.XmlElement("paragraph");
@@ -335,7 +334,7 @@ function appendReference(doc: Y.Doc, filter: LegacyFilter | AttrsSchema.Filter) 
   paragraph.push([text]);
   text.insert(0, "Preserved note");
   // SAFETY: y-prosemirror stores JSON filter attributes despite Yjs defaulting them to strings.
-  const attributes = reference as Y.XmlElement<{ filter: LegacyFilter | AttrsSchema.Filter }>;
+  const attributes = reference as Y.XmlElement<{ filter: LegacyFilter | Model.Filter }>;
   attributes.setAttribute("filter", filter);
   reference.setAttribute("sort", "updated");
   reference.setAttribute("view", "snippets");

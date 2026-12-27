@@ -1,12 +1,11 @@
+import * as Model from "@manotes/model";
 import { Effect, Match, Record, Schema } from "effect";
 import * as Y from "yjs";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
 import { Msgpack } from "@manotes/shared/msgpack";
 import { Filters } from "@manotes/shared/record/filters";
-import { TemporalSchema } from "@manotes/shared/temporal.schema";
 
 export const convert = Effect.fn("GraphBackupSand.convert")(function* (backup: typeof Bundle.Type) {
   const events = yield* Effect.try(() => convertEvents(backup.events.map(normalizeEvent)));
@@ -17,11 +16,11 @@ export const convert = Effect.fn("GraphBackupSand.convert")(function* (backup: t
 export const EventType = Schema.Literals(["update", "date"]);
 
 export const decodeDate = Schema.decodeSync(
-  Msgpack.schema(Schema.Struct({ date: TemporalSchema.PlainDateString })),
+  Msgpack.schema(Schema.Struct({ date: Model.PlainDateString })),
 );
 
 const SandV1Record = Schema.Struct({
-  recordId: AttrsSchema.RecordId,
+  recordId: Model.RecordId,
   type: EventType,
   payload: GraphBackupSchema.Record.fields.payload,
   createdAt: GraphBackupSchema.Record.fields.createdAt,
@@ -29,7 +28,7 @@ const SandV1Record = Schema.Struct({
 });
 
 const LegacyRecord = Schema.Struct({
-  noteId: AttrsSchema.RecordId,
+  noteId: Model.RecordId,
   type: EventType,
   payload: GraphBackupSchema.Record.fields.payload,
   createdAt: GraphBackupSchema.Record.fields.createdAt,
@@ -50,7 +49,7 @@ const SandFilterType = Schema.Union([
     pages: {},
     prop: {},
     rule: {},
-    enum_option: { enum_parent: AttrsSchema.RecordId },
+    enum_option: { enum_parent: Model.RecordId },
   }),
   Schema.Literals(["notes", "pages", "prop"]),
 ]);
@@ -59,9 +58,9 @@ export const Filter = Schema.Struct({
   type: SandFilterType.pipe(Schema.withDecodingDefault(Effect.succeed("notes" as const))),
   backlinksTo: Schema.optional(Schema.String),
   linksFrom: Schema.optional(Schema.String),
-  date: Schema.optional(TemporalSchema.PlainDateString),
+  date: Schema.optional(Model.PlainDateString),
   search: Schema.optional(Schema.String),
-  props: Schema.optional(Schema.Record(AttrsSchema.RecordId, AttrsSchema.PropVal)),
+  props: Schema.optional(Schema.Record(Model.RecordId, Model.PropValue)),
 });
 
 const decodeFilter = Schema.decodeUnknownSync(Filter);
@@ -76,7 +75,7 @@ function normalizeEvent(event: (typeof Bundle.Type)["events"][number]): typeof S
 
 function convertEvents(events: readonly (typeof SandV1Record.Type)[]): GraphBackupSchema.Record[] {
   const docs = new Map<
-    AttrsSchema.RecordId,
+    Model.RecordId,
     {
       readonly doc: Y.Doc;
       readonly first: GraphBackupSchema.Record;
@@ -102,7 +101,7 @@ function convertEvents(events: readonly (typeof SandV1Record.Type)[]): GraphBack
               doc: record.doc,
               recordId: event.recordId,
               propId: BuiltinAttrs.dateId,
-              value: AttrsSchema.PropVal.cases.date.make({ val: date }),
+              value: Model.PropValue.cases.date.make({ val: date }),
             });
           }).pipe(Effect.provide(Attrs.Service.layer)),
         );
@@ -139,17 +138,17 @@ function convertReferences(doc: Y.Doc) {
 
     const raw = node.getAttribute("filter");
 
-    if (Schema.is(AttrsSchema.Filter)(raw)) continue;
+    if (Schema.is(Model.Filter)(raw)) continue;
 
     const filter = convertFilter(decodeFilter(raw));
     // SAFETY: Yjs traversal types assume strings; this streamRef filter is validated JSON.
-    const reference = node as Y.XmlElement<{ filter: AttrsSchema.Filter }>;
+    const reference = node as Y.XmlElement<{ filter: Model.Filter }>;
     reference.setAttribute("filter", filter);
   }
 }
 
-export function convertFilter(filter: typeof Filter.Type): AttrsSchema.Filter {
-  const cmp = AttrsSchema.makeFilterExpr.cmp;
+export function convertFilter(filter: typeof Filter.Type): Model.Filter {
+  const cmp = Model.makeFilterExpr.cmp;
 
   const notesType = () => {
     return [cmp({ val: ["_tag", "=", "note"] }), cmp({ val: ["title", "exists", false] })];
@@ -159,7 +158,7 @@ export function convertFilter(filter: typeof Filter.Type): AttrsSchema.Filter {
     return [cmp({ val: ["_tag", "=", "note"] }), cmp({ val: ["title", "exists", true] })];
   };
 
-  const type: AttrsSchema.FilterExpr[] = Match.value(filter.type).pipe(
+  const type: Model.FilterExpr[] = Match.value(filter.type).pipe(
     Match.when("notes", notesType),
     Match.when("pages", pagesType),
     Match.when("prop", () => [cmp({ val: ["_tag", "=", "prop"] })]),
@@ -171,7 +170,7 @@ export function convertFilter(filter: typeof Filter.Type): AttrsSchema.Filter {
     Match.exhaustive,
   );
 
-  const expressions: AttrsSchema.FilterExpr[] = [...type];
+  const expressions: Model.FilterExpr[] = [...type];
   const search = filter.search?.trim();
 
   if (search) expressions.push(cmp({ val: ["body", "contains", search] }));
@@ -182,7 +181,7 @@ export function convertFilter(filter: typeof Filter.Type): AttrsSchema.Filter {
         val: [
           ["prop", BuiltinAttrs.dateId],
           "=",
-          AttrsSchema.PropVal.cases.date.make({ val: filter.date }),
+          Model.PropValue.cases.date.make({ val: filter.date }),
         ],
       }),
     );
@@ -190,13 +189,13 @@ export function convertFilter(filter: typeof Filter.Type): AttrsSchema.Filter {
 
   if (filter.backlinksTo) {
     expressions.push(
-      cmp({ val: [["link", "->", AttrsSchema.RecordId.make(filter.backlinksTo)], "exists", true] }),
+      cmp({ val: [["link", "->", Model.RecordId.make(filter.backlinksTo)], "exists", true] }),
     );
   }
 
   if (filter.linksFrom) {
     expressions.push(
-      cmp({ val: [["link", "<-", AttrsSchema.RecordId.make(filter.linksFrom)], "exists", true] }),
+      cmp({ val: [["link", "<-", Model.RecordId.make(filter.linksFrom)], "exists", true] }),
     );
   }
 

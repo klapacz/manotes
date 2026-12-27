@@ -1,23 +1,21 @@
+import * as Model from "@manotes/model";
 import { Array, Match, Option, Record, Result, Schema } from "effect";
 import type { PaneSchema } from "./pane.schema";
 import { Filters } from "./filters";
-import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
 
 export type Settings = PaneSchema.StreamSettings;
 
-export type Filter = AttrsSchema.Filter;
-
 export type Display = Pick<Settings, "sort" | "view">;
 
-const cmp = AttrsSchema.makeTargetFilterExpr.cmp;
+const cmp = Model.makeTargetFilterExpr.cmp;
 
 export const defaultDisplay = {
   sort: "date",
   view: "full",
 } as const satisfies Display;
 
-export const defaultFilter: AttrsSchema.TargetFilter = [
+export const defaultFilter: Model.TargetFilter = [
   cmp({ val: ["_tag", "=", "note"] }),
   Filters.aliases.unarchived.make(),
 ];
@@ -45,7 +43,7 @@ export const systemStreams = {
   },
 } as const satisfies Record<string, Settings>;
 
-export function enumOptionsPreset(parentId: AttrsSchema.RecordId): Settings {
+export function enumOptionsPreset(parentId: Model.RecordId): Settings {
   return {
     filter: [Filters.enumOptions.make(parentId), Filters.aliases.unarchived.make()],
     sort: "updated",
@@ -54,7 +52,7 @@ export function enumOptionsPreset(parentId: AttrsSchema.RecordId): Settings {
 }
 
 /** Comparisons required by every match, for creation defaults. Never chooses an OR branch. */
-export function requiredComparisons(filter: Filter): readonly AttrsSchema.FilterCmp[] {
+export function requiredComparisons(filter: Model.Filter): readonly Model.FilterCmp[] {
   return Array.flatMap(filter, (expression) => {
     return Match.value(expression).pipe(
       Match.tag("cmp", ({ val }) => [val]),
@@ -65,7 +63,7 @@ export function requiredComparisons(filter: Filter): readonly AttrsSchema.Filter
   });
 }
 
-export function firstSearch(filter: Filter): Option.Option<string> {
+export function firstSearch(filter: Model.Filter): Option.Option<string> {
   return Array.findFirst(requiredComparisons(filter), (comparison) => {
     return Match.value(comparison).pipe(
       Match.when(["body", "contains", Match.string], ([, , text]) => Option.some(text)),
@@ -74,11 +72,11 @@ export function firstSearch(filter: Filter): Option.Option<string> {
   });
 }
 
-export function firstDate(filter: Filter): Option.Option<string> {
+export function firstDate(filter: Model.Filter): Option.Option<string> {
   return Array.findFirst(requiredComparisons(filter), (comparison) => {
     return Match.value(comparison).pipe(
       Match.when(
-        [["prop", BuiltinAttrs.dateId], "=", Schema.is(AttrsSchema.PropVal.cases.date)],
+        [["prop", BuiltinAttrs.dateId], "=", Schema.is(Model.PropValue.cases.date)],
         ([, , date]) => Option.some(date.val),
       ),
       Match.orElse(() => Option.none()),
@@ -86,19 +84,19 @@ export function firstDate(filter: Filter): Option.Option<string> {
   });
 }
 
-export function firstTag(filter: Filter): Option.Option<AttrsSchema.RecordTag> {
+export function firstTag(filter: Model.Filter): Option.Option<Model.RecordTag> {
   return Array.findFirst(requiredComparisons(filter), (comparison) => {
     return Match.value(comparison).pipe(
-      Match.when(["_tag", "=", Schema.is(AttrsSchema.RecordTag)], ([, , tag]) => Option.some(tag)),
+      Match.when(["_tag", "=", Schema.is(Model.RecordTag)], ([, , tag]) => Option.some(tag)),
       Match.orElse(() => Option.none()),
     );
   });
 }
 
-export function linksTo(filter: Filter): readonly AttrsSchema.RecordId[] {
+export function linksTo(filter: Model.Filter): readonly Model.RecordId[] {
   return Array.filterMap(requiredComparisons(filter), (comparison) => {
     return Match.value(comparison).pipe(
-      Match.when([Schema.is(AttrsSchema.LinkTarget), "exists", true], ([link]) => {
+      Match.when([Schema.is(Model.LinkTarget), "exists", true], ([link]) => {
         return Match.value(link).pipe(
           Match.when(["link", "->", Match.string], ([, , id]) => id),
           Match.result,
@@ -109,7 +107,7 @@ export function linksTo(filter: Filter): readonly AttrsSchema.RecordId[] {
   });
 }
 
-export function firstLinkTo(filter: Filter): Option.Option<AttrsSchema.RecordId> {
+export function firstLinkTo(filter: Model.Filter): Option.Option<Model.RecordId> {
   return Array.head(linksTo(filter));
 }
 

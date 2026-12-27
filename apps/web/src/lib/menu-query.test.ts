@@ -1,4 +1,4 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Model from "@manotes/model";
 import { Data, Effect, Option, Scope, Stream } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { MenuQuery } from "./menu-query";
@@ -8,7 +8,7 @@ describe("prefixed menu queries", () => {
   it("preserves action tags and payloads when nesting choices", async () => {
     const Choice = Data.taggedEnum<
       Data.TaggedEnum<{
-        Link: { value: string; label: string; recordId: RecordSchema.Id };
+        Link: { value: string; label: string; recordId: Model.RecordId };
         Date: { value: string; label: string; date: string };
       }>
     >();
@@ -20,7 +20,7 @@ describe("prefixed menu queries", () => {
           Choice.Link({
             value: "sleep",
             label: "Sleep Log",
-            recordId: RecordSchema.Id.make("sleep-record"),
+            recordId: Model.RecordId.make("sleep-record"),
           }),
           Choice.Date({ value: "tomorrow", label: "Tomorrow", date: "2026-10-10" }),
         ];

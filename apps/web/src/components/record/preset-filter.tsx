@@ -1,8 +1,7 @@
+import * as Model from "@manotes/model";
 import { useAtom } from "../../lib/atom-solid";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
-import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Effect, Match, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { createMemo, Show } from "solid-js";
@@ -15,10 +14,7 @@ import { Button } from "../ui/button";
 import { RecordLabel } from "./record-label";
 import { StreamFilterLink } from "./stream-filter-link";
 
-export function Links(props: {
-  presetId: AttrsSchema.RecordId;
-  filter: AttrsSchema.Filter | undefined;
-}) {
+export function Links(props: { presetId: Model.RecordId; filter: Model.Filter | undefined }) {
   return (
     <StreamFilterLink
       filter={props.filter}
@@ -28,9 +24,9 @@ export function Links(props: {
 }
 
 export function Header(props: {
-  presetId: AttrsSchema.RecordId;
-  filter: StreamSettings.Filter;
-  onDiscard: (filter: StreamSettings.Filter) => void;
+  presetId: Model.RecordId;
+  filter: Model.Filter;
+  onDiscard: (filter: Model.Filter) => void;
 }) {
   const id = createSyncedAtom(() => props.presetId);
 
@@ -56,7 +52,7 @@ export function Header(props: {
   const savedFilter = () => preset()?.filter ?? [];
 
   const modified = () => {
-    return !Schema.toEquivalence(AttrsSchema.Filter)(props.filter, savedFilter());
+    return !Schema.toEquivalence(Model.Filter)(props.filter, savedFilter());
   };
 
   const saveChanges = () => {
@@ -124,7 +120,7 @@ const Save = BranchRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordPresetFilter.save")(function* (opts: {
       readonly doc: Y.Doc;
-      readonly filter: AttrsSchema.Filter;
+      readonly filter: Model.Filter;
     }) {
       const attrs = yield* Attrs.Service;
 

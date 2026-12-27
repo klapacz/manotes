@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
   DateTime,
@@ -16,7 +17,6 @@ import { RpcTest } from "effect/rpc";
 import { AsyncResult } from "effect/reactivity";
 import { DB } from "@manotes/shared/db.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { AudioMemoFiles } from "./files";
 import { AudioMemoRecorder } from "./recorder";
 import { AudioMemoRepo } from "./repo";
@@ -39,7 +39,7 @@ it.each(["retry", "remove"] as const)(
           recordedAt,
           mimeType: "audio/webm",
           durationMs: 1200,
-          recordId: RecordSchema.Id.make("memo-note"),
+          recordId: Model.RecordId.make("memo-note"),
           intent: { date: "2026-10-08", backlink: null },
           state: "pending",
         };
@@ -98,7 +98,7 @@ it.each(["retry", "remove"] as const)(
         const element = {} as HTMLElement;
 
         const session = yield* AudioMemoSession.make(element, {
-          id: RecordSchema.Id.make(recording.recordId),
+          id: Model.RecordId.make(recording.recordId),
           createdAt: recordedAt,
           intent: recording.intent,
         }).pipe(
@@ -223,7 +223,7 @@ it.each(["recording", "saving"] as const)(
     await Effect.runPromise(
       Effect.gen(function* () {
         const recordedAt = yield* DateTime.now;
-        const recordId = RecordSchema.Id.make("closing-note");
+        const recordId = Model.RecordId.make("closing-note");
         const intent = { date: "2026-10-09", backlink: null };
 
         const metadata: AudioMemoRecorder.RecordingMetadata = {

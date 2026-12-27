@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Filters } from "@manotes/shared/record/filters";
 import type { RecordRepo } from "@manotes/shared/record.repo";
@@ -6,7 +7,6 @@ import { SecureRandom } from "effect/crypto";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as Y from "yjs";
 import { MaterializedOpService } from "../../lib/materialized-op.service";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
@@ -49,7 +49,7 @@ vi.mock("../../lib/atom-solid", () => ({
                     expectBlankPayload(input.payload);
 
                     return {
-                      id: RecordSchema.Id.make(input.recordId),
+                      id: Model.RecordId.make(input.recordId),
                       title: null,
                       content: { type: "doc", content: [{ type: "paragraph" }] },
                       text: "",
@@ -75,8 +75,8 @@ vi.mock("../ui/sonner", () => ({ toast: { promise: <T>(promise: Promise<T>) => p
 const testLayer = Layer.mergeAll(Attrs.Service.layer, SecureRandom.layerWebCrypto);
 
 describe("blank record creation", () => {
-  const defaultTargetFilter: AttrsSchema.TargetFilter = [
-    AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+  const defaultTargetFilter: Model.TargetFilter = [
+    Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
     Filters.aliases.unarchived.make(),
   ];
 
@@ -85,7 +85,7 @@ describe("blank record creation", () => {
       prefilledPayload(
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("rules"),
-          filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "rule"] })],
+          filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "rule"] })],
           sort: "updated",
           view: "full",
         }),
@@ -99,7 +99,7 @@ describe("blank record creation", () => {
       expect(Effect.runSync(YSchema.exportStrict(attrs))).toEqual(
         Data.taggedEnum<AttrsSchema.Attrs>().rule({
           props: {},
-          rule_storage: AttrsSchema.RuleStorage.cases.top.make({}),
+          rule_storage: Model.RuleStorage.cases.top.make({}),
           rule_expects: {},
           rule_targets: defaultTargetFilter,
         }),
@@ -117,7 +117,7 @@ describe("blank record creation", () => {
       prefilledPayload(
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("presets"),
-          filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "preset"] })],
+          filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "preset"] })],
           sort: "updated",
           view: "full",
         }),
@@ -147,7 +147,7 @@ describe("blank record creation", () => {
       prefilledPayload(
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("clients"),
-          filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "client"] })],
+          filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "client"] })],
           sort: "updated",
           view: "full",
         }),
@@ -170,7 +170,7 @@ describe("blank record creation", () => {
   });
 
   it("creates an owned enum option with its parent and editable title in one update", () => {
-    const enum_parent = RecordSchema.Id.make("priority");
+    const enum_parent = Model.RecordId.make("priority");
 
     const payload = Effect.runSync(
       prefilledPayload(
@@ -207,7 +207,7 @@ describe("blank record creation", () => {
       prefilledPayload(
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("prop"),
-          filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
+          filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
           sort: "updated",
           view: "full",
         }),
@@ -259,7 +259,7 @@ describe("blank record creation", () => {
     try {
       Y.applyUpdate(docWithDate, createdWithDate.materializedYUpdate!);
       expect(Effect.runSync(YSchema.exportStrict(attrsWithDate)).props).toEqual({
-        [BuiltinAttrs.dateId]: AttrsSchema.PropVal.cases.date.make({ val: "2026-10-01" }),
+        [BuiltinAttrs.dateId]: Model.PropValue.cases.date.make({ val: "2026-10-01" }),
       });
     } finally {
       docWithDate.destroy();
@@ -273,8 +273,8 @@ describe("blank record creation", () => {
           PaneSchema.Pane.cases.stream.make({
             paneId: PaneSchema.Id.make("stream"),
             filter: [
-              AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-              AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+              Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+              Model.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
               Filters.aliases.unarchived.make(),
             ],
             sort: "date",
@@ -291,8 +291,8 @@ describe("blank record creation", () => {
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("pages"),
           filter: [
-            AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-            AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", true] }),
+            Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+            Model.makeFilterExpr.cmp({ val: ["title", "exists", true] }),
             Filters.aliases.unarchived.make(),
           ],
           sort: "updated",
@@ -317,10 +317,10 @@ describe("blank record creation", () => {
   });
 
   it("prefills all required outgoing links and skips incoming and optional links", () => {
-    const first = RecordSchema.Id.make("first");
-    const second = RecordSchema.Id.make("second");
-    const ignored = RecordSchema.Id.make("ignored");
-    const expr = AttrsSchema.makeFilterExpr;
+    const first = Model.RecordId.make("first");
+    const second = Model.RecordId.make("second");
+    const ignored = Model.RecordId.make("ignored");
+    const expr = Model.makeFilterExpr;
 
     const payload = Effect.runSync(
       prefilledPayload(

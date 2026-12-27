@@ -1,15 +1,15 @@
+import * as Model from "@manotes/model";
 import { Option, Predicate, Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
 import { PaneSchema } from "./pane.schema";
 import { StreamSettings } from "./stream-settings";
 import { Filters } from "./filters";
 import { RecordSearch } from "./search";
 
-const expr = AttrsSchema.makeFilterExpr;
+const expr = Model.makeFilterExpr;
 
-const parent = AttrsSchema.RecordId.make("priority");
+const parent = Model.RecordId.make("priority");
 
 describe("canonical stream settings", () => {
   it("defaults missing filters to empty and leaves omitted panes undefined", () => {
@@ -80,7 +80,7 @@ describe("canonical stream settings", () => {
               val: [
                 ["prop", BuiltinAttrs.dateId],
                 "=",
-                AttrsSchema.PropVal.cases.date.make({ val: "2026-10-15" }),
+                Model.PropValue.cases.date.make({ val: "2026-10-15" }),
               ],
             }),
           ],
@@ -95,12 +95,12 @@ describe("canonical stream settings", () => {
   it("retains violation in stream filters but rejects it in saved target filters", () => {
     for (const target of ["rules", "props", ["prop", parent], ["rule", parent]] as const) {
       const filter = [expr.and({ val: [expr.cmp({ val: [target, "violation", true] })] })];
-      expect(Schema.decodeSync(AttrsSchema.Filter)(filter)).toEqual(filter);
-      expect(() => Schema.decodeUnknownSync(AttrsSchema.TargetFilter)(filter)).toThrow();
-      expect(Schema.is(AttrsSchema.FilterCmp)([target, "violation", false])).toBe(
+      expect(Schema.decodeSync(Model.Filter)(filter)).toEqual(filter);
+      expect(() => Schema.decodeUnknownSync(Model.TargetFilter)(filter)).toThrow();
+      expect(Schema.is(Model.FilterCmp)([target, "violation", false])).toBe(
         !Predicate.isString(target) && target[0] === "prop",
       );
-      expect(Schema.is(AttrsSchema.FilterCmp)([target, "invalid", true])).toBe(false);
+      expect(Schema.is(Model.FilterCmp)([target, "invalid", true])).toBe(false);
     }
   });
 
@@ -112,7 +112,7 @@ describe("canonical stream settings", () => {
           val: [
             ["prop", BuiltinAttrs.dateId],
             "=",
-            AttrsSchema.PropVal.cases.date.make({ val: "2026-10-14" }),
+            Model.PropValue.cases.date.make({ val: "2026-10-14" }),
           ],
         }),
         expr.cmp({ val: ["_tag", "=", "prop"] }),
@@ -129,7 +129,7 @@ describe("canonical stream settings", () => {
             val: [
               ["prop", BuiltinAttrs.dateId],
               "=",
-              AttrsSchema.PropVal.cases.date.make({ val: "2026-10-15" }),
+              Model.PropValue.cases.date.make({ val: "2026-10-15" }),
             ],
           }),
         ],
@@ -149,7 +149,7 @@ describe("canonical stream settings", () => {
   });
 
   it("collects required outgoing targets in order and exposes the first one", () => {
-    const other = AttrsSchema.RecordId.make("other");
+    const other = Model.RecordId.make("other");
 
     const filter = [
       expr.or({ val: [expr.cmp({ val: [["link", "->", other], "exists", true] })] }),

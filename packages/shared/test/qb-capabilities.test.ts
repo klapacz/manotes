@@ -1,17 +1,16 @@
+import * as Model from "@manotes/model";
 import { DatabaseSync } from "node:sqlite";
 import { DateTime, Effect, Exit, Schema } from "effect";
 import { Column, Fragment, Json, Query, Table, Type, makeExpression } from "effect-qb";
 import * as Sqlite from "effect-qb/sqlite";
 import * as SqliteQuery from "effect-qb/sqlite/query";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
-import { AttrsSchema } from "../src/attrs.schema";
 import { Tables } from "../src/db.tables";
 import { DBUsedTables } from "../src/db.used-tables";
-import { RecordSchema } from "../src/record.schema";
 
 // Investigation only: no application schemas or repositories are changed.
 const documents = Table.make("codec_probe", {
-  id: Column.text().pipe(Column.schema(RecordSchema.Id), Column.primaryKey),
+  id: Column.text().pipe(Column.schema(Model.RecordId), Column.primaryKey),
   createdAt: Column.text().pipe(Column.schema(Schema.DateTimeUtcFromString)),
   content: Column.text().pipe(
     Column.schema(
@@ -27,7 +26,7 @@ const documents = Table.make("codec_probe", {
   payload: Column.json(Schema.Struct({ count: Schema.NumberFromString })),
 });
 
-const Expects = Schema.Record(RecordSchema.Id, AttrsSchema.RuleExpectation);
+const Expects = Schema.Record(Model.RecordId, Model.RuleExpectation);
 
 const fragmentRules = Query.select({
   id: Tables.records.id,
@@ -50,8 +49,8 @@ const fragmentRules = Query.select({
 // This declares the function's result contract; QB does not verify its SQL signature.
 const parsedExpectation = makeExpression(
   {
-    runtime: Schema.NullOr(AttrsSchema.RuleExpectation).make(null),
-    runtimeSchema: Schema.NullOr(AttrsSchema.RuleExpectation),
+    runtime: Schema.NullOr(Model.RuleExpectation).make(null),
+    runtimeSchema: Schema.NullOr(Model.RuleExpectation),
     dbType: Type.json(),
     nullability: "maybe",
     dialect: "sqlite",
@@ -99,7 +98,7 @@ describe("effect-qb 0.24.1 codec and JSON aggregation investigation", () => {
     await withDatabase(async (database, executor) => {
       await Effect.runPromise(executor.execute(Query.createTable(documents)));
       const createdAt = DateTime.makeUnsafe("2026-10-14T10:00:00.000Z");
-      const id = RecordSchema.Id.make("document");
+      const id = Model.RecordId.make("document");
       const content = { type: "doc", content: [] };
 
       await Effect.runPromise(
@@ -126,7 +125,7 @@ describe("effect-qb 0.24.1 codec and JSON aggregation investigation", () => {
         executor.execute(Query.select(documents.columns).pipe(Query.from(documents))),
       );
 
-      expectTypeOf(rows[0]!.id).toEqualTypeOf<RecordSchema.Id>();
+      expectTypeOf(rows[0]!.id).toEqualTypeOf<Model.RecordId>();
       expectTypeOf(rows[0]!.createdAt).toEqualTypeOf<DateTime.Utc>();
       expectTypeOf(rows[0]!.enabled).toEqualTypeOf<boolean>();
       expectTypeOf(rows[0]!.payload.count).toEqualTypeOf<number>();
@@ -155,7 +154,7 @@ describe("effect-qb 0.24.1 codec and JSON aggregation investigation", () => {
       await Effect.runPromise(
         executor.execute(
           Query.insert(documents, {
-            id: RecordSchema.Id.make("document"),
+            id: Model.RecordId.make("document"),
             createdAt: DateTime.makeUnsafe("2026-10-14T10:00:00.000Z"),
             content: { type: "doc" },
             enabled: true,
@@ -225,8 +224,8 @@ describe("effect-qb 0.24.1 codec and JSON aggregation investigation", () => {
         {
           id: "populated",
           expects: {
-            priority: AttrsSchema.RuleExpectation.cases.required.make({}),
-            'quoted " key': AttrsSchema.RuleExpectation.cases.optional.make({}),
+            priority: Model.RuleExpectation.cases.required.make({}),
+            'quoted " key': Model.RuleExpectation.cases.optional.make({}),
           },
         },
       ]);
@@ -298,12 +297,12 @@ async function seedRules(database: DatabaseSync, executor: ReturnType<typeof mak
   insertExpect.run(
     "populated",
     "priority",
-    JSON.stringify(AttrsSchema.RuleExpectation.cases.required.make({})),
+    JSON.stringify(Model.RuleExpectation.cases.required.make({})),
   );
   insertExpect.run(
     "populated",
     'quoted " key',
-    JSON.stringify(AttrsSchema.RuleExpectation.cases.optional.make({})),
+    JSON.stringify(Model.RuleExpectation.cases.optional.make({})),
   );
   insertExpect.run("populated", "ignored", null);
 }

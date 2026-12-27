@@ -1,5 +1,5 @@
+import * as Model from "@manotes/model";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { DB } from "@manotes/shared/db.service";
 import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
@@ -35,7 +35,7 @@ it("imports untitled Notes and titled Pages presets with Notes as default", asyn
       const pages = presets.find(({ title }) => title === "Pages")!;
       expect(notes.preset_filter).toEqual([
         ...StreamSettings.defaultFilter,
-        AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+        Model.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
       ]);
       expect(pages.preset_default).toBe(false);
 

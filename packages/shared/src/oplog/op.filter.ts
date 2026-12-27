@@ -1,8 +1,8 @@
+import type * as Model from "@manotes/model";
 import { Boolean, Schema } from "effect";
 import { Fragment, Query, Type } from "effect-qb";
 import { Filters } from "../db.filters";
 import type { DBPredicates } from "../db.predicates.internal";
-import type { RecordSchema } from "../record.schema";
 import { OplogTables } from "../oplog.tables";
 
 export type Filter = Filters.Make<
@@ -11,7 +11,7 @@ export type Filter = Filters.Make<
   {
     opId: OplogTables.OpId;
     opIds: ReadonlyArray<OplogTables.OpId>;
-    recordIds: ReadonlyArray<RecordSchema.Id>;
+    recordIds: ReadonlyArray<Model.RecordId>;
     tag: OplogTables.OpTag;
     pending: boolean;
     afterLocalSeq: number;

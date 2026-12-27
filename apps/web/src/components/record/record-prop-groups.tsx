@@ -1,9 +1,9 @@
+import type * as Model from "@manotes/model";
 import { RecordFormat } from "@manotes/shared/record/format";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { RuleProps } from "@manotes/shared/rule-props";
 import { Option, Record, type Types } from "effect";
 import { Errored, For, Show } from "solid-js";
@@ -21,7 +21,7 @@ import { PropPicker } from "./prop-picker";
 import { RecordProps } from "./record-props";
 import { RecordPropsEntries } from "./record-props.entries";
 
-export function Root(props: { readonly recordId: RecordSchema.Id; readonly doc: Y.Doc }) {
+export function Root(props: { readonly recordId: Model.RecordId; readonly doc: Y.Doc }) {
   const [result] = useAtomResource(() => LivePropsAtom.byRecord()(props.recordId));
 
   return (
@@ -39,7 +39,7 @@ function visibleProps(group: RuleProps.EditorGroup) {
 
 function Groups(props: {
   readonly groups: RuleProps.EditorGroups;
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly doc: Y.Doc;
 }) {
   return (
@@ -65,7 +65,7 @@ function Groups(props: {
 
 function Group(props: {
   readonly group: RuleProps.EditorGroup;
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly doc: Y.Doc;
 }) {
   const focus = Focus.useNode();
@@ -106,7 +106,7 @@ function RuleHeading(props: { readonly group: Types.ExtractTag<RuleProps.EditorG
 
 function Rows(props: {
   readonly group: RuleProps.EditorGroup;
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly doc: Y.Doc;
 }) {
   const entries = () => visibleProps(props.group);
@@ -129,7 +129,7 @@ function Rows(props: {
 type RowProps = {
   readonly prop: RuleProps.Prop;
   readonly group: RuleProps.EditorGroup;
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly doc: Y.Doc;
 };
 
@@ -189,7 +189,7 @@ function ValueControl(props: RowProps) {
 function ValueMenu(props: RowProps & { readonly close: (action?: () => void) => void }) {
   const openNext = PaneNavigate.useOpenNext();
 
-  const openRecord = (id: RecordSchema.Id) => {
+  const openRecord = (id: Model.RecordId) => {
     props.close(() => openNext(PaneSchema.make.record({ id })));
   };
 

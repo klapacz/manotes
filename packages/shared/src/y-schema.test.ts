@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
 import { Effect, Option, Result, Schema } from "effect";
 import * as Y from "yjs";
@@ -13,7 +14,7 @@ function fixture() {
   return { doc, map, attrs };
 }
 
-const example = (doc: Y.Doc, targets: AttrsSchema.TargetFilter | undefined) => {
+const example = (doc: Y.Doc, targets: Model.TargetFilter | undefined) => {
   return Effect.gen(function* () {
     const { attrs } = RecordDoc.fromDoc({ doc });
 
@@ -95,12 +96,12 @@ describe("YSchema bound selections", () => {
       if (bool.value !== "bool") throw new Error("Expected bool");
 
       const written = Effect.runSync(
-        bool.pipe(YSchema.set("prop_default", AttrsSchema.PropVal.cases.bool.make({ val: false }))),
+        bool.pipe(YSchema.set("prop_default", Model.PropValue.cases.bool.make({ val: false }))),
       );
 
-      expect(written.value).toEqual(AttrsSchema.PropVal.cases.bool.make({ val: false }));
+      expect(written.value).toEqual(Model.PropValue.cases.bool.make({ val: false }));
       expect(map.get("prop_type")).toBe("bool");
-      expect(map.get("prop_default")).toEqual(AttrsSchema.PropVal.cases.bool.make({ val: false }));
+      expect(map.get("prop_default")).toEqual(Model.PropValue.cases.bool.make({ val: false }));
     } finally {
       doc.destroy();
     }
@@ -122,11 +123,11 @@ describe("YSchema bound selections", () => {
 
       const repaired = Effect.runSync(attrs.pipe(YSchema.set("_tag", "prop")));
       const bool = Effect.runSync(repaired.pipe(YSchema.set("prop_type", "bool")));
-      map.set("prop_default", AttrsSchema.PropVal.cases.text.make({ val: "wrong" }));
+      map.set("prop_default", Model.PropValue.cases.text.make({ val: "wrong" }));
       Effect.runSync(
-        bool.pipe(YSchema.set("prop_default", AttrsSchema.PropVal.cases.bool.make({ val: true }))),
+        bool.pipe(YSchema.set("prop_default", Model.PropValue.cases.bool.make({ val: true }))),
       );
-      expect(map.get("prop_default")).toEqual(AttrsSchema.PropVal.cases.bool.make({ val: true }));
+      expect(map.get("prop_default")).toEqual(Model.PropValue.cases.bool.make({ val: true }));
     } finally {
       doc.destroy();
     }
@@ -161,9 +162,9 @@ describe("YSchema bound selections", () => {
     try {
       const link = Effect.runSync(example(doc, []));
 
-      const invalid: AttrsSchema.Filter = [
-        Schema.TaggedStruct("cmp", { val: AttrsSchema.FilterCmp }).make({
-          val: [["prop", AttrsSchema.RecordId.make("priority")], "violation", true],
+      const invalid: Model.Filter = [
+        Schema.TaggedStruct("cmp", { val: Model.FilterCmp }).make({
+          val: [["prop", Model.RecordId.make("priority")], "violation", true],
         }),
       ];
 
@@ -180,15 +181,15 @@ describe("YSchema bound selections", () => {
   });
 
   it("separates target comparisons recursively from general filters", () => {
-    const id = AttrsSchema.RecordId.make("priority");
-    const cmp = Schema.TaggedStruct("cmp", { val: AttrsSchema.FilterCmp });
-    const and = Schema.TaggedStruct("and", { val: AttrsSchema.Filter });
-    const or = Schema.TaggedStruct("or", { val: AttrsSchema.Filter });
+    const id = Model.RecordId.make("priority");
+    const cmp = Schema.TaggedStruct("cmp", { val: Model.FilterCmp });
+    const and = Schema.TaggedStruct("and", { val: Model.Filter });
+    const or = Schema.TaggedStruct("or", { val: Model.Filter });
     const invalid = cmp.make({ val: [["prop", id], "violation", true] });
     const exists = cmp.make({ val: [["prop", id], "exists", true] });
     const valid = [and.make({ val: [or.make({ val: [exists] })] })];
 
-    expect(Schema.decodeUnknownSync(AttrsSchema.TargetFilter)(valid)).toEqual(valid);
+    expect(Schema.decodeUnknownSync(Model.TargetFilter)(valid)).toEqual(valid);
 
     const forms = [
       [invalid],
@@ -197,12 +198,10 @@ describe("YSchema bound selections", () => {
     ];
 
     for (const filter of forms) {
-      expect(Schema.decodeUnknownSync(AttrsSchema.Filter)(filter)).toEqual(filter);
-      expect(Result.isFailure(Schema.decodeUnknownResult(AttrsSchema.TargetFilter)(filter))).toBe(
-        true,
-      );
+      expect(Schema.decodeUnknownSync(Model.Filter)(filter)).toEqual(filter);
+      expect(Result.isFailure(Schema.decodeUnknownResult(Model.TargetFilter)(filter))).toBe(true);
       // @ts-expect-error nested invalid expressions also cannot be written to a target filter
-      const target: AttrsSchema.TargetFilter = filter;
+      const target: Model.TargetFilter = filter;
       void target;
     }
 
@@ -210,14 +209,14 @@ describe("YSchema bound selections", () => {
       val: [
         ["prop", BuiltinAttrs.dateId],
         "=",
-        AttrsSchema.PropVal.cases.date.make({ val: "2026-10-09" }),
+        Model.PropValue.cases.date.make({ val: "2026-10-09" }),
       ],
     });
 
-    expect(Schema.decodeUnknownSync(AttrsSchema.TargetFilter)([date])).toEqual([date]);
+    expect(Schema.decodeUnknownSync(Model.TargetFilter)([date])).toEqual([date]);
     expect(
       Result.isFailure(
-        Schema.decodeUnknownResult(AttrsSchema.TargetFilter)([
+        Schema.decodeUnknownResult(Model.TargetFilter)([
           JSON.parse(
             '{"_tag":"cmp","val":[["prop","builtin:date"],"=",{"_tag":"date","val":"2026-02-30"}]}',
           ),
@@ -255,30 +254,29 @@ describe("YSchema bound selections", () => {
       doc.getMap("attrs").set("props", map);
 
       const props = YSchema.make({
-        schema: Schema.Record(AttrsSchema.RecordId, AttrsSchema.PropVal),
+        schema: Schema.Record(Model.RecordId, Model.PropValue),
         map,
       });
 
       Effect.runSync(
         props.pipe(
           YSchema.set(
-            AttrsSchema.RecordId.make("priority"),
-            AttrsSchema.PropVal.cases.text.make({ val: "High" }),
+            Model.RecordId.make("priority"),
+            Model.PropValue.cases.text.make({ val: "High" }),
           ),
         ),
       );
       expect(
-        Option.getOrThrow(
-          Effect.runSync(props.pipe(YSchema.find(AttrsSchema.RecordId.make("priority")))),
-        ).value,
-      ).toEqual(AttrsSchema.PropVal.cases.text.make({ val: "High" }));
+        Option.getOrThrow(Effect.runSync(props.pipe(YSchema.find(Model.RecordId.make("priority")))))
+          .value,
+      ).toEqual(Model.PropValue.cases.text.make({ val: "High" }));
       expect(
         Result.isFailure(
           Effect.runSync(
             Effect.result(
               props.pipe(
                 // @ts-expect-error malformed callers must still fail at runtime
-                YSchema.set("", AttrsSchema.PropVal.cases.text.make({ val: "invalid key" })),
+                YSchema.set("", Model.PropValue.cases.text.make({ val: "invalid key" })),
               ),
             ),
           ),
@@ -297,14 +295,14 @@ describe("YSchema bound selections", () => {
       expect(map.has("props")).toBe(false);
       const note = Effect.runSync(attrs.pipe(YSchema.set("_tag", "note")));
       const props = Effect.runSync(note.pipe(YSchema.upsertMap("props")));
-      const high = AttrsSchema.PropVal.cases.text.make({ val: "High" });
-      Effect.runSync(props.pipe(YSchema.set({ id: AttrsSchema.RecordId.make("priority") }, high)));
+      const high = Model.PropValue.cases.text.make({ val: "High" });
+      Effect.runSync(props.pipe(YSchema.set({ id: Model.RecordId.make("priority") }, high)));
 
       expect(map.get("props")).toBeInstanceOf(Y.Map);
       const snapshot = Effect.runSync(attrs.pipe(YSchema.toJSON));
 
       const decoded = AttrsSchema.Attrs.members[0].make({
-        props: { [AttrsSchema.RecordId.make("priority")]: high },
+        props: { [Model.RecordId.make("priority")]: high },
       });
 
       expect(snapshot).toEqual(decoded);
@@ -332,8 +330,8 @@ describe("YSchema bound selections", () => {
 
   it("infers map variants inside unions and retains parent replacement guards", () => {
     const { doc, attrs } = fixture();
-    const ruleId = AttrsSchema.RecordId.make("rule_id:task");
-    const propId = AttrsSchema.RecordId.make("prop_id:priority");
+    const ruleId = Model.RecordId.make("rule_id:task");
+    const propId = Model.RecordId.make("prop_id:priority");
 
     try {
       const props = Effect.runSync(attrs.pipe(YSchema.upsertMap("props")));
@@ -344,13 +342,13 @@ describe("YSchema bound selections", () => {
       >();
       const tagged = Effect.runSync(group.pipe(YSchema.upsert("_tag", "group")));
       const values = Effect.runSync(tagged.pipe(YSchema.upsertMap("props")));
-      const value = AttrsSchema.PropVal.cases.number.make({ val: 3 });
+      const value = Model.PropValue.cases.number.make({ val: 3 });
       Effect.runSync(values.pipe(YSchema.set({ propId }, value)));
       expect(Effect.runSync(attrs.pipe(YSchema.exportStrict))).toMatchObject({
         props: { [ruleId]: AttrsSchema.PropGroup.make({ props: { [propId]: value } }) },
       });
 
-      const scalar = AttrsSchema.PropVal.cases.bool.make({ val: false });
+      const scalar = Model.PropValue.cases.bool.make({ val: false });
       Effect.runSync(props.pipe(YSchema.set({ id: ruleId }, scalar)));
       const before = Y.encodeStateAsUpdate(doc);
 
@@ -441,21 +439,21 @@ describe("YSchema bound selections", () => {
       expect(
         Result.isFailure(
           Effect.runSync(
-            Effect.result(props.pipe(YSchema.find({ id: AttrsSchema.RecordId.make("broken") }))),
+            Effect.result(props.pipe(YSchema.find({ id: Model.RecordId.make("broken") }))),
           ),
         ),
       ).toBe(true);
       Effect.runSync(
         props.pipe(
           YSchema.set(
-            { id: AttrsSchema.RecordId.make("broken") },
-            AttrsSchema.PropVal.cases.number.make({ val: 7 }),
+            { id: Model.RecordId.make("broken") },
+            Model.PropValue.cases.number.make({ val: 7 }),
           ),
         ),
       );
       expect(Effect.runSync(attrs.pipe(YSchema.toJSON))).toEqual({
         _tag: 42,
-        props: { broken: AttrsSchema.PropVal.cases.number.make({ val: 7 }) },
+        props: { broken: Model.PropValue.cases.number.make({ val: 7 }) },
       });
       expect(snapshot).toEqual({ _tag: 42, props: { broken: "invalid value" } });
 
@@ -483,38 +481,35 @@ describe("YSchema bound selections", () => {
       Effect.runSync(
         expects.pipe(
           YSchema.set(
-            { propId: AttrsSchema.RecordId.make("priority") },
-            AttrsSchema.RuleExpectation.cases.required.make({}),
+            { propId: Model.RecordId.make("priority") },
+            Model.RuleExpectation.cases.required.make({}),
           ),
         ),
       );
       Effect.runSync(rule.pipe(YSchema.set("rule_targets", [])));
-      Effect.runSync(
-        rule.pipe(YSchema.set("rule_storage", AttrsSchema.RuleStorage.cases.top.make({}))),
-      );
+      Effect.runSync(rule.pipe(YSchema.set("rule_storage", Model.RuleStorage.cases.top.make({}))));
       expect(map.get("rule_expects")).toBeInstanceOf(Y.Map);
       expect(map.get("rule_targets")).toEqual([]);
       expect(Effect.runSync(attrs.pipe(YSchema.toJSON))).toEqual(
         AttrsSchema.Attrs.members[3].make({
           props: {},
-          rule_storage: AttrsSchema.RuleStorage.cases.top.make({}),
+          rule_storage: Model.RuleStorage.cases.top.make({}),
           rule_targets: [],
           rule_expects: {
-            [AttrsSchema.RecordId.make("priority")]:
-              AttrsSchema.RuleExpectation.cases.required.make({}),
+            [Model.RecordId.make("priority")]: Model.RuleExpectation.cases.required.make({}),
           },
         }),
       );
-      const optional = AttrsSchema.RuleExpectation.cases.optional.make({});
+      const optional = Model.RuleExpectation.cases.optional.make({});
       Effect.runSync(
-        expects.pipe(YSchema.set({ propId: AttrsSchema.RecordId.make("priority") }, optional)),
+        expects.pipe(YSchema.set({ propId: Model.RecordId.make("priority") }, optional)),
       );
       expect(Effect.runSync(rule.pipe(YSchema.exportStrict))).toEqual(
         AttrsSchema.Attrs.members[3].make({
           props: {},
-          rule_storage: AttrsSchema.RuleStorage.cases.top.make({}),
+          rule_storage: Model.RuleStorage.cases.top.make({}),
           rule_targets: [],
-          rule_expects: { [AttrsSchema.RecordId.make("priority")]: optional },
+          rule_expects: { [Model.RecordId.make("priority")]: optional },
         }),
       );
       const mounted = map.get("rule_expects");
@@ -534,8 +529,8 @@ describe("YSchema bound selections", () => {
             Effect.result(
               expects.pipe(
                 YSchema.set(
-                  { propId: AttrsSchema.RecordId.make("priority") },
-                  AttrsSchema.RuleExpectation.cases.optional.make({}),
+                  { propId: Model.RecordId.make("priority") },
+                  Model.RuleExpectation.cases.optional.make({}),
                 ),
               ),
             ),
@@ -560,16 +555,16 @@ describe("YSchema bound selections", () => {
       Effect.runSync(
         firstProps.pipe(
           YSchema.set(
-            { id: AttrsSchema.RecordId.make("priority") },
-            AttrsSchema.PropVal.cases.text.make({ val: "High" }),
+            { id: Model.RecordId.make("priority") },
+            Model.PropValue.cases.text.make({ val: "High" }),
           ),
         ),
       );
       Effect.runSync(
         secondProps.pipe(
           YSchema.set(
-            { id: AttrsSchema.RecordId.make("archived") },
-            AttrsSchema.PropVal.cases.bool.make({ val: true }),
+            { id: Model.RecordId.make("archived") },
+            Model.PropValue.cases.bool.make({ val: true }),
           ),
         ),
       );
@@ -580,8 +575,8 @@ describe("YSchema bound selections", () => {
       );
       expect(Effect.runSync(firstAttrs.pipe(YSchema.toJSON))).toEqual({
         props: {
-          priority: AttrsSchema.PropVal.cases.text.make({ val: "High" }),
-          archived: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+          priority: Model.PropValue.cases.text.make({ val: "High" }),
+          archived: Model.PropValue.cases.bool.make({ val: true }),
         },
       });
     } finally {
@@ -594,25 +589,25 @@ describe("YSchema bound selections", () => {
     const { doc, attrs } = fixture();
 
     try {
-      const value = AttrsSchema.PropVal.cases.number.make({ val: 123 });
+      const value = Model.PropValue.cases.number.make({ val: 123 });
 
       const written = Effect.runSync(
         attrs.pipe(
           YSchema.upsertMap("props"),
-          Effect.flatMap(YSchema.set({ id: AttrsSchema.RecordId.make("foobar") }, value)),
+          Effect.flatMap(YSchema.set({ id: Model.RecordId.make("foobar") }, value)),
         ),
       );
 
       expect(written.value).toEqual(value);
       expect(
         Option.getOrThrow(
-          Effect.runSync(written.pipe(YSchema.find({ id: AttrsSchema.RecordId.make("foobar") }))),
+          Effect.runSync(written.pipe(YSchema.find({ id: Model.RecordId.make("foobar") }))),
         ).value,
       ).toEqual(value);
       expect(Effect.runSync(written.pipe(YSchema.toJSON))).toEqual({ foobar: value });
-      Effect.runSync(written.pipe(YSchema.clear({ id: AttrsSchema.RecordId.make("foobar") })));
+      Effect.runSync(written.pipe(YSchema.clear({ id: Model.RecordId.make("foobar") })));
       expect(
-        Effect.runSync(written.pipe(YSchema.find({ id: AttrsSchema.RecordId.make("foobar") }))),
+        Effect.runSync(written.pipe(YSchema.find({ id: Model.RecordId.make("foobar") }))),
       ).toEqual(Option.none());
       expect(Effect.runSync(attrs.pipe(YSchema.toJSON))).toEqual({ props: {} });
       // @ts-expect-error external callers can supply a malformed named key
@@ -630,19 +625,19 @@ describe("YSchema bound selections", () => {
     try {
       map.set("_tag", 42);
       map.set("prop_type", "bool");
-      map.set("prop_default", AttrsSchema.PropVal.cases.text.make({ val: "old default" }));
+      map.set("prop_default", Model.PropValue.cases.text.make({ val: "old default" }));
       map.set("rule_targets", "broken");
       map.set("unknown", "discarded");
       const props = new Y.Map<unknown>();
       map.set("props", props);
-      const value = AttrsSchema.PropVal.cases.number.make({ val: 7 });
+      const value = Model.PropValue.cases.number.make({ val: 7 });
       props.set("good", value);
       props.set("bad", { val: 1 });
       props.set("infinite", { ...value, val: Infinity });
       const raw = Effect.runSync(attrs.pipe(YSchema.toJSON));
       expect(Effect.runSync(attrs.pipe(YSchema.exportLoose))).toEqual({
         prop_type: "bool",
-        prop_default: AttrsSchema.PropVal.cases.text.make({ val: "old default" }),
+        prop_default: Model.PropValue.cases.text.make({ val: "old default" }),
         props: { good: value },
       });
       expect(
@@ -671,11 +666,11 @@ describe("YSchema bound selections", () => {
       ).toBe(true);
       map.set("props", new Y.Map());
       map.set("prop_type", "bool");
-      map.set("prop_default", AttrsSchema.PropVal.cases.text.make({ val: "wrong kind" }));
+      map.set("prop_default", Model.PropValue.cases.text.make({ val: "wrong kind" }));
       expect(
         Result.isFailure(Effect.runSync(Effect.result(attrs.pipe(YSchema.exportStrict)))),
       ).toBe(true);
-      const value = AttrsSchema.PropVal.cases.bool.make({ val: false });
+      const value = Model.PropValue.cases.bool.make({ val: false });
       map.set("prop_default", value);
       expect(Effect.runSync(attrs.pipe(YSchema.exportStrict))).toEqual(
         AttrsSchema.Attrs.members[1].cases.bool.make({ props: {}, prop_default: value }),
@@ -734,14 +729,14 @@ function typeChecks(attrs: YSchema.Cursor<AttrsSchema.Attrs, typeof AttrsSchema.
   const prop = Effect.runSync(attrs.pipe(YSchema.set("_tag", "prop")));
   const bool = Effect.runSync(prop.pipe(YSchema.set("prop_type", "bool")));
   // @ts-expect-error bool definitions cannot hold text defaults
-  bool.pipe(YSchema.set("prop_default", AttrsSchema.PropVal.cases.text.make({ val: "wrong" })));
+  bool.pipe(YSchema.set("prop_default", Model.PropValue.cases.text.make({ val: "wrong" })));
   // @ts-expect-error a field cannot use another field's value
   prop.pipe(YSchema.set("prop_type", "prop"));
   const link = Effect.runSync(prop.pipe(YSchema.set("prop_type", "link")));
   const rule = Effect.runSync(attrs.pipe(YSchema.set("_tag", "rule")));
 
-  const validTarget: AttrsSchema.TargetFilter = [
-    Schema.TaggedStruct("cmp", { val: AttrsSchema.TargetFilterCmp }).make({
+  const validTarget: Model.TargetFilter = [
+    Schema.TaggedStruct("cmp", { val: Model.TargetFilterCmp }).make({
       val: ["title", "exists", true],
     }),
   ];
@@ -749,8 +744,8 @@ function typeChecks(attrs: YSchema.Cursor<AttrsSchema.Attrs, typeof AttrsSchema.
   link.pipe(YSchema.set("prop_targets", validTarget));
   rule.pipe(YSchema.set("rule_targets", validTarget));
 
-  const invalid = Schema.TaggedStruct("cmp", { val: AttrsSchema.FilterCmp }).make({
-    val: [["prop", AttrsSchema.RecordId.make("priority")], "violation", true],
+  const invalid = Schema.TaggedStruct("cmp", { val: Model.FilterCmp }).make({
+    val: [["prop", Model.RecordId.make("priority")], "violation", true],
   });
 
   // @ts-expect-error invalid comparisons cannot be used as property targets
@@ -766,45 +761,45 @@ function typeChecks(attrs: YSchema.Cursor<AttrsSchema.Attrs, typeof AttrsSchema.
   // @ts-expect-error a known bool selection cannot be a link selection
   bool.pipe(YSchema.expect("link"));
   // @ts-expect-error data-first writes reject incompatible field values too
-  YSchema.set(bool, "prop_default", AttrsSchema.PropVal.cases.text.make({ val: "wrong" }));
+  YSchema.set(bool, "prop_default", Model.PropValue.cases.text.make({ val: "wrong" }));
   // @ts-expect-error data-first required fields cannot be cleared
   YSchema.clear(attrs, "_tag");
   const props = Effect.runSync(attrs.pipe(YSchema.upsertMap("props")));
 
   const group = Effect.runSync(
-    props.pipe(YSchema.upsertMap({ id: AttrsSchema.RecordId.make("rule_id:task") })),
+    props.pipe(YSchema.upsertMap({ id: Model.RecordId.make("rule_id:task") })),
   );
 
   const values = Effect.runSync(group.pipe(YSchema.upsertMap("props")));
   // @ts-expect-error group values use propId, rather than the outer map's id argument
-  values.pipe(YSchema.set({ id: AttrsSchema.RecordId.make("priority") }, 7));
+  values.pipe(YSchema.set({ id: Model.RecordId.make("priority") }, 7));
   // @ts-expect-error atomic prop values have no map-backed val
   group.pipe(YSchema.upsertMap("val"));
   props.pipe(
     YSchema.set(
-      { id: AttrsSchema.RecordId.make("priority") },
-      AttrsSchema.PropVal.cases.number.make({ val: 7 }),
+      { id: Model.RecordId.make("priority") },
+      Model.PropValue.cases.number.make({ val: 7 }),
     ),
   );
   // @ts-expect-error note IDs must use the shared branded ID
   props.pipe(YSchema.find({ id: "priority" }));
   // @ts-expect-error referenced values also require note IDs
-  AttrsSchema.PropVal.cases.link.make({ val: "unbranded" });
+  Model.PropValue.cases.link.make({ val: "unbranded" });
   // @ts-expect-error a property entry must be a tagged PropVal
-  props.pipe(YSchema.set({ id: AttrsSchema.RecordId.make("priority") }, 7));
+  props.pipe(YSchema.set({ id: Model.RecordId.make("priority") }, 7));
   // @ts-expect-error dictionary keys use their declared argument name
   props.pipe(YSchema.find({ recordId: "priority" }));
   // @ts-expect-error named dictionary keys cannot be positional strings
-  props.pipe(YSchema.find(AttrsSchema.RecordId.make("priority")));
+  props.pipe(YSchema.find(Model.RecordId.make("priority")));
   // @ts-expect-error named keys accept only one argument
-  props.pipe(YSchema.clear({ id: AttrsSchema.RecordId.make("priority"), extra: "wrong" }));
+  props.pipe(YSchema.clear({ id: Model.RecordId.make("priority"), extra: "wrong" }));
   // @ts-expect-error named keys are only supported for dictionary schemas
   YSchema.Map({ schema: Schema.Struct({ fixed: Schema.String }), key: "propId" });
   const loose = Effect.runSync(attrs.pipe(YSchema.exportLoose));
 
-  const priority = loose.props?.[AttrsSchema.RecordId.make("priority")];
+  const priority = loose.props?.[Model.RecordId.make("priority")];
   const optionalNumber: number | undefined = priority?._tag === "number" ? priority.val : undefined;
-  const optionalParent: AttrsSchema.RecordId | undefined = loose.owned_parent;
+  const optionalParent: Model.RecordId | undefined = loose.owned_parent;
 
   void optionalNumber;
   void optionalParent;

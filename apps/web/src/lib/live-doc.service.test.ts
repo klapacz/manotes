@@ -1,4 +1,4 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Model from "@manotes/model";
 import { Deferred, Effect, Exit, Option, Scope, Stream, SubscriptionRef } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vite-plus/test";
@@ -6,7 +6,7 @@ import * as Y from "yjs";
 import { EditorSyncService } from "./editor-sync.service";
 import { LiveDoc } from "./live-doc.service";
 
-const recordId = RecordSchema.Id.make("record_id:shared");
+const recordId = Model.RecordId.make("record_id:shared");
 
 // The fake sync owns a long-lived session just like setupDoc, with controlled boot.
 describe("shared live docs", () => {
@@ -86,7 +86,7 @@ describe("shared live docs", () => {
         const first = yield* firstGraph.acquire({ recordId });
 
         const otherRecord = yield* firstGraph.acquire({
-          recordId: RecordSchema.Id.make("record_id:other"),
+          recordId: Model.RecordId.make("record_id:other"),
         });
 
         const otherGraph = yield* secondGraph.acquire({ recordId });

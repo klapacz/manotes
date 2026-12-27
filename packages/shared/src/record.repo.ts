@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import type * as Api from "@manotes/api";
 import { Query, Table } from "effect-qb";
 import { RecordDateExpr } from "./record/date-expr.internal";
@@ -18,16 +19,12 @@ import {
 import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { DBPredicates } from "./db.predicates.internal";
-import { RecordSchema } from "./record.schema";
 import { Tables } from "./db.tables";
 import { nanoid } from "nanoid";
 import { EffectOption } from "./effect/effect-option";
-import { AttrsSchema } from "./attrs.schema";
 import type * as Sqlite from "effect-qb/sqlite";
 
 type QueryError = Sqlite.Executor.SqliteExecutorError | Sqlite.Errors.SqliteReadQueryError;
-
-export { ListOpts } from "@manotes/api";
 
 export type ListRecord = Types.MergeRight<
   Omit<Tables.Record, "materializedYUpdate" | "lastAppliedLocalSeq" | "attrs_valid">,
@@ -35,7 +32,7 @@ export type ListRecord = Types.MergeRight<
     readonly date: string;
     readonly props: readonly Pick<Tables.Prop, "path" | "propId" | "value">[];
     readonly rule_expects: readonly Pick<Tables.RuleExpect, "propId" | "value">[];
-    readonly rulesMatched: readonly { readonly id: RecordSchema.Id }[];
+    readonly rulesMatched: readonly { readonly id: Model.RecordId }[];
   }
 >;
 
@@ -46,7 +43,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     const create = Effect.fn("RecordRepo.create")(function* (
       values: Create,
     ): Effect.fn.Return<StoredRecord, QueryError | Schema.SchemaError | DB.NotFoundError> {
-      const id = yield* Schema.decodeEffect(RecordSchema.Id)(values.id ?? nanoid());
+      const id = yield* Schema.decodeEffect(Model.RecordId)(values.id ?? nanoid());
 
       return yield* db
         .find(
@@ -70,7 +67,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     });
 
     const updateById = Effect.fn("RecordRepo.updateById")(function* (
-      id: RecordSchema.Id,
+      id: Model.RecordId,
       values: Update,
     ): Effect.fn.Return<StoredRecord, QueryError | Schema.SchemaError | DB.NotFoundError> {
       return yield* db
@@ -84,7 +81,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     });
 
     const updateAttrs = Effect.fn("RecordRepo.updateAttrs")(function* (opts: {
-      readonly id: RecordSchema.Id;
+      readonly id: Model.RecordId;
       readonly columns: AttrsColumns;
     }) {
       yield* db.execute(
@@ -95,7 +92,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     });
 
     const findById = Effect.fn("RecordRepo.findById")(function* (
-      id: RecordSchema.Id,
+      id: Model.RecordId,
     ): Effect.fn.Return<Option.Option<Record>, QueryError> {
       return yield* db.find(
         recordSelect.pipe(Query.from(Tables.records), Query.where(Query.eq(Tables.records.id, id))),
@@ -114,14 +111,14 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       );
     });
 
-    const getById = Effect.fn("RecordRepo.getById")(function* (id: RecordSchema.Id) {
+    const getById = Effect.fn("RecordRepo.getById")(function* (id: Model.RecordId) {
       return yield* findById(id).pipe(EffectOption.getOrEffect(() => new DB.NotFoundError()));
     });
 
     // Previews of outgoing [[link]] targets prime the record cache. They are optional:
     // a failed preview query must not prevent loading the record itself.
     const findOutgoingBacklinkPreviews = Effect.fn("RecordRepo.findOutgoingBacklinkPreviews")(
-      function* (id: RecordSchema.Id) {
+      function* (id: Model.RecordId) {
         return yield* db
           .query(
             previewSelect.pipe(
@@ -138,7 +135,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     );
 
     const findByIdWithBacklinks = Effect.fn("RecordRepo.findByIdWithBacklinks")(function* (
-      id: RecordSchema.Id,
+      id: Model.RecordId,
     ) {
       return yield* Effect.zipWith(
         findById(id),
@@ -152,7 +149,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       );
     });
 
-    const findBootById = Effect.fn("RecordRepo.findBootById")(function* (id: RecordSchema.Id) {
+    const findBootById = Effect.fn("RecordRepo.findBootById")(function* (id: Model.RecordId) {
       return yield* Effect.zipWith(
         db.find(
           bootSelect.pipe(Query.from(Tables.records), Query.where(Query.eq(Tables.records.id, id))),
@@ -260,8 +257,8 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     });
 
     const listIds = Effect.fn("RecordRepo.listIds")(function* (
-      filter: AttrsSchema.Filter,
-    ): Effect.fn.Return<readonly RecordSchema.Id[], QueryError> {
+      filter: Model.Filter,
+    ): Effect.fn.Return<readonly Model.RecordId[], QueryError> {
       return yield* Query.select({ id: Tables.records.id }).pipe(
         Query.from(Tables.records),
         Query.where(RecordFilter.filterPredicate(filter)),
@@ -290,7 +287,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       return ordered.pipe(EffectDB.query);
     });
 
-    const findPreview = db.read("RecordRepo.findPreview")((filter: AttrsSchema.Filter) => {
+    const findPreview = db.read("RecordRepo.findPreview")((filter: Model.Filter) => {
       return previewSelect.pipe(
         Query.from(Tables.records),
         Query.where(RecordFilter.filterPredicate(filter)),
@@ -299,7 +296,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       );
     });
 
-    const searchPreview = db.read("RecordRepo.searchPreview")((filter: AttrsSchema.Filter) => {
+    const searchPreview = db.read("RecordRepo.searchPreview")((filter: Model.Filter) => {
       return previewSelect.pipe(
         Query.from(Tables.records),
         Query.where(RecordFilter.filterPredicate(filter)),
@@ -343,7 +340,7 @@ export type StoredRecord = Pick<Tables.Record, (typeof recordFields)[number]>;
 export type Create = Types.MergeRight<
   StoredRecord,
   {
-    readonly id?: RecordSchema.Id;
+    readonly id?: Model.RecordId;
     readonly materializedYUpdate?: MaterializedYUpdate;
     readonly lastAppliedLocalSeq?: StoredRecord["lastAppliedLocalSeq"];
   }
@@ -387,7 +384,7 @@ export const bootResultEmpty = (): BootResult => ({
 });
 
 export type StreamListQuery = {
-  readonly filter: AttrsSchema.Filter;
+  readonly filter: Model.Filter;
   readonly sort: "date" | "updated";
 };
 

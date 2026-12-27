@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { Data, Effect, Predicate, Result, Schema, Stream, SubscriptionRef } from "effect";
 import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 import * as Y from "yjs";
@@ -6,7 +7,6 @@ import { Attrs } from "./attrs.service";
 import { RecordDoc } from "./record/doc";
 import { YSchema } from "./y-schema";
 import { BuiltinAttrs } from "./builtin-attrs";
-import { PropRecordRepo } from "./prop-record.repo";
 
 describe("Attrs property editing", () => {
   it("watches local and synced definition defaults and releases its observer", async () => {
@@ -23,30 +23,30 @@ describe("Attrs property editing", () => {
             const attrs = yield* Attrs.Service;
             yield* attrs.initializeProp({
               doc,
-              defaultValue: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              defaultValue: Model.PropValue.cases.bool.make({ val: false }),
             });
             const pull = yield* Stream.toPull(attrs.watch({ doc }));
             const [initial] = yield* pull;
             expect(initial!.attrs).toEqual(
               AttrsSchema.PropAttrs.cases.bool.make({
                 prop_type: "bool",
-                prop_default: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+                prop_default: Model.PropValue.cases.bool.make({ val: false }),
               }),
             );
 
             yield* attrs.setPropDefault({
               doc,
-              value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              value: Model.PropValue.cases.bool.make({ val: true }),
             });
             const [local] = yield* pull;
             expect(local!.attrs).toMatchObject({
-              prop_default: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              prop_default: Model.PropValue.cases.bool.make({ val: true }),
             });
 
             Y.applyUpdate(remote, Y.encodeStateAsUpdate(doc));
             yield* attrs.setPropDefault({
               doc: remote,
-              value: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              value: Model.PropValue.cases.bool.make({ val: false }),
             });
             Y.applyUpdate(doc, Y.encodeStateAsUpdate(remote));
             const [synced] = yield* pull;
@@ -69,7 +69,7 @@ describe("Attrs property editing", () => {
 
             yield* attrs.setPropDefault({
               doc,
-              value: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              value: Model.PropValue.cases.bool.make({ val: false }),
             });
             const [replaced] = yield* pull;
             expect(replaced!.attrs).toEqual(initial!.attrs);
@@ -101,7 +101,7 @@ describe("Attrs property editing", () => {
                 yield* Effect.result(
                   attrs.setPropDefault({
                     doc,
-                    value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+                    value: Model.PropValue.cases.bool.make({ val: true }),
                   }),
                 ),
               ),
@@ -110,7 +110,7 @@ describe("Attrs property editing", () => {
 
             yield* attrs.initializeProp({
               doc,
-              defaultValue: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              defaultValue: Model.PropValue.cases.bool.make({ val: false }),
             });
             const before = Y.encodeStateAsUpdate(doc);
             expect(
@@ -118,7 +118,7 @@ describe("Attrs property editing", () => {
                 yield* Effect.result(
                   attrs.setPropDefault({
                     doc,
-                    value: AttrsSchema.PropVal.cases.text.make({ val: "wrong" }),
+                    value: Model.PropValue.cases.text.make({ val: "wrong" }),
                   }),
                 ),
               ),
@@ -133,36 +133,36 @@ describe("Attrs property editing", () => {
   });
 
   it("decodes SQL cells and rejects incompatible defaults", () => {
-    const row: typeof PropRecordRepo.ValidDef.Encoded = {
+    const row: typeof Model.PropDef.Encoded = {
       id: "archived",
       title: "Archived",
       prop_type: "bool",
-      prop_default: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+      prop_default: Model.PropValue.cases.bool.make({ val: false }),
     };
 
-    const def = Schema.decodeUnknownSync(PropRecordRepo.ValidDef)(row);
+    const def = Schema.decodeUnknownSync(Model.PropDef)(row);
     expect(def).toEqual({
       ...row,
-      prop_default: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+      prop_default: Model.PropValue.cases.bool.make({ val: false }),
     });
-    expect(Schema.encodeSync(PropRecordRepo.ValidDef)(def)).toEqual(row);
+    expect(Schema.encodeSync(Model.PropDef)(def)).toEqual(row);
 
-    const decode = Schema.decodeUnknownResult(PropRecordRepo.ValidDef);
+    const decode = Schema.decodeUnknownResult(Model.PropDef);
     expect(Result.isFailure(decode({ ...row, prop_type: null }))).toBe(true);
 
     const incompatible = {
       ...row,
-      prop_default: AttrsSchema.PropVal.cases.number.make({ val: 1 }),
+      prop_default: Model.PropValue.cases.number.make({ val: 1 }),
     };
 
     expect(Result.isFailure(decode(incompatible))).toBe(true);
-    expect(incompatible.prop_default).toEqual(AttrsSchema.PropVal.cases.number.make({ val: 1 }));
+    expect(incompatible.prop_default).toEqual(Model.PropValue.cases.number.make({ val: 1 }));
   });
 
   it("preserves defaults and assignments when changing kind, and allows explicit replacement", () => {
     const doc = new Y.Doc();
-    const propId = AttrsSchema.RecordId.make("hours");
-    const original = AttrsSchema.PropVal.cases.bool.make({ val: false });
+    const propId = Model.RecordId.make("hours");
+    const original = Model.PropValue.cases.bool.make({ val: false });
 
     try {
       Effect.runSync(
@@ -171,7 +171,7 @@ describe("Attrs property editing", () => {
             yield* attrs.initializeProp({ doc, defaultValue: original });
             yield* attrs.setProp({
               doc,
-              recordId: AttrsSchema.RecordId.make("record"),
+              recordId: Model.RecordId.make("record"),
               propId,
               value: original,
             });
@@ -195,7 +195,7 @@ describe("Attrs property editing", () => {
             ).toBe(true);
             expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
 
-            const value = AttrsSchema.PropVal.cases.number.make({ val: 7.5 });
+            const value = Model.PropValue.cases.number.make({ val: 7.5 });
             yield* attrs.setPropDefault({ doc, value });
             expect(map.get("prop_default")).toEqual(value);
             yield* attrs.clearPropDefault({ doc });
@@ -214,19 +214,19 @@ describe("Attrs property editing", () => {
       .extract<{ readonly _tag: "Valid" }>()
       .toEqualTypeOf<{
         readonly _tag: "Valid";
-        readonly value: typeof AttrsSchema.PropVal.cases.bool.Type;
+        readonly value: typeof Model.PropValue.cases.bool.Type;
       }>();
     expectTypeOf<Attrs.Entry<"number">["value"]>()
       .extract<{ readonly _tag: "Valid" }>()
       .toEqualTypeOf<{
         readonly _tag: "Valid";
-        readonly value: typeof AttrsSchema.PropVal.cases.number.Type;
+        readonly value: typeof Model.PropValue.cases.number.Type;
       }>();
     expectTypeOf<{
-      readonly def: PropRecordRepo.Def<"bool">;
+      readonly def: Model.PropDef<"bool">;
       readonly value: {
         readonly _tag: "Valid";
-        readonly value: typeof AttrsSchema.PropVal.cases.number.Type;
+        readonly value: typeof Model.PropValue.cases.number.Type;
       };
     }>().not.toExtend<Attrs.Entry>();
   });
@@ -236,11 +236,11 @@ describe("Attrs property editing", () => {
     const remote = new Y.Doc();
     const root = doc.getMap("attrs");
     const props = new Y.Map();
-    const propId = AttrsSchema.RecordId.make("archived");
-    const recordId = AttrsSchema.RecordId.make("note");
-    const initial = AttrsSchema.PropVal.cases.bool.make({ val: false });
+    const propId = Model.RecordId.make("archived");
+    const recordId = Model.RecordId.make("note");
+    const initial = Model.PropValue.cases.bool.make({ val: false });
 
-    const def: typeof PropRecordRepo.Defs.bool.Type = {
+    const def: typeof Model.PropDefs.bool.Type = {
       id: propId,
       title: "Archived",
       prop_type: "bool",
@@ -268,19 +268,19 @@ describe("Attrs property editing", () => {
             const entry = first[0]!;
 
             if (Predicate.isTagged(entry.value, "Valid")) {
-              expectTypeOf(entry.value.value).toEqualTypeOf<AttrsSchema.PropVal>();
+              expectTypeOf(entry.value.value).toEqualTypeOf<Model.PropValue>();
             }
 
             yield* attrs.setProp({
               doc,
               recordId,
               propId,
-              value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              value: Model.PropValue.cases.bool.make({ val: true }),
             });
             const [local] = yield* pull;
             expect(local[0]!.value).toEqual(
               Attrs.ValueState.Valid({
-                value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+                value: Model.PropValue.cases.bool.make({ val: true }),
               }),
             );
             expect(first[0]!.value).toEqual(Attrs.ValueState.Valid({ value: initial }));
@@ -325,10 +325,10 @@ describe("Attrs property editing", () => {
 
   it("reacts to def changes and keeps wrong-kind assignments invalid", async () => {
     const doc = new Y.Doc();
-    const propId = AttrsSchema.RecordId.make("archived");
-    const initial = AttrsSchema.PropVal.cases.bool.make({ val: false });
+    const propId = Model.RecordId.make("archived");
+    const initial = Model.PropValue.cases.bool.make({ val: false });
 
-    const def: typeof PropRecordRepo.Defs.bool.Type = {
+    const def: typeof Model.PropDefs.bool.Type = {
       id: propId,
       title: "Archived",
       prop_type: "bool",
@@ -345,7 +345,7 @@ describe("Attrs property editing", () => {
           Effect.gen(function* () {
             const attrs = yield* Attrs.Service;
 
-            const defs = yield* SubscriptionRef.make<readonly PropRecordRepo.Def[]>([]);
+            const defs = yield* SubscriptionRef.make<readonly Model.PropDef[]>([]);
 
             const pull = yield* Stream.toPull(
               attrs.watchProps({ doc, defs: SubscriptionRef.changes(defs) }),
@@ -360,7 +360,7 @@ describe("Attrs property editing", () => {
             const updated = {
               ...def,
               title: "Hidden",
-              prop_default: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              prop_default: Model.PropValue.cases.bool.make({ val: true }),
             };
 
             yield* SubscriptionRef.set(defs, [updated]);
@@ -369,12 +369,12 @@ describe("Attrs property editing", () => {
               { def: updated, value: Attrs.ValueState.Valid({ value: initial }) },
             ]);
 
-            const text = AttrsSchema.PropVal.cases.text.make({ val: "false" });
+            const text = Model.PropValue.cases.text.make({ val: "false" });
             props.set(propId, text);
             const [invalid] = yield* pull;
             expect(invalid[0]!.value).toEqual(Attrs.ValueState.Invalid({ value: text }));
 
-            const textDef = PropRecordRepo.Defs.text.make({
+            const textDef = Model.PropDefs.text.make({
               id: propId,
               title: "Description",
 
@@ -406,18 +406,18 @@ describe("Attrs property editing", () => {
 
   it("reads and writes every property kind, leaving defaults unset and malformed numbers invalid", async () => {
     const doc = new Y.Doc();
-    const recordId = AttrsSchema.RecordId.make("note");
+    const recordId = Model.RecordId.make("note");
 
     const values = [
-      AttrsSchema.PropVal.cases.text.make({ val: "hello" }),
-      AttrsSchema.PropVal.cases.number.make({ val: 7 }),
-      AttrsSchema.PropVal.cases.bool.make({ val: false }),
-      AttrsSchema.PropVal.cases.enum.make({ val: AttrsSchema.RecordId.make("choice") }),
-      AttrsSchema.PropVal.cases.link.make({ val: AttrsSchema.RecordId.make("linked-record") }),
+      Model.PropValue.cases.text.make({ val: "hello" }),
+      Model.PropValue.cases.number.make({ val: 7 }),
+      Model.PropValue.cases.bool.make({ val: false }),
+      Model.PropValue.cases.enum.make({ val: Model.RecordId.make("choice") }),
+      Model.PropValue.cases.link.make({ val: Model.RecordId.make("linked-record") }),
     ];
 
     const defs = values.map((value) => {
-      return Schema.decodeUnknownSync(PropRecordRepo.ValidDef)({
+      return Schema.decodeUnknownSync(Model.PropDef)({
         id: value._tag,
         title: value._tag,
 
@@ -446,7 +446,7 @@ describe("Attrs property editing", () => {
             );
 
             for (const value of values) {
-              const propId = AttrsSchema.RecordId.make(value._tag);
+              const propId = Model.RecordId.make(value._tag);
               yield* attrs.setProp({ doc, recordId, propId, value });
               const [updated] = yield* pull;
               expect(updated.find((entry) => entry.def.id === propId)?.value).toEqual(
@@ -481,7 +481,7 @@ describe("Attrs property editing", () => {
             doc,
             recordId: propId,
             propId,
-            value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+            value: Model.PropValue.cases.bool.make({ val: true }),
           });
         }).pipe(Effect.provide(Attrs.Service.layer), Effect.result),
       );
@@ -495,7 +495,7 @@ describe("Attrs property editing", () => {
 
   it("clears malformed assignments without decoding them or creating missing maps", () => {
     const doc = new Y.Doc();
-    const propId = AttrsSchema.RecordId.make("archived");
+    const propId = Model.RecordId.make("archived");
 
     try {
       Effect.runSync(
@@ -522,13 +522,13 @@ describe("Attrs grouped property editing", () => {
   it("keeps top and rule-group values independent, preserves siblings, and syncs edits", () => {
     const { doc, attrs: cursor } = RecordDoc.make();
     const remote = RecordDoc.make();
-    const recordId = AttrsSchema.RecordId.make("record_id:issue");
-    const task = AttrsSchema.RecordId.make("rule_id:task");
-    const other = AttrsSchema.RecordId.make("rule_id:other");
-    const priority = AttrsSchema.RecordId.make("prop_id:priority");
-    const cycle = AttrsSchema.RecordId.make("prop_id:cycle");
-    const one = AttrsSchema.PropVal.cases.number.make({ val: 1 });
-    const two = AttrsSchema.PropVal.cases.number.make({ val: 2 });
+    const recordId = Model.RecordId.make("record_id:issue");
+    const task = Model.RecordId.make("rule_id:task");
+    const other = Model.RecordId.make("rule_id:other");
+    const priority = Model.RecordId.make("prop_id:priority");
+    const cycle = Model.RecordId.make("prop_id:cycle");
+    const one = Model.PropValue.cases.number.make({ val: 1 });
+    const two = Model.PropValue.cases.number.make({ val: 2 });
 
     try {
       Effect.runSync(
@@ -577,8 +577,8 @@ describe("Attrs grouped property editing", () => {
 
   it("clears without creating maps and retains empty groups", () => {
     const { doc, attrs: cursor } = RecordDoc.make();
-    const ruleId = AttrsSchema.RecordId.make("rule_id:task");
-    const propId = AttrsSchema.RecordId.make("prop_id:priority");
+    const ruleId = Model.RecordId.make("rule_id:task");
+    const propId = Model.RecordId.make("prop_id:priority");
 
     try {
       Effect.runSync(
@@ -590,8 +590,8 @@ describe("Attrs grouped property editing", () => {
             doc,
             ruleId,
             propId,
-            recordId: AttrsSchema.RecordId.make("record_id:issue"),
-            value: AttrsSchema.PropVal.cases.number.make({ val: 1 }),
+            recordId: Model.RecordId.make("record_id:issue"),
+            value: Model.PropValue.cases.number.make({ val: 1 }),
           });
           yield* attrs.clearGroupProp({ doc, ruleId, propId });
           expect(yield* YSchema.exportStrict(cursor)).toMatchObject({
@@ -606,10 +606,10 @@ describe("Attrs grouped property editing", () => {
 
   it("rejects scalar collisions and self-assignment without changing saved data", () => {
     const { doc } = RecordDoc.make();
-    const recordId = AttrsSchema.RecordId.make("record_id:issue");
-    const ruleId = AttrsSchema.RecordId.make("rule_id:task");
-    const propId = AttrsSchema.RecordId.make("prop_id:priority");
-    const value = AttrsSchema.PropVal.cases.bool.make({ val: true });
+    const recordId = Model.RecordId.make("record_id:issue");
+    const ruleId = Model.RecordId.make("rule_id:task");
+    const propId = Model.RecordId.make("prop_id:priority");
+    const value = Model.PropValue.cases.bool.make({ val: true });
 
     try {
       Effect.runSync(
@@ -637,14 +637,14 @@ describe("Attrs grouped property editing", () => {
 describe("Attrs rule editing", () => {
   it("edits expectations independently and preserves them when targets change", () => {
     const { doc, attrs: cursor } = RecordDoc.make();
-    const priority = AttrsSchema.RecordId.make("priority");
-    const assignee = AttrsSchema.RecordId.make("assignee");
-    const required = AttrsSchema.RuleExpectation.cases.required.make({});
-    const optional = AttrsSchema.RuleExpectation.cases.optional.make({});
-    const initial = AttrsSchema.TargetFilter.make([]);
+    const priority = Model.RecordId.make("priority");
+    const assignee = Model.RecordId.make("assignee");
+    const required = Model.RuleExpectation.cases.required.make({});
+    const optional = Model.RuleExpectation.cases.optional.make({});
+    const initial = Model.TargetFilter.make([]);
 
-    const targets = AttrsSchema.TargetFilter.make([
-      Data.taggedEnum<AttrsSchema.TargetFilterExpr>().cmp({ val: ["title", "exists", true] }),
+    const targets = Model.TargetFilter.make([
+      Data.taggedEnum<Model.TargetFilterExpr>().cmp({ val: ["title", "exists", true] }),
     ]);
 
     try {
@@ -658,7 +658,7 @@ describe("Attrs rule editing", () => {
           expect(yield* YSchema.exportStrict(cursor)).toEqual(
             Data.taggedEnum<AttrsSchema.Attrs>().rule({
               props: {},
-              rule_storage: AttrsSchema.RuleStorage.cases.top.make({}),
+              rule_storage: Model.RuleStorage.cases.top.make({}),
               rule_targets: targets,
               rule_expects: { [priority]: required, [assignee]: optional },
             }),
@@ -680,11 +680,11 @@ describe("Attrs rule editing", () => {
   it("watches storage edits and synced replacements without changing targets or expectations", async () => {
     const { doc, attrs: cursor } = RecordDoc.make();
     const remote = new Y.Doc();
-    const top = AttrsSchema.RuleStorage.cases.top.make({});
-    const group = AttrsSchema.RuleStorage.cases.group.make({});
-    const priority = AttrsSchema.RecordId.make("priority");
-    const required = AttrsSchema.RuleExpectation.cases.required.make({});
-    const targets = AttrsSchema.TargetFilter.make([]);
+    const top = Model.RuleStorage.cases.top.make({});
+    const group = Model.RuleStorage.cases.group.make({});
+    const priority = Model.RecordId.make("priority");
+    const required = Model.RuleExpectation.cases.required.make({});
+    const targets = Model.TargetFilter.make([]);
 
     try {
       await Effect.runPromise(
@@ -732,9 +732,7 @@ describe("Attrs preset editing", () => {
   it("sets and clears preset_default while keeping preset docs strictly valid", () => {
     const { doc, attrs: cursor } = RecordDoc.make();
 
-    const filter = AttrsSchema.Filter.make([
-      AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-    ]);
+    const filter = Model.Filter.make([Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })]);
 
     try {
       Effect.runSync(

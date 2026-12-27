@@ -1,21 +1,21 @@
+import type * as Model from "@manotes/model";
 import { Array, Context, Effect, Layer, Order, Stream } from "effect";
 import { OpLogSrcMain } from "./op-log-src.main";
 import { OpLogSrc } from "./op-log-src.service";
 import type { OplogTables } from "./oplog.tables";
-import type { RecordSchema } from "./record.schema";
 
 export class Service extends Context.Service<Service>()("OpLog.Service", {
   make: Effect.gen(function* () {
     const source = yield* OpLogSrc.Service;
 
-    const allVisibleEdits = Effect.fnUntraced(function* (recordId?: RecordSchema.Id) {
+    const allVisibleEdits = Effect.fnUntraced(function* (recordId?: Model.RecordId) {
       const upToLocalSeq = yield* source.getMaxLocalSeq().exec;
 
       return yield* source.visibleEdits({ recordId, afterLocalSeq: 0, upToLocalSeq });
     });
 
     const streamUpdatesForRecord = (input: {
-      readonly recordId: RecordSchema.Id;
+      readonly recordId: Model.RecordId;
       readonly afterLocalSeq: number;
     }) => {
       const maxLocalSeq = source.getMaxLocalSeq().stream;
@@ -39,7 +39,7 @@ export class Service extends Context.Service<Service>()("OpLog.Service", {
       );
     };
 
-    const streamForRecord = (recordId: RecordSchema.Id) => {
+    const streamForRecord = (recordId: Model.RecordId) => {
       const updates = streamUpdatesForRecord({ recordId, afterLocalSeq: 0 });
 
       // Revisions use original edit order, even when a merge reveals an older edit.

@@ -1,9 +1,8 @@
+import type * as Model from "@manotes/model";
 import * as Api from "@manotes/api";
-import { AttrsSchema } from "./attrs.schema";
 import { RECORD_SCHEMA } from "./prosemirror/app-schema";
 import { MdSerialize } from "./prosemirror/md/serialize";
 import { RecordRepo } from "./record.repo";
-import { RecordSchema } from "./record.schema";
 import { Array, DateTime, Effect, Match, Predicate, Record, Result, pipe } from "effect";
 import { BacklinkLabels } from "./backlink-labels";
 import { ExecuteProps } from "./execute-props";
@@ -12,9 +11,7 @@ import { RecordFormat } from "./record/format";
 import { RuleMatches } from "./rule-matches";
 import { RuleRecord } from "./rule-record.service";
 
-export { Record as Item, ListFormat as Format } from "@manotes/api";
-
-export const list = Effect.fn("CliList.list")(function* (opts: RecordRepo.ListOpts = {}) {
+export const list = Effect.fn("CliList.list")(function* (opts: Api.ListOpts = {}) {
   const ruleRecords = yield* RuleRecord.Service;
   const records = yield* RecordRepo.Service;
   const definitions = yield* PropDef.Service;
@@ -92,8 +89,8 @@ export function format(format: Api.ListFormat, items: readonly Api.Record[]): st
 const readItem = Effect.fn("CliList.readItem")(function* (opts: {
   readonly row: RecordRepo.ListRecord;
   readonly props: Api.PropGroups;
-  readonly labels: ReadonlyMap<RecordSchema.Id, string>;
-  readonly backlinkLabels: ReadonlyMap<RecordSchema.Id, string>;
+  readonly labels: ReadonlyMap<Model.RecordId, string>;
+  readonly backlinkLabels: ReadonlyMap<Model.RecordId, string>;
 }) {
   const common = {
     id: opts.row.id,
@@ -260,7 +257,7 @@ function formatPropValue(value: Api.DisplayValue): string {
   );
 }
 
-function formatAssignedPropValue(value: AttrsSchema.PropVal, label: string | null): string {
+function formatAssignedPropValue(value: Model.PropValue, label: string | null): string {
   return Match.value(value).pipe(
     Match.tag("text", (value) => JSON.stringify(value.val)),
     Match.tag("enum", "link", (value) => {
@@ -335,7 +332,7 @@ function formatSettings(item: Api.Record): string {
   );
 }
 
-function formatTargets(targets: AttrsSchema.Filter): string {
+function formatTargets(targets: Model.Filter): string {
   if (targets.length === 0) return "all records";
 
   return JSON.stringify(targets);

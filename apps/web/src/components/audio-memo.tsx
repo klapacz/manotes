@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { useAtom, useAtomMount, useAtomSubscribe, useAtomValue } from "../lib/atom-solid";
 import { createEventListener } from "@solid-primitives/event-listener";
@@ -7,7 +8,7 @@ import { Array, DateTime, Effect, Match as EffectMatch, Option, Predicate, Strea
 import { AsyncResult, Atom } from "effect/reactivity";
 import { For, Match, Show, Switch, createMemo, onSettled, type ParentProps } from "solid-js";
 import { toast } from "./ui/sonner";
-import { MatchAsyncResult, RecordCache, RecordSchema, GraphRt } from "../lib";
+import { MatchAsyncResult, RecordCache, GraphRt } from "../lib";
 import { AudioMemoFiles } from "../lib/audio-memo/files";
 import { AudioMemoRecorder } from "../lib/audio-memo/recorder";
 import { AudioMemoRepo } from "../lib/audio-memo/repo";
@@ -150,7 +151,7 @@ export function RecordingList() {
   );
 }
 
-export function useNotifyReady(): (recordId: RecordSchema.Id) => void {
+export function useNotifyReady(): (recordId: Model.RecordId) => void {
   const ctx = PaneCtx.use();
   const navigate = route.useNavigate();
   const params = route.useParams();

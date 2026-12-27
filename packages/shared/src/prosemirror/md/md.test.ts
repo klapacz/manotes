@@ -1,6 +1,5 @@
-import { AttrsSchema } from "../../attrs.schema";
+import * as Model from "@manotes/model";
 import { BuiltinAttrs } from "../../builtin-attrs";
-import { RecordSchema } from "../../record.schema";
 import dedent from "dedent";
 import { createEditor, union } from "prosekit/core";
 import { defineAppSchema } from "../../editor.schema";
@@ -149,20 +148,20 @@ describe("app Markdown conversion", () => {
       paneId: "source-pane",
       href: "https://old-device.example/graph",
       filter: [
-        AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-        AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", true] }),
-        AttrsSchema.makeFilterExpr.cmp({ val: ["body", "contains", "a & b [x] (é)!"] }),
-        AttrsSchema.makeFilterExpr.cmp({
-          val: [["link", "->", RecordSchema.Id.make("project")], "exists", true],
+        Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+        Model.makeFilterExpr.cmp({ val: ["title", "exists", true] }),
+        Model.makeFilterExpr.cmp({ val: ["body", "contains", "a & b [x] (é)!"] }),
+        Model.makeFilterExpr.cmp({
+          val: [["link", "->", Model.RecordId.make("project")], "exists", true],
         }),
-        AttrsSchema.makeFilterExpr.cmp({
-          val: [["link", "<-", RecordSchema.Id.make("article")], "exists", true],
+        Model.makeFilterExpr.cmp({
+          val: [["link", "<-", Model.RecordId.make("article")], "exists", true],
         }),
-        AttrsSchema.makeFilterExpr.cmp({
+        Model.makeFilterExpr.cmp({
           val: [
             ["prop", BuiltinAttrs.dateId],
             "=",
-            AttrsSchema.PropVal.cases.date.make({ val: "2026-10-04" }),
+            Model.PropValue.cases.date.make({ val: "2026-10-04" }),
           ],
         }),
       ],
@@ -189,7 +188,7 @@ describe("app Markdown conversion", () => {
     expect(
       StreamRefSpec.renderLabels(
         StreamRefSpec.labels({
-          filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
+          filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
           sort: "updated",
           view: "full",
         }),
@@ -198,7 +197,7 @@ describe("app Markdown conversion", () => {
     expect(
       StreamRefSpec.renderLabels(
         StreamRefSpec.labels({
-          filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
+          filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
           sort: "date",
           view: "full",
         }),
@@ -207,7 +206,7 @@ describe("app Markdown conversion", () => {
     expect(StreamRefSpec.renderLabels(StreamRefSpec.labels(attrs))).toContain("snippets");
     expect(
       StreamRefSpec.decodeAttrs({
-        filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
+        filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
       }),
     ).toMatchObject({
       sort: "date",
@@ -381,7 +380,7 @@ describe("app Markdown conversion", () => {
           RECORD_SCHEMA.node(
             "streamRef",
             StreamRefSpec.decodeAttrs({
-              filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
+              filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
             }),
           ),
         ]),

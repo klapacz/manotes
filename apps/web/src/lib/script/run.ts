@@ -1,13 +1,13 @@
+import type * as Model from "@manotes/model";
 import { ExecuteApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { Console, Effect, Result } from "effect";
 import { BranchService } from "../branch.service";
 import { ScriptSandbox } from "./sandbox";
 
 /** Publish the run's buffered writes to the client's branch only after the sandbox exits successfully. */
 export const run = Effect.fn("ScriptRun.run")(function* (input: {
-  readonly clientId: RecordSchema.Id;
+  readonly clientId: Model.RecordId;
   readonly source: string;
   readonly label: string;
 }) {

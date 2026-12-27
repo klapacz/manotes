@@ -1,10 +1,10 @@
+import * as Model from "@manotes/model";
 import { OpenAITranscriber } from "@effect-uai/openai";
 import { DateTime, Effect, Option, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { nanoid } from "nanoid";
 import { DB } from "@manotes/shared/db.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { RecordRepo } from "@manotes/shared/record.repo";
@@ -16,11 +16,10 @@ import * as Y from "yjs";
 import { AudioMemoFiles } from "./files";
 import { AudioMemoRepo } from "./repo";
 import type { AudioMemoIntent } from "./intent";
-import { RecordSchema } from "@manotes/shared/record.schema";
 
 export const register = Effect.fn("AudioMemoService.register")(function* (
   recording: Pick<AudioMemoRepo.Record, "path" | "recordedAt" | "mimeType" | "durationMs"> & {
-    recordId: RecordSchema.Id;
+    recordId: Model.RecordId;
     intent: AudioMemoIntent.Record;
   },
 ) {
@@ -125,7 +124,7 @@ const getCategoryRecordId = Effect.fn("AudioMemoService.getCategoryRecordId")(fu
   const records = yield* RecordRepo.Service;
 
   const category = yield* records.findIdByTitle(CATEGORY_TITLE);
-  const categoryId = Option.getOrElse(category, () => ({ id: RecordSchema.Id.make(nanoid()) })).id;
+  const categoryId = Option.getOrElse(category, () => ({ id: Model.RecordId.make(nanoid()) })).id;
 
   const createdAt = yield* DateTime.now;
 
@@ -154,10 +153,10 @@ const transcriptPayload = Effect.fn("AudioMemoService.transcriptPayload")(
     backlink,
     date,
   }: {
-    recordId: RecordSchema.Id;
-    categoryId: RecordSchema.Id;
+    recordId: Model.RecordId;
+    categoryId: Model.RecordId;
     transcript: string;
-    backlink: RecordSchema.Id | null;
+    backlink: Model.RecordId | null;
     date: string;
   }) {
     const { doc } = yield* Effect.acquireRelease(
@@ -193,7 +192,7 @@ const transcriptPayload = Effect.fn("AudioMemoService.transcriptPayload")(
       doc,
       recordId,
       propId: BuiltinAttrs.dateId,
-      value: AttrsSchema.PropVal.cases.date.make({ val: date }),
+      value: Model.PropValue.cases.date.make({ val: date }),
     });
 
     return yield* Effect.sync(() => Y.encodeStateAsUpdate(doc));

@@ -1,8 +1,8 @@
+import type * as Model from "@manotes/model";
 import { Context, Effect, Layer, Record, Result, Array, Predicate, pipe } from "effect";
 import * as Y from "yjs";
 import { DB } from "../db.service";
 import { RecordRepo } from "../record.repo";
-import { RecordSchema } from "../record.schema";
 import { RecordDoc } from "../record/doc";
 import { PropRepo } from "../prop.repo";
 import { RuleExpectRepo } from "../rule-expect.repo";
@@ -16,7 +16,7 @@ export class Service extends Context.Service<Service>()("MaterializerAttrs.Servi
     const expectRepo = yield* RuleExpectRepo.Service;
 
     const materialize = Effect.fn("MaterializerAttrs.materialize")(function* (opts: {
-      readonly recordId: RecordSchema.Id;
+      readonly recordId: Model.RecordId;
       readonly yDoc: Y.Doc;
     }) {
       const projection = yield* project({ yDoc: opts.yDoc });

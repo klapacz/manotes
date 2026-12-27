@@ -1,6 +1,6 @@
+import type * as Model from "@manotes/model";
 import type { ComponentProps } from "@solidjs/web";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Effect, Option, Predicate, Stream } from "effect";
 import { Atom } from "effect/reactivity";
@@ -81,7 +81,7 @@ export function PaneBranches(props: ComponentProps<"section">) {
   );
 }
 
-function BranchRow(props: { clientId: RecordSchema.Id; list: RecordList }) {
+function BranchRow(props: { clientId: Model.RecordId; list: RecordList }) {
   const openNext = PaneNavigate.useOpenNext();
   const node = props.list.row(() => props.clientId);
 
@@ -101,14 +101,14 @@ function BranchRow(props: { clientId: RecordSchema.Id; list: RecordList }) {
   );
 }
 
-export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: RecordSchema.Id }) {
+export function PaneBranchReview(props: ComponentProps<"section"> & { clientId: Model.RecordId }) {
   const shell = omit(props, "clientId");
   const focus = Focus.use();
   const fid = Focus.useId();
 
   // Each pane owns its snapshot. Refreshing or closing it releases the SQLite fork.
   const previewFor = GraphRt.bind((rt) => {
-    return Atom.family((clientId: RecordSchema.Id) => {
+    return Atom.family((clientId: Model.RecordId) => {
       return rt.atom(BranchPreview.open(clientId)).pipe(Atom.setIdleTTL(0));
     });
   });
@@ -228,12 +228,12 @@ function ChangeCard(props: { change: ClientBranch.Change; list: RecordList }) {
 
 type RecordList = ReturnType<typeof createRecordList>;
 
-function createRecordList(items: Accessor<readonly RecordSchema.Id[]>) {
+function createRecordList(items: Accessor<readonly Model.RecordId[]>) {
   const pane = PaneCtx.usePane();
   const focus = Focus.use();
   const fid = Focus.useId();
   let container: HTMLDivElement | undefined;
-  let remembered: RecordSchema.Id | undefined;
+  let remembered: Model.RecordId | undefined;
   const currentId = (target: Focus.FocusId | null) => Focus.recordIn(pane().paneId, target);
 
   createEffect(
@@ -262,7 +262,7 @@ function createRecordList(items: Accessor<readonly RecordSchema.Id[]>) {
 
   node.registerShortcuts(nav.shortcuts);
 
-  const row = (id: Accessor<RecordSchema.Id>) => {
+  const row = (id: Accessor<Model.RecordId>) => {
     return Focus.createNode(() => ({
       id: fid.record(id()),
       focus: (element, options) => {

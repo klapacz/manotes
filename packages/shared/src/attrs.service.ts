@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import {
   Context,
   Data,
@@ -16,7 +17,6 @@ import {
 import * as Y from "yjs";
 import { AttrsSchema } from "./attrs.schema";
 import { RecordDoc } from "./record/doc";
-import { PropRecordRepo } from "./prop-record.repo";
 import { YSchema } from "./y-schema";
 import { EffectOption } from "./effect/effect-option";
 import { LibOption } from "./effect/option";
@@ -36,22 +36,22 @@ interface ValueStateCases extends Data.TaggedEnum.WithGenerics<2> {
 }
 
 type ValByTag = {
-  [K in AttrsSchema.PropValTag]: (typeof AttrsSchema.PropVal.cases)[K]["Type"];
+  [K in Model.PropType]: (typeof Model.PropValue.cases)[K]["Type"];
 };
 
-export type Entry<Tag extends AttrsSchema.PropValTag = AttrsSchema.PropValTag> = {
+export type Entry<Tag extends Model.PropType = Model.PropType> = {
   [K in Tag]: {
-    readonly def: PropRecordRepo.Def<K>;
-    readonly value: ValueState<ValByTag[K], AttrsSchema.PropVal>;
+    readonly def: Model.PropDef<K>;
+    readonly value: ValueState<ValByTag[K], Model.PropValue>;
   };
 }[Tag];
 
-export type Defs = Readonly<Record<AttrsSchema.RecordId, PropRecordRepo.Def>>;
+export type Defs = Readonly<Record<Model.RecordId, Model.PropDef>>;
 
 type SavedValues = {
-  readonly top: Readonly<Record<AttrsSchema.RecordId, AttrsSchema.PropVal>>;
+  readonly top: Readonly<Record<Model.RecordId, Model.PropValue>>;
   readonly groups: Readonly<
-    Record<AttrsSchema.RecordId, Readonly<Record<AttrsSchema.RecordId, AttrsSchema.PropVal>>>
+    Record<Model.RecordId, Readonly<Record<Model.RecordId, Model.PropValue>>>
   >;
 };
 
@@ -85,7 +85,7 @@ export class Service extends Context.Service<Service>()("Attrs.Service", {
 }
 
 export class SelfAssignmentError extends Data.TaggedError("Attrs.SelfAssignmentError")<{
-  readonly propId: AttrsSchema.RecordId;
+  readonly propId: Model.RecordId;
 }> {}
 
 function watch(opts: { readonly doc: Y.Doc }) {
@@ -100,7 +100,7 @@ function watch(opts: { readonly doc: Y.Doc }) {
 
 function watchProps<E, R>(opts: {
   readonly doc: Y.Doc;
-  readonly defs: Stream.Stream<readonly PropRecordRepo.Def[], E, R>;
+  readonly defs: Stream.Stream<readonly Model.PropDef[], E, R>;
 }) {
   const { attrs } = RecordDoc.fromDoc({ doc: opts.doc });
 
@@ -142,7 +142,7 @@ const readGroups = Effect.fn("Attrs.readGroups")(function* (opts: {
     Effect.map(Record.filter(Predicate.isNotUndefined)),
     // Split scalar values from saved rule groups through the existing loose schema.
     Effect.map(
-      Record.partition((value: AttrsSchema.PropVal | AttrsSchema.PropGroup) => {
+      Record.partition((value: Model.PropValue | AttrsSchema.PropGroup) => {
         return Match.value(value).pipe(
           Match.tag("group", (group) => Result.succeed(group)),
           Match.orElse((value) => Result.fail(value)),
@@ -166,7 +166,7 @@ function watchSavedGroups(opts: { readonly saved: SavedValues; readonly defs: De
 }
 
 function watchSavedProps(opts: {
-  readonly props: Readonly<Record<AttrsSchema.RecordId, AttrsSchema.PropVal>>;
+  readonly props: Readonly<Record<Model.RecordId, Model.PropValue>>;
   readonly defs: Defs;
 }) {
   return pipe(
@@ -178,8 +178,8 @@ function watchSavedProps(opts: {
 }
 
 export function watchProp(opts: {
-  readonly value: AttrsSchema.PropVal;
-  readonly def: Option.Option<PropRecordRepo.Def>;
+  readonly value: Model.PropValue;
+  readonly def: Option.Option<Model.PropDef>;
 }) {
   return Match.value(opts.def).pipe(
     // Preserve a supported value when its definition is unavailable.
@@ -216,25 +216,25 @@ function changes(doc: Y.Doc) {
   });
 }
 
-const readEntry = Effect.fn("Attrs.readEntry")(function* <K extends AttrsSchema.PropValTag>(opts: {
+const readEntry = Effect.fn("Attrs.readEntry")(function* <K extends Model.PropType>(opts: {
   readonly props: Option.Option<
     YSchema.Cursor<typeof AttrsSchema.Props.Type, typeof AttrsSchema.Props>
   >;
-  readonly def: PropRecordRepo.Def<K>;
+  readonly def: Model.PropDef<K>;
 }): Effect.fn.Return<Entry<K>> {
-  const state: ValueState<ValByTag[K], AttrsSchema.PropVal> = yield* opts.props.pipe(
+  const state: ValueState<ValByTag[K], Model.PropValue> = yield* opts.props.pipe(
     LibOption.mapEffect(YSchema.find({ id: opts.def.id })),
     Effect.map(Option.flatten),
     EffectOption.traverse((selection) => {
       if (Predicate.isTagged(selection.value, "group")) {
-        return Effect.succeed(ValueState.Invalid<never, AttrsSchema.PropVal>({}));
+        return Effect.succeed(ValueState.Invalid<never, Model.PropValue>({}));
       }
 
       return validateValueType({ value: selection.value, def: opts.def });
     }),
     Effect.map(Option.getOrElse(() => ValueState.Unset())),
     Effect.catchTag("YSchemaError", () => {
-      return Effect.succeed(ValueState.Invalid<never, AttrsSchema.PropVal>({}));
+      return Effect.succeed(ValueState.Invalid<never, Model.PropValue>({}));
     }),
   );
 
@@ -242,8 +242,8 @@ const readEntry = Effect.fn("Attrs.readEntry")(function* <K extends AttrsSchema.
 });
 
 const validateValueType = Effect.fn("Attrs.validateValueType")(function* <
-  K extends AttrsSchema.PropValTag,
->(opts: { readonly value: AttrsSchema.PropVal; readonly def: PropRecordRepo.Def<K> }) {
+  K extends Model.PropType,
+>(opts: { readonly value: Model.PropValue; readonly def: Model.PropDef<K> }) {
   const decode = Schema.decodeEffect(getPropValSchema(opts.def.prop_type));
 
   return yield* decode(opts.value).pipe(
@@ -253,10 +253,10 @@ const validateValueType = Effect.fn("Attrs.validateValueType")(function* <
   );
 });
 
-const getPropValSchema = <K extends AttrsSchema.PropValTag>(prop_type: K) => {
+const getPropValSchema = <K extends Model.PropType>(prop_type: K) => {
   const cases: {
-    readonly [Tag in AttrsSchema.PropValTag]: Schema.ConstraintDecoder<ValByTag[Tag]>;
-  } = AttrsSchema.PropVal.cases;
+    readonly [Tag in Model.PropType]: Schema.ConstraintDecoder<ValByTag[Tag]>;
+  } = Model.PropValue.cases;
 
   const schema: Schema.ConstraintDecoder<ValByTag[K]> = cases[prop_type];
 
@@ -265,9 +265,9 @@ const getPropValSchema = <K extends AttrsSchema.PropValTag>(prop_type: K) => {
 
 const setProp = Effect.fn("Attrs.setProp")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly recordId: AttrsSchema.RecordId;
-  readonly propId: AttrsSchema.RecordId;
-  readonly value: AttrsSchema.PropVal;
+  readonly recordId: Model.RecordId;
+  readonly propId: Model.RecordId;
+  readonly value: Model.PropValue;
 }) {
   if (opts.recordId === opts.propId) {
     return yield* Effect.fail(new SelfAssignmentError({ propId: opts.propId }));
@@ -280,7 +280,7 @@ const setProp = Effect.fn("Attrs.setProp")(function* (opts: {
 
 const clearProp = Effect.fn("Attrs.clearProp")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly propId: AttrsSchema.RecordId;
+  readonly propId: Model.RecordId;
 }) {
   const { attrs } = RecordDoc.fromDoc({ doc: opts.doc });
   const props = yield* attrs.pipe(YSchema.findMap("props"));
@@ -290,10 +290,10 @@ const clearProp = Effect.fn("Attrs.clearProp")(function* (opts: {
 
 const setGroupProp = Effect.fn("Attrs.setGroupProp")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly recordId: AttrsSchema.RecordId;
-  readonly ruleId: AttrsSchema.RecordId;
-  readonly propId: AttrsSchema.RecordId;
-  readonly value: AttrsSchema.PropVal;
+  readonly recordId: Model.RecordId;
+  readonly ruleId: Model.RecordId;
+  readonly propId: Model.RecordId;
+  readonly value: Model.PropValue;
 }) {
   if (opts.recordId === opts.propId) {
     return yield* Effect.fail(new SelfAssignmentError({ propId: opts.propId }));
@@ -312,8 +312,8 @@ const setGroupProp = Effect.fn("Attrs.setGroupProp")(function* (opts: {
 
 const clearGroupProp = Effect.fn("Attrs.clearGroupProp")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly ruleId: AttrsSchema.RecordId;
-  readonly propId: AttrsSchema.RecordId;
+  readonly ruleId: Model.RecordId;
+  readonly propId: Model.RecordId;
 }) {
   const { attrs } = RecordDoc.fromDoc({ doc: opts.doc });
   const props = yield* attrs.pipe(YSchema.findMap("props"));
@@ -333,8 +333,8 @@ const clearGroupProp = Effect.fn("Attrs.clearGroupProp")(function* (opts: {
 
 const initializeProp = Effect.fn("Attrs.initializeProp")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly type?: AttrsSchema.PropValTag;
-  readonly defaultValue?: AttrsSchema.PropVal | undefined;
+  readonly type?: Model.PropType;
+  readonly defaultValue?: Model.PropValue | undefined;
 }) {
   const { attrs } = RecordDoc.fromDoc({ doc: opts.doc });
   const prop = yield* attrs.pipe(YSchema.set("_tag", "prop"));
@@ -349,7 +349,7 @@ const initializeProp = Effect.fn("Attrs.initializeProp")(function* (opts: {
 
 const initializeEnumOption = Effect.fn("Attrs.initializeEnumOption")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly enum_parent: AttrsSchema.RecordId;
+  readonly enum_parent: Model.RecordId;
 }) {
   const { attrs } = RecordDoc.fromDoc({ doc: opts.doc });
   const owned = yield* attrs.pipe(YSchema.set("_tag", "owned"));
@@ -360,7 +360,7 @@ const initializeEnumOption = Effect.fn("Attrs.initializeEnumOption")(function* (
 
 const setPropDefault = Effect.fn("Attrs.setPropDefault")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly value: AttrsSchema.PropVal;
+  readonly value: Model.PropValue;
 }) {
   const prop = yield* editablePropAttrs({ doc: opts.doc });
   yield* prop.pipe(YSchema.set("prop_default", opts.value));
@@ -368,7 +368,7 @@ const setPropDefault = Effect.fn("Attrs.setPropDefault")(function* (opts: {
 
 const setPropType = Effect.fn("Attrs.setPropType")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly type: AttrsSchema.PropValTag;
+  readonly type: Model.PropType;
 }) {
   const prop = yield* editablePropAttrs({ doc: opts.doc });
   // Changing the definition never converts or removes defaults or assignments.
@@ -384,7 +384,7 @@ const clearPropDefault = Effect.fn("Attrs.clearPropDefault")(function* (opts: {
 
 const setPropTargets = Effect.fn("Attrs.setPropTargets")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly targets: AttrsSchema.TargetFilter | undefined;
+  readonly targets: Model.TargetFilter | undefined;
 }) {
   const prop = yield* editablePropAttrs({ doc: opts.doc });
 
@@ -413,11 +413,11 @@ const editablePropAttrs = Effect.fn("Attrs.editablePropAttrs")(function* (opts: 
 
 const initializeRule = Effect.fn("Attrs.initializeRule")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly targets: AttrsSchema.TargetFilter;
+  readonly targets: Model.TargetFilter;
 }) {
   const { attrs } = RecordDoc.fromDoc({ doc: opts.doc });
   const rule = yield* attrs.pipe(YSchema.set("_tag", "rule"));
-  yield* rule.pipe(YSchema.set("rule_storage", AttrsSchema.RuleStorage.cases.top.make({})));
+  yield* rule.pipe(YSchema.set("rule_storage", Model.RuleStorage.cases.top.make({})));
   yield* rule.pipe(YSchema.set("rule_targets", opts.targets));
   yield* rule.pipe(YSchema.upsertMap("rule_expects"));
   yield* rule.pipe(YSchema.upsertMap("props"));
@@ -425,7 +425,7 @@ const initializeRule = Effect.fn("Attrs.initializeRule")(function* (opts: {
 
 const setRuleStorage = Effect.fn("Attrs.setRuleStorage")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly storage: AttrsSchema.RuleStorage;
+  readonly storage: Model.RuleStorage;
 }) {
   const rule = yield* editableRuleAttrs({ doc: opts.doc });
   yield* rule.pipe(YSchema.set("rule_storage", opts.storage));
@@ -433,7 +433,7 @@ const setRuleStorage = Effect.fn("Attrs.setRuleStorage")(function* (opts: {
 
 const setRuleTargets = Effect.fn("Attrs.setRuleTargets")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly targets: AttrsSchema.TargetFilter;
+  readonly targets: Model.TargetFilter;
 }) {
   const rule = yield* editableRuleAttrs({ doc: opts.doc });
   yield* rule.pipe(YSchema.set("rule_targets", opts.targets));
@@ -441,8 +441,8 @@ const setRuleTargets = Effect.fn("Attrs.setRuleTargets")(function* (opts: {
 
 const setRuleExpectation = Effect.fn("Attrs.setRuleExpectation")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly propId: AttrsSchema.RecordId;
-  readonly value: AttrsSchema.RuleExpectation;
+  readonly propId: Model.RecordId;
+  readonly value: Model.RuleExpectation;
 }) {
   const rule = yield* editableRuleAttrs({ doc: opts.doc });
   const expects = yield* rule.pipe(YSchema.upsertMap("rule_expects"));
@@ -451,7 +451,7 @@ const setRuleExpectation = Effect.fn("Attrs.setRuleExpectation")(function* (opts
 
 const clearRuleExpectation = Effect.fn("Attrs.clearRuleExpectation")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly propId: AttrsSchema.RecordId;
+  readonly propId: Model.RecordId;
 }) {
   const rule = yield* editableRuleAttrs({ doc: opts.doc });
   const expects = yield* rule.pipe(YSchema.findMap("rule_expects"));
@@ -473,7 +473,7 @@ const editableRuleAttrs = Effect.fn("Attrs.editableRuleAttrs")(function* (opts: 
 
 const initializePreset = Effect.fn("Attrs.initializePreset")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly filter: AttrsSchema.Filter;
+  readonly filter: Model.Filter;
 }) {
   const { attrs } = RecordDoc.fromDoc({ doc: opts.doc });
   const preset = yield* attrs.pipe(YSchema.set("_tag", "preset"));
@@ -483,7 +483,7 @@ const initializePreset = Effect.fn("Attrs.initializePreset")(function* (opts: {
 
 const setPresetFilter = Effect.fn("Attrs.setPresetFilter")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly filter: AttrsSchema.Filter;
+  readonly filter: Model.Filter;
 }) {
   const preset = yield* editablePresetAttrs({ doc: opts.doc });
   yield* preset.pipe(YSchema.set("preset_filter", opts.filter));

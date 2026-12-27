@@ -1,4 +1,4 @@
-import { RecordSchema } from "../../record.schema";
+import type * as Model from "@manotes/model";
 import { Query } from "effect-qb";
 import { Array, Effect, Layer, Context } from "effect";
 import { DB } from "../../db.service";
@@ -9,8 +9,8 @@ export class Service extends Context.Service<Service>()("Materializer.BacklinkRe
     const db = yield* DB.Service;
 
     const replaceForSource = Effect.fn("Materializer.BacklinkRepo.replaceForSource")(function* (
-      sourceId: RecordSchema.Id,
-      targetIds: ReadonlyArray<RecordSchema.Id>,
+      sourceId: Model.RecordId,
+      targetIds: ReadonlyArray<Model.RecordId>,
     ) {
       yield* db.query(
         Query.delete(Tables.backlinks).pipe(

@@ -1,4 +1,4 @@
-import type { RecordSchema } from "@manotes/shared/record.schema";
+import type * as Model from "@manotes/model";
 import { Cause, Context, Data, Deferred, Effect, Layer, RcMap, SubscriptionRef } from "effect";
 import * as Y from "yjs";
 import { EditorSyncService } from "./editor-sync.service";
@@ -24,11 +24,11 @@ export class Service extends Context.Service<Service>()("LiveDoc.Service", {
     // Every view of a record holds the same session until its last reference expires.
     const docs = yield* RcMap.make({
       idleTimeToLive: "7 seconds",
-      lookup: (recordId: RecordSchema.Id) => makeDoc({ recordId }),
+      lookup: (recordId: Model.RecordId) => makeDoc({ recordId }),
     });
 
     const acquire = Effect.fn("LiveDoc.acquire")(function* (opts: {
-      readonly recordId: RecordSchema.Id;
+      readonly recordId: Model.RecordId;
     }) {
       return yield* RcMap.get(docs, opts.recordId);
     });
@@ -42,7 +42,7 @@ export class Service extends Context.Service<Service>()("LiveDoc.Service", {
 }
 
 const makeDoc = Effect.fn("LiveDoc.makeDoc")(function* (opts: {
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
 }) {
   const sync = yield* EditorSyncService.Service;
 

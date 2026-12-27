@@ -1,7 +1,7 @@
+import * as Model from "@manotes/model";
 import { OpLogSrcBuffered } from "@manotes/shared/op-log-src.buffered";
 import { OplogTables } from "@manotes/shared/oplog.tables";
 import { RecordRepo } from "@manotes/shared/record.repo";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { Deferred, Effect, Layer, Option, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { expect, it, vi } from "vite-plus/test";
@@ -32,7 +32,7 @@ it("only saves editor updates when the branch provides a writer", async () => {
         );
 
         const ready = yield* Deferred.make<void>();
-        const recordId = RecordSchema.Id.make(id);
+        const recordId = Model.RecordId.make(id);
 
         yield* sync.setupDoc(doc, { recordId }, ready).pipe(Effect.forkScoped);
         yield* Deferred.await(ready);

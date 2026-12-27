@@ -1,9 +1,9 @@
+import * as Model from "@manotes/model";
 import { PropValidation } from "@manotes/shared/prop-validation";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { useAtom } from "../../lib/atom-solid";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { RecordFormat } from "@manotes/shared/record/format";
 import { Data, Effect, Match, Option } from "effect";
@@ -29,7 +29,7 @@ import { EnumOptions } from "./enum-options";
 
 type Change = Data.TaggedEnum<{
   Type: { type: PropQuery.EditableType };
-  Default: { value: Option.Option<AttrsSchema.PropVal> };
+  Default: { value: Option.Option<Model.PropValue> };
 }>;
 
 const Change = Data.taggedEnum<Change>();
@@ -40,12 +40,12 @@ const typeChoices = PropQuery.editableTypes.map((value) => ({
 }));
 
 export function Root(props: {
-  recordId: AttrsSchema.RecordId;
+  recordId: Model.RecordId;
   doc: Y.Doc;
   attrs: {
-    prop_type: AttrsSchema.PropValTag;
-    prop_default: AttrsSchema.PropVal | undefined;
-    prop_targets: AttrsSchema.TargetFilter | undefined;
+    prop_type: Model.PropType;
+    prop_default: Model.PropValue | undefined;
+    prop_targets: Model.TargetFilter | undefined;
   };
 }) {
   const focus = Focus.useNode();
@@ -80,7 +80,7 @@ export function Root(props: {
     );
   };
 
-  const openRecord = (id: AttrsSchema.RecordId) => openNext(PaneSchema.make.record({ id }));
+  const openRecord = (id: Model.RecordId) => openNext(PaneSchema.make.record({ id }));
 
   const openOptions = () => {
     return openNext(PaneSchema.make.stream(StreamSettings.enumOptionsPreset(props.recordId)));
@@ -90,9 +90,7 @@ export function Root(props: {
     openNext(
       PaneSchema.make.stream({
         ...StreamSettings.defaultDisplay,
-        filter: [
-          AttrsSchema.makeFilterExpr.cmp({ val: [["prop", props.recordId], "violation", true] }),
-        ],
+        filter: [Model.makeFilterExpr.cmp({ val: [["prop", props.recordId], "violation", true] })],
       }),
     );
   };

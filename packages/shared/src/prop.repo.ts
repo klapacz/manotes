@@ -1,15 +1,15 @@
+import type * as Model from "@manotes/model";
 import { Query } from "effect-qb";
 import { Context, Effect, Layer, Array } from "effect";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
-import { RecordSchema } from "./record.schema";
 
 export class Service extends Context.Service<Service>()("PropRepo.Service", {
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
 
     const deleteForRecord = Effect.fn("PropRepo.deleteForRecord")(function* (opts: {
-      readonly recordId: RecordSchema.Id;
+      readonly recordId: Model.RecordId;
     }) {
       yield* db.execute(
         Query.delete(Tables.props).pipe(

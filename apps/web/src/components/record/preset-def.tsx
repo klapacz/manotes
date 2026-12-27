@@ -1,4 +1,4 @@
-import type { AttrsSchema } from "@manotes/shared/attrs.schema";
+import type * as Model from "@manotes/model";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { Effect } from "effect";
 import { AsyncResult } from "effect/reactivity";
@@ -13,11 +13,11 @@ import { Focus } from "./focus";
 import { PresetFilter } from "./preset-filter";
 
 export type Snapshot = {
-  readonly preset_filter: AttrsSchema.Filter | undefined;
+  readonly preset_filter: Model.Filter | undefined;
   readonly preset_default: boolean;
 };
 
-export function Root(props: { recordId: AttrsSchema.RecordId; doc: Y.Doc; attrs: Snapshot }) {
+export function Root(props: { recordId: Model.RecordId; doc: Y.Doc; attrs: Snapshot }) {
   const focus = Focus.useNode();
   const [mutation, setDefault] = useAtom(SetDefault);
 

@@ -1,6 +1,6 @@
+import type * as Model from "@manotes/model";
 import { Array, Context, Effect, flow, Layer, Option, Record, Result, Stream } from "effect";
 import { EffectDB } from "./effect-db";
-import { RecordSchema } from "./record.schema";
 import { RuleExpect } from "./rule-expect";
 import { RuleExpectRepo } from "./rule-expect.repo";
 import { RuleRecordRepo } from "./rule-record.repo";
@@ -51,8 +51,8 @@ const toRules = Array.map(
 );
 
 function expectsForRule(opts: {
-  readonly ruleId: RecordSchema.Id;
-  readonly byRule: Readonly<Record<RecordSchema.Id, readonly RuleExpectRepo.Record[]>>;
+  readonly ruleId: Model.RecordId;
+  readonly byRule: Readonly<Record<Model.RecordId, readonly RuleExpectRepo.Record[]>>;
 }) {
   const rows = Record.get(opts.byRule, opts.ruleId).pipe(Option.getOrElse(() => []));
 

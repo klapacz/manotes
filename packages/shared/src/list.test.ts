@@ -1,14 +1,12 @@
+import * as Model from "@manotes/model";
 import * as Api from "@manotes/api";
-import { RecordSchema } from "./record.schema";
 import { describe, expect, it } from "vite-plus/test";
 import { CliList } from "./list";
-import { AttrsSchema } from "./attrs.schema";
 import { Attrs } from "./attrs.service";
-import { PropRecordRepo } from "./prop-record.repo";
 
 const itemFields = {
   props: { top: [], groups: [] },
-  id: RecordSchema.Id.make("record-1"),
+  id: Model.RecordId.make("record-1"),
   title: "Plan",
   text: "Plan First paragraph. Second paragraph.",
   date: "2026-11-08",
@@ -18,16 +16,16 @@ const itemFields = {
   snippets: ["First paragraph."],
 };
 
-const item = CliList.Item.cases.note.make(itemFields);
+const item = Api.Record.cases.note.make(itemFields);
 
 const header = "Plan record-1 2026-11-08";
 
-const propId = RecordSchema.Id.make("flag");
+const propId = Model.RecordId.make("flag");
 
 const flag = Api.PropEntry.make({
   propId,
   label: "Flag",
-  def: PropRecordRepo.Defs.bool.make({
+  def: Model.PropDefs.bool.make({
     id: propId,
     title: "Flag",
     prop_type: "bool",
@@ -35,7 +33,7 @@ const flag = Api.PropEntry.make({
   }),
   expectation: null,
   value: {
-    state: Attrs.ValueState.Valid({ value: AttrsSchema.PropVal.cases.bool.make({ val: false }) }),
+    state: Attrs.ValueState.Valid({ value: Model.PropValue.cases.bool.make({ val: false }) }),
     label: "False",
   },
 });
@@ -77,33 +75,33 @@ describe("CliList.format", () => {
   });
 
   it.each(["short", "full"] as const)("renders grouped props and UI warnings in %s", (format) => {
-    const record = CliList.Item.cases.note.make({
+    const record = Api.Record.cases.note.make({
       ...itemFields,
       markdown: "Body.",
       snippets: ["Body."],
       props: {
-        top: [{ ...flag, expectation: AttrsSchema.RuleExpectation.cases.required.make({}) }],
+        top: [{ ...flag, expectation: Model.RuleExpectation.cases.required.make({}) }],
         groups: [
           {
-            ruleId: RecordSchema.Id.make("task-rule"),
+            ruleId: Model.RecordId.make("task-rule"),
             label: "Task",
             status: "Matching",
             props: [
               {
                 ...flag,
-                expectation: AttrsSchema.RuleExpectation.cases.required.make({}),
+                expectation: Model.RuleExpectation.cases.required.make({}),
                 value: unset,
               },
             ],
           },
           {
-            ruleId: RecordSchema.Id.make("old-rule"),
+            ruleId: Model.RecordId.make("old-rule"),
             label: "Old",
             status: "Unmatched",
             props: [flag],
           },
           {
-            ruleId: RecordSchema.Id.make("gone-rule"),
+            ruleId: Model.RecordId.make("gone-rule"),
             label: "Gone",
             status: "Unavailable",
             props: [
@@ -111,7 +109,7 @@ describe("CliList.format", () => {
                 ...flag,
                 def: null,
                 value: {
-                  state: Attrs.ValueState.Invalid<never, AttrsSchema.PropVal>({}),
+                  state: Attrs.ValueState.Invalid<never, Model.PropValue>({}),
                   label: null,
                 },
               },
@@ -141,7 +139,7 @@ describe("CliList.format", () => {
   });
 
   it("shows props without a body and preserves body trailing newlines", () => {
-    const record = CliList.Item.cases.note.make({
+    const record = Api.Record.cases.note.make({
       ...settingsFields,
       props: { top: [flag], groups: [] },
     });
@@ -158,7 +156,7 @@ describe("CliList.format", () => {
       "bool",
       {
         state: Attrs.ValueState.Valid({
-          value: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+          value: Model.PropValue.cases.bool.make({ val: false }),
         }),
         label: null,
       },
@@ -167,7 +165,7 @@ describe("CliList.format", () => {
       "0",
       "number",
       {
-        state: Attrs.ValueState.Valid({ value: AttrsSchema.PropVal.cases.number.make({ val: 0 }) }),
+        state: Attrs.ValueState.Valid({ value: Model.PropValue.cases.number.make({ val: 0 }) }),
         label: null,
       },
     ],
@@ -175,7 +173,7 @@ describe("CliList.format", () => {
       '""',
       "text",
       {
-        state: Attrs.ValueState.Valid({ value: AttrsSchema.PropVal.cases.text.make({ val: "" }) }),
+        state: Attrs.ValueState.Valid({ value: Model.PropValue.cases.text.make({ val: "" }) }),
         label: '""',
       },
     ],
@@ -184,7 +182,7 @@ describe("CliList.format", () => {
       "text",
       {
         state: Attrs.ValueState.Valid({
-          value: AttrsSchema.PropVal.cases.text.make({ val: "hello\nworld" }),
+          value: Model.PropValue.cases.text.make({ val: "hello\nworld" }),
         }),
         label: "hello\nworld",
       },
@@ -194,7 +192,7 @@ describe("CliList.format", () => {
       "enum",
       {
         state: Attrs.ValueState.Valid({
-          value: AttrsSchema.PropVal.cases.enum.make({ val: RecordSchema.Id.make("done") }),
+          value: Model.PropValue.cases.enum.make({ val: Model.RecordId.make("done") }),
         }),
         label: "Done",
       },
@@ -204,7 +202,7 @@ describe("CliList.format", () => {
       "link",
       {
         state: Attrs.ValueState.Valid({
-          value: AttrsSchema.PropVal.cases.link.make({ val: RecordSchema.Id.make("target") }),
+          value: Model.PropValue.cases.link.make({ val: Model.RecordId.make("target") }),
         }),
         label: "Target",
       },
@@ -214,7 +212,7 @@ describe("CliList.format", () => {
       "link",
       {
         state: Attrs.ValueState.Valid({
-          value: AttrsSchema.PropVal.cases.link.make({ val: RecordSchema.Id.make("missing") }),
+          value: Model.PropValue.cases.link.make({ val: Model.RecordId.make("missing") }),
         }),
         label: null,
       },
@@ -223,20 +221,20 @@ describe("CliList.format", () => {
     [
       "invalid",
       "bool",
-      { state: Attrs.ValueState.Invalid<never, AttrsSchema.PropVal>({}), label: null },
+      { state: Attrs.ValueState.Invalid<never, Model.PropValue>({}), label: null },
     ],
     [
       'invalid: "wrong type"',
       "bool",
       {
         state: Attrs.ValueState.Invalid({
-          value: AttrsSchema.PropVal.cases.text.make({ val: "wrong type" }),
+          value: Model.PropValue.cases.text.make({ val: "wrong type" }),
         }),
         label: "wrong type",
       },
     ],
   ] as const)("formats default values as %s", (expected, type, value) => {
-    const record = CliList.Item.cases.prop.make({
+    const record = Api.Record.cases.prop.make({
       ...settingsFields,
       prop_type: type,
       prop_default: value,
@@ -247,9 +245,9 @@ describe("CliList.format", () => {
   });
 
   it("shows exact link targets in full and leaves settings out of short and oneline", () => {
-    const targets = [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] })];
+    const targets = [Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] })];
 
-    const record = CliList.Item.cases.prop.make({
+    const record = Api.Record.cases.prop.make({
       ...itemFields,
       markdown: "Body.",
       snippets: ["Snippet."],
@@ -290,7 +288,7 @@ describe("CliList.format", () => {
   });
 
   it("shows owned type and parent, including incomplete owned records", () => {
-    const record = CliList.Item.cases.owned.make({
+    const record = Api.Record.cases.owned.make({
       ...settingsFields,
       owned_type: "enum_option",
       owned_parent: propId,
@@ -305,13 +303,13 @@ describe("CliList.format", () => {
   });
 
   it("shows rule storage, targets and required/optional expectations", () => {
-    const record = CliList.Item.cases.rule.make({
+    const record = Api.Record.cases.rule.make({
       ...settingsFields,
-      rule_storage: AttrsSchema.RuleStorage.cases.group.make({}),
+      rule_storage: Model.RuleStorage.cases.group.make({}),
       rule_targets: [],
       rule_expects: {
-        [propId]: AttrsSchema.RuleExpectation.cases.required.make({}),
-        [RecordSchema.Id.make("status")]: AttrsSchema.RuleExpectation.cases.optional.make({}),
+        [propId]: Model.RuleExpectation.cases.required.make({}),
+        [Model.RecordId.make("status")]: Model.RuleExpectation.cases.optional.make({}),
       },
     });
 
@@ -337,16 +335,16 @@ describe("CliList.format", () => {
         },
       ]),
     ).toBe(`${header}\n\n  Rule def:\n    Storage: unset\n    Targets: unset\n    Expects: none`);
-    const targets = [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", propId] })];
+    const targets = [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", propId] })];
     expect(CliList.format("full", [{ ...record, rule_targets: targets }])).toContain(
       `Targets: ${JSON.stringify(targets)}`,
     );
   });
 
   it("shows preset filter and default flag in full", () => {
-    const filter = [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })];
+    const filter = [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })];
 
-    const record = CliList.Item.cases.preset.make({
+    const record = Api.Record.cases.preset.make({
       ...settingsFields,
       preset_filter: filter,
       preset_default: true,

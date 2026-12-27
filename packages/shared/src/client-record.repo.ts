@@ -1,7 +1,7 @@
+import * as Model from "@manotes/model";
 import { Array, Context, Effect, Layer, Option, Predicate } from "effect";
 import { Query } from "effect-qb";
 import * as Y from "yjs";
-import { AttrsSchema } from "./attrs.schema";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
 import { RecordDoc } from "./record/doc";
@@ -16,7 +16,7 @@ const clientRowsPlan = Query.select({
   Query.from(Tables.records),
   Query.where(
     RecordFilter.filterPredicate([
-      AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "client"] }),
+      Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "client"] }),
       Filters.aliases.unarchived.make(),
     ]),
   ),

@@ -1,22 +1,21 @@
+import * as Model from "@manotes/model";
 import { Option, Record } from "effect";
 import { describe, expect, it } from "vite-plus/test";
-import { AttrsSchema } from "./attrs.schema";
 import { Attrs } from "./attrs.service";
-import { PropRecordRepo } from "./prop-record.repo";
 import { RuleMatches } from "./rule-matches";
 import { RuleProps } from "./rule-props";
 import { RuleRecordRepo } from "./rule-record.repo";
 
-const priority = AttrsSchema.RecordId.make("prop_id:priority");
+const priority = Model.RecordId.make("prop_id:priority");
 
-const cycle = AttrsSchema.RecordId.make("prop_id:cycle");
+const cycle = Model.RecordId.make("prop_id:cycle");
 
-const required = AttrsSchema.RuleExpectation.cases.required.make({});
+const required = Model.RuleExpectation.cases.required.make({});
 
-const optional = AttrsSchema.RuleExpectation.cases.optional.make({});
+const optional = Model.RuleExpectation.cases.optional.make({});
 
 const defs: Attrs.Defs = {
-  [priority]: PropRecordRepo.Defs.number.make({
+  [priority]: Model.PropDefs.number.make({
     id: priority,
     title: "Priority",
     prop_type: "number",
@@ -69,7 +68,7 @@ describe("rule prop reconciliation", () => {
     const unmatched = makeRule({ id: "unmatched", storage: "group", matches: false });
     const expected = makeRule({ id: "expected", storage: "group", matches: true });
     const absent = makeRule({ id: "absent", storage: "group", matches: false });
-    const unavailable = AttrsSchema.RecordId.make("unavailable");
+    const unavailable = Model.RecordId.make("unavailable");
 
     const groups = RuleProps.reconcileGroups({
       expectations: RuleProps.collectExpectations({
@@ -113,8 +112,8 @@ describe("rule prop reconciliation", () => {
 
   it("combines already-validated values with unexpected props and unset expectations", () => {
     const rule = makeRule({ id: "task", storage: "top", matches: true });
-    const wrongType = AttrsSchema.PropVal.cases.text.make({ val: "high" });
-    const custom = AttrsSchema.RecordId.make("custom");
+    const wrongType = Model.PropValue.cases.text.make({ val: "high" });
+    const custom = Model.RecordId.make("custom");
 
     const groups = RuleProps.reconcileGroups({
       expectations: RuleProps.collectExpectations({
@@ -170,9 +169,9 @@ function makeRule(opts: {
 }): RuleMatches.Rule {
   return {
     ...RuleRecordRepo.Rule.make({
-      id: AttrsSchema.RecordId.make(opts.id),
+      id: Model.RecordId.make(opts.id),
       title: opts.id,
-      rule_storage: AttrsSchema.RuleStorage.cases[opts.storage].make({}),
+      rule_storage: Model.RuleStorage.cases[opts.storage].make({}),
       rule_targets: [],
     }),
     status: opts.matches ? RuleMatches.MatchStatus.Matching() : RuleMatches.MatchStatus.Unmatched(),
@@ -181,5 +180,5 @@ function makeRule(opts: {
 }
 
 function number(val: number) {
-  return AttrsSchema.PropVal.cases.number.make({ val });
+  return Model.PropValue.cases.number.make({ val });
 }

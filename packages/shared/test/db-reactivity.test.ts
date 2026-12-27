@@ -1,6 +1,5 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Model from "@manotes/model";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { DB } from "@manotes/shared/db.service";
 import { EffectDB } from "@manotes/shared/effect-db";
@@ -114,15 +113,15 @@ describe("automatic reactive query dependencies", () => {
             Query.from(Tables.records),
             Query.where(
               RecordFilter.filterPredicate([
-                AttrsSchema.makeFilterExpr.cmp({
+                Model.makeFilterExpr.cmp({
                   val: [
                     ["prop", BuiltinAttrs.archivedId],
                     "=",
-                    AttrsSchema.PropVal.cases.bool.make({ val: false }),
+                    Model.PropValue.cases.bool.make({ val: false }),
                   ],
                 }),
-                AttrsSchema.makeFilterExpr.cmp({
-                  val: [["link", "->", RecordSchema.Id.make("project")], "exists", true],
+                Model.makeFilterExpr.cmp({
+                  val: [["link", "->", Model.RecordId.make("project")], "exists", true],
                 }),
               ]),
             ),

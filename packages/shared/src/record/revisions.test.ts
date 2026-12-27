@@ -1,14 +1,13 @@
+import * as Model from "@manotes/model";
 import { DateTime, Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import * as Y from "yjs";
 import { prosemirrorToYXmlFragment } from "y-prosemirror";
-import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
 import { OpGraph } from "../op-graph";
 import { OplogTables } from "../oplog.tables";
 import { RECORD_SCHEMA } from "../prosemirror/app-schema";
 import { getProsemirrorXmlFragment } from "../prosemirror/yjs";
-import { RecordSchema } from "../record.schema";
 import { YSchema } from "../y-schema";
 import { RecordDiffEngine } from "./diff";
 import { RecordDoc } from "./doc";
@@ -18,13 +17,13 @@ function makeEdit(opts: {
   localSeq: number;
   payload: Uint8Array;
   epochMs: number;
-  recordId?: RecordSchema.Id;
+  recordId?: Model.RecordId;
 }): OplogTables.EditOp {
   return OplogTables.Op.cases.edit.make({
     localSeq: opts.localSeq,
     id: OplogTables.OpId.make(`evt-${opts.localSeq}`),
     branchId: OpGraph.mainBranchId,
-    recordId: opts.recordId ?? RecordSchema.Id.make("rec-1"),
+    recordId: opts.recordId ?? Model.RecordId.make("rec-1"),
     payload: opts.payload,
     createdAt: DateTime.makeUnsafe(opts.epochMs),
     commitSeq: null,
@@ -62,7 +61,7 @@ describe("RecordRevisions", () => {
 
   it("reconstructs ProseMirror docs, dates, and attrs newest-first without mutating earlier snapshots", async () => {
     const t0 = 1_700_000_000_000;
-    const propId = RecordSchema.Id.make("prop-1");
+    const propId = Model.RecordId.make("prop-1");
     const { doc: yDoc, attrs } = RecordDoc.make();
 
     const u1 = captureUpdate(yDoc, () => {
@@ -88,7 +87,7 @@ describe("RecordRevisions", () => {
       Effect.runSync(
         YSchema.upsertMap(attrs, "props").pipe(
           Effect.flatMap(
-            YSchema.set({ id: propId }, AttrsSchema.PropVal.cases.text.make({ val: "ready" })),
+            YSchema.set({ id: propId }, Model.PropValue.cases.text.make({ val: "ready" })),
           ),
         ),
       );
@@ -100,7 +99,7 @@ describe("RecordRevisions", () => {
           Effect.flatMap(
             YSchema.set(
               { id: BuiltinAttrs.dateId },
-              AttrsSchema.PropVal.cases.date.make({ val: "2026-11-28" }),
+              Model.PropValue.cases.date.make({ val: "2026-11-28" }),
             ),
           ),
         ),

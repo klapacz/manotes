@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import type { ComponentProps, ValidComponent } from "@solidjs/web";
 import { createEventListener } from "@solid-primitives/event-listener";
 import { mergeRefs } from "@solid-primitives/refs";
@@ -17,14 +18,13 @@ import {
 import { Dynamic } from "@solidjs/web";
 import { FocusDOM } from "../../lib/focus-dom";
 import { Shortcuts } from "../../lib/shortcuts";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import type { PaneSchema } from "@manotes/shared/record/pane.schema";
 
 export type FocusId = Data.TaggedEnum<{
   Pane: { readonly paneId: PaneSchema.Id };
-  Record: { readonly paneId: PaneSchema.Id; readonly recordId: RecordSchema.Id };
-  Editor: { readonly paneId: PaneSchema.Id; readonly recordId: RecordSchema.Id };
+  Record: { readonly paneId: PaneSchema.Id; readonly recordId: Model.RecordId };
+  Editor: { readonly paneId: PaneSchema.Id; readonly recordId: Model.RecordId };
   Revision: { readonly paneId: PaneSchema.Id; readonly revisionId: string };
 }>;
 
@@ -247,7 +247,7 @@ export function createNode(options: () => Options): Node {
 
 /** A record target: Enter edits the record, and its editor's Escape returns here. */
 export function createRecordNode(
-  recordId: Accessor<RecordSchema.Id>,
+  recordId: Accessor<Model.RecordId>,
   options: () => Omit<TargetOptions, "id">,
 ): Node {
   const context = useContextState();
@@ -297,15 +297,15 @@ export function Element<T extends ValidComponent = "div">(props: ComponentProps<
 
 export const id = (paneId: PaneSchema.Id) => ({
   pane: () => FocusId.Pane({ paneId }),
-  record: (recordId: RecordSchema.Id) => FocusId.Record({ paneId, recordId }),
-  editor: (recordId: RecordSchema.Id) => FocusId.Editor({ paneId, recordId }),
+  record: (recordId: Model.RecordId) => FocusId.Record({ paneId, recordId }),
+  editor: (recordId: Model.RecordId) => FocusId.Editor({ paneId, recordId }),
   revision: (revisionId: string) => FocusId.Revision({ paneId, revisionId }),
 });
 
 export function recordIn(
   paneId: PaneSchema.Id,
   target: FocusId | null,
-): RecordSchema.Id | undefined {
+): Model.RecordId | undefined {
   if (!target || target.paneId !== paneId) return undefined;
 
   if (FocusId.$is("Record")(target) || FocusId.$is("Editor")(target)) return target.recordId;
@@ -375,8 +375,8 @@ export function useId() {
 
   return {
     pane: () => ids().pane(),
-    record: (recordId: RecordSchema.Id) => ids().record(recordId),
-    editor: (recordId: RecordSchema.Id) => ids().editor(recordId),
+    record: (recordId: Model.RecordId) => ids().record(recordId),
+    editor: (recordId: Model.RecordId) => ids().editor(recordId),
     revision: (revisionId: string) => ids().revision(revisionId),
   };
 }

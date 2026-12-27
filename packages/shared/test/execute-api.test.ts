@@ -1,7 +1,7 @@
+import * as Model from "@manotes/model";
 import { PropDef } from "@manotes/shared/prop-def.service";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { Attrs } from "@manotes/shared/attrs.service";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -38,7 +38,7 @@ import { ExecuteApi } from "@manotes/shared/execute-api";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { YSchema } from "@manotes/shared/y-schema";
 
-const RECORD_ID = RecordSchema.Id.make("record-1");
+const RECORD_ID = Model.RecordId.make("record-1");
 
 const INITIAL_MARKDOWN = dedent`
   # Plan
@@ -149,7 +149,7 @@ describe("ExecuteApi.editRecord", () => {
   it("matches exported backlink labels and preserves their destination IDs", async () => {
     await runIntegration(
       Effect.gen(function* () {
-        yield* seedRecord(RecordSchema.Id.make("linked-record"), "# Manotes");
+        yield* seedRecord(Model.RecordId.make("linked-record"), "# Manotes");
         yield* seedRecord(
           RECORD_ID,
           "Sync [Manotes](./linked-record.md) and [missing](./missing.md).",
@@ -417,13 +417,13 @@ describe("ExecuteApi prop operations", () => {
               recordId: RECORD_ID,
               path: [],
               propId: "priority",
-              value: AttrsSchema.PropVal.cases.number.make({ val: 2 }),
+              value: Model.PropValue.cases.number.make({ val: 2 }),
             },
             {
               recordId: RECORD_ID,
               path: ["task"],
               propId: "priority",
-              value: AttrsSchema.PropVal.cases.number.make({ val: 3 }),
+              value: Model.PropValue.cases.number.make({ val: 3 }),
             },
           ]),
         );
@@ -435,19 +435,19 @@ describe("ExecuteApi prop operations", () => {
         try {
           const saved = yield* YSchema.exportLoose(RecordDoc.fromDoc({ doc }).attrs);
           expect(saved.props).toEqual({
-            "builtin:date": AttrsSchema.PropVal.cases.date.make({ val: "2024-02-29" }),
-            "builtin:archived": AttrsSchema.PropVal.cases.bool.make({ val: true }),
-            caption: AttrsSchema.PropVal.cases.text.make({ val: "hello" }),
-            priority: AttrsSchema.PropVal.cases.number.make({ val: 2 }),
-            status: AttrsSchema.PropVal.cases.enum.make({
-              val: RecordSchema.Id.make("foreign-option"),
+            "builtin:date": Model.PropValue.cases.date.make({ val: "2024-02-29" }),
+            "builtin:archived": Model.PropValue.cases.bool.make({ val: true }),
+            caption: Model.PropValue.cases.text.make({ val: "hello" }),
+            priority: Model.PropValue.cases.number.make({ val: 2 }),
+            status: Model.PropValue.cases.enum.make({
+              val: Model.RecordId.make("foreign-option"),
             }),
-            related: AttrsSchema.PropVal.cases.link.make({
-              val: RecordSchema.Id.make("missing-target"),
+            related: Model.PropValue.cases.link.make({
+              val: Model.RecordId.make("missing-target"),
             }),
             task: AttrsSchema.PropGroup.make({
               props: {
-                [RecordSchema.Id.make("priority")]: AttrsSchema.PropVal.cases.number.make({
+                [Model.RecordId.make("priority")]: Model.PropValue.cases.number.make({
                   val: 3,
                 }),
               },
@@ -518,7 +518,7 @@ describe("ExecuteApi prop operations", () => {
 
         const records = yield* RecordRepo.Service;
         const opRepo = yield* OpRepo.Service;
-        const record = yield* records.getById(RecordSchema.Id.make("created-props"));
+        const record = yield* records.getById(Model.RecordId.make("created-props"));
         expect(RECORD_SCHEMA.nodeFromJSON(record.content).firstChild?.type.name).toBe("paragraph");
         expect(record.text).toBe("");
         expect(yield* opRepo.find({ filter: { pending: true }, limit: 10 }).exec).toHaveLength(2);
@@ -574,7 +574,7 @@ describe("ExecuteApi.createRecord", () => {
         const recordRepo = yield* RecordRepo.Service;
         const opRepo = yield* OpRepo.Service;
         const log = yield* OpLog.Service;
-        const record = yield* recordRepo.getById(RecordSchema.Id.make("created-record"));
+        const record = yield* recordRepo.getById(Model.RecordId.make("created-record"));
         expect(record.title).toBe("Created");
         expect(record.date).toBe("2024-02-29");
         const markdown = "# Created\n\nSee [target](./target.md).\n\nNext.\n";
@@ -641,7 +641,7 @@ describe("ExecuteApi.createRecord", () => {
         const writer = yield* OpLogWriter.Service;
         const before = yield* recordRepo.getById(RECORD_ID);
         yield* writer.create({
-          recordId: RecordSchema.Id.make("unmaterialized"),
+          recordId: Model.RecordId.make("unmaterialized"),
           payload: fullUpdateFromMarkdown("Existing."),
           createdAt: yield* DateTime.now,
         });
@@ -660,7 +660,7 @@ describe("ExecuteApi.createRecord", () => {
 
         expect(yield* recordRepo.getById(RECORD_ID)).toEqual(before);
         expect(yield* opRepo.countPending()).toBe(1);
-        expect(yield* log.allVisibleEdits(RecordSchema.Id.make("unmaterialized"))).toHaveLength(1);
+        expect(yield* log.allVisibleEdits(Model.RecordId.make("unmaterialized"))).toHaveLength(1);
       }),
     );
   });
@@ -716,7 +716,7 @@ describe("ExecuteApi.createRecord", () => {
           await api.editRecord(id, [{ kind: "preset_default.set", value: false }]);
         `);
 
-        const updates = yield* log.allVisibleEdits(RecordSchema.Id.make("inbox"));
+        const updates = yield* log.allVisibleEdits(Model.RecordId.make("inbox"));
         expect(updates).toHaveLength(3);
         const doc = replay(updates.map((edit) => edit.payload));
 
@@ -801,7 +801,7 @@ describe("ExecuteApi.createRecord", () => {
           prop_type: "number",
           prop_default: {
             state: Attrs.ValueState.Valid({
-              value: AttrsSchema.PropVal.cases.number.make({ val: 5 }),
+              value: Model.PropValue.cases.number.make({ val: 5 }),
             }),
           },
         });
@@ -810,7 +810,7 @@ describe("ExecuteApi.createRecord", () => {
           prop_type: "bool",
           prop_default: {
             state: Attrs.ValueState.Valid({
-              value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              value: Model.PropValue.cases.bool.make({ val: true }),
             }),
           },
         });
@@ -819,7 +819,7 @@ describe("ExecuteApi.createRecord", () => {
           prop_type: "date",
           prop_default: {
             state: Attrs.ValueState.Valid({
-              value: AttrsSchema.PropVal.cases.date.make({ val: "2026-12-07" }),
+              value: Model.PropValue.cases.date.make({ val: "2026-12-07" }),
             }),
             label: "2026-12-07",
           },
@@ -828,7 +828,7 @@ describe("ExecuteApi.createRecord", () => {
         expect(byId("p-text")).toMatchObject({
           prop_type: "link",
           prop_default: { state: Attrs.ValueState.Unset(), label: null },
-          prop_targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", RECORD_ID] })],
+          prop_targets: [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", RECORD_ID] })],
         });
         expect(byId("p-link")?._tag).toBe("prop");
         expect(byId("p-link")).toMatchObject({
@@ -838,7 +838,7 @@ describe("ExecuteApi.createRecord", () => {
         expect(byId("opt-open")?._tag).toBe("owned");
         expect(byId("opt-open")).toMatchObject({
           owned_type: "enum_option",
-          owned_parent: RecordSchema.Id.make("p-enum"),
+          owned_parent: Model.RecordId.make("p-enum"),
         });
       }),
     );
@@ -872,17 +872,17 @@ describe("ExecuteApi.createRecord", () => {
 
         const [rule] = yield* CliList.list({
           filter: [
-            AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", RecordSchema.Id.make("task-rule")] }),
+            Model.makeFilterExpr.cmp({ val: ["id", "=", Model.RecordId.make("task-rule")] }),
           ],
         });
 
         expect(rule?._tag).toBe("rule");
         expect(rule).toMatchObject({
-          rule_storage: AttrsSchema.RuleStorage.cases.top.make({}),
+          rule_storage: Model.RuleStorage.cases.top.make({}),
           rule_targets: [],
           rule_expects: {
-            [RecordSchema.Id.make("status")]: AttrsSchema.RuleExpectation.cases.required.make({}),
-            [RecordSchema.Id.make("owner")]: AttrsSchema.RuleExpectation.cases.required.make({}),
+            [Model.RecordId.make("status")]: Model.RuleExpectation.cases.required.make({}),
+            [Model.RecordId.make("owner")]: Model.RuleExpectation.cases.required.make({}),
           },
         });
       }),
@@ -899,7 +899,7 @@ describe("ExecuteApi.createRecord", () => {
         const records = yield* RecordRepo.Service;
         const opRepo = yield* OpRepo.Service;
         const beforeNote = yield* records.getById(RECORD_ID);
-        const beforeProp = yield* records.getById(RecordSchema.Id.make("text-prop"));
+        const beforeProp = yield* records.getById(Model.RecordId.make("text-prop"));
         const pendingBefore = yield* opRepo.countPending();
 
         for (const [targetId, badOp] of [
@@ -909,7 +909,7 @@ describe("ExecuteApi.createRecord", () => {
             RECORD_ID,
             {
               kind: "prop_default.set",
-              value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              value: Model.PropValue.cases.bool.make({ val: true }),
             },
           ],
           [RECORD_ID, { kind: "rule_targets.set", value: [] }],
@@ -927,7 +927,7 @@ describe("ExecuteApi.createRecord", () => {
         }
 
         expect(yield* records.getById(RECORD_ID)).toEqual(beforeNote);
-        expect(yield* records.getById(RecordSchema.Id.make("text-prop"))).toEqual(beforeProp);
+        expect(yield* records.getById(Model.RecordId.make("text-prop"))).toEqual(beforeProp);
         expect(yield* opRepo.countPending()).toBe(pendingBefore);
       }),
     );
@@ -938,8 +938,8 @@ describe("ExecuteApi.list", () => {
   it("uses nested text, link and property filters and resolves labels outside the result", async () => {
     await runIntegration(
       Effect.gen(function* () {
-        const project = RecordSchema.Id.make("project");
-        const archived = RecordSchema.Id.make("archived");
+        const project = Model.RecordId.make("project");
+        const archived = Model.RecordId.make("archived");
         yield* seedRecord(project, "# Project");
         yield* seedRecord(
           RECORD_ID,
@@ -947,7 +947,7 @@ describe("ExecuteApi.list", () => {
           2,
         );
         yield* seedRecord(archived, "Needle%_ [Project](./project.md).", 3);
-        yield* seedRecord(RecordSchema.Id.make("other"), "NeedleXY [Project](./project.md).", 4);
+        yield* seedRecord(Model.RecordId.make("other"), "NeedleXY [Project](./project.md).", 4);
         const db = yield* DB.Service;
         yield* db.execute(
           Query.insert(Tables.props).pipe(
@@ -955,8 +955,8 @@ describe("ExecuteApi.list", () => {
               DB.values(Tables.props, {
                 recordId: archived,
                 path: [],
-                propId: RecordSchema.Id.make("builtin:archived"),
-                value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+                propId: Model.RecordId.make("builtin:archived"),
+                value: Model.PropValue.cases.bool.make({ val: true }),
               }),
             ),
           ),
@@ -1015,30 +1015,30 @@ describe("ExecuteApi.list", () => {
     await runIntegration(
       Effect.gen(function* () {
         const attrs = yield* Attrs.Service.make;
-        const status = RecordSchema.Id.make("status");
-        const priority = RecordSchema.Id.make("priority");
-        const related = RecordSchema.Id.make("related");
-        const restricted = RecordSchema.Id.make("restricted");
-        const done = RecordSchema.Id.make("done");
-        const allowed = RecordSchema.Id.make("allowed");
-        const task = RecordSchema.Id.make("task-rule");
-        const old = RecordSchema.Id.make("old-rule");
-        const missing = RecordSchema.Id.make("missing-rule");
-        const formerProp = RecordSchema.Id.make("former-prop");
-        const required = AttrsSchema.RuleExpectation.cases.required.make({});
-        const optional = AttrsSchema.RuleExpectation.cases.optional.make({});
-        const targets = [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", RECORD_ID] })];
+        const status = Model.RecordId.make("status");
+        const priority = Model.RecordId.make("priority");
+        const related = Model.RecordId.make("related");
+        const restricted = Model.RecordId.make("restricted");
+        const done = Model.RecordId.make("done");
+        const allowed = Model.RecordId.make("allowed");
+        const task = Model.RecordId.make("task-rule");
+        const old = Model.RecordId.make("old-rule");
+        const missing = Model.RecordId.make("missing-rule");
+        const formerProp = Model.RecordId.make("former-prop");
+        const required = Model.RuleExpectation.cases.required.make({});
+        const optional = Model.RuleExpectation.cases.optional.make({});
+        const targets = [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", RECORD_ID] })];
 
         yield* seedPropsRecord(status, "# Status", (doc) => {
           return attrs.initializeProp({
             doc,
-            defaultValue: AttrsSchema.PropVal.cases.enum.make({ val: done }),
+            defaultValue: Model.PropValue.cases.enum.make({ val: done }),
           });
         });
         yield* seedPropsRecord(priority, "# Priority", (doc) => {
           return attrs.initializeProp({
             doc,
-            defaultValue: AttrsSchema.PropVal.cases.number.make({ val: 2 }),
+            defaultValue: Model.PropValue.cases.number.make({ val: 2 }),
           });
         });
         yield* seedPropsRecord(done, "# Done", (doc) => {
@@ -1052,11 +1052,11 @@ describe("ExecuteApi.list", () => {
           return Effect.gen(function* () {
             yield* attrs.initializeProp({
               doc,
-              defaultValue: AttrsSchema.PropVal.cases.link.make({ val: allowed }),
+              defaultValue: Model.PropValue.cases.link.make({ val: allowed }),
             });
             yield* attrs.setPropTargets({
               doc,
-              targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", allowed] })],
+              targets: [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", allowed] })],
             });
           });
         });
@@ -1064,11 +1064,11 @@ describe("ExecuteApi.list", () => {
           return Effect.gen(function* () {
             yield* attrs.initializeProp({
               doc,
-              defaultValue: AttrsSchema.PropVal.cases.link.make({ val: done }),
+              defaultValue: Model.PropValue.cases.link.make({ val: done }),
             });
             yield* attrs.setPropTargets({
               doc,
-              targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", done] })],
+              targets: [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", done] })],
             });
           });
         });
@@ -1077,7 +1077,7 @@ describe("ExecuteApi.list", () => {
             yield* attrs.initializeRule({ doc, targets });
             yield* attrs.setRuleStorage({
               doc,
-              storage: AttrsSchema.RuleStorage.cases.group.make({}),
+              storage: Model.RuleStorage.cases.group.make({}),
             });
             yield* attrs.setRuleExpectation({ doc, propId: priority, value: required });
             yield* attrs.setRuleExpectation({ doc, propId: status, value: optional });
@@ -1086,21 +1086,21 @@ describe("ExecuteApi.list", () => {
         yield* seedPropsRecord(old, "# Old rule", (doc) => {
           return attrs.initializeRule({
             doc,
-            targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", allowed] })],
+            targets: [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", allowed] })],
           });
         });
         yield* seedPropsRecord(missing, "# Former rule", () => Effect.void);
         yield* seedPropsRecord(formerProp, "# Former property", () => Effect.void);
-        yield* seedPropsRecord(RecordSchema.Id.make("empty-rule"), "# Empty group", (doc) => {
+        yield* seedPropsRecord(Model.RecordId.make("empty-rule"), "# Empty group", (doc) => {
           return Effect.gen(function* () {
             yield* attrs.initializeRule({ doc, targets });
             yield* attrs.setRuleStorage({
               doc,
-              storage: AttrsSchema.RuleStorage.cases.group.make({}),
+              storage: Model.RuleStorage.cases.group.make({}),
             });
           });
         });
-        yield* seedPropsRecord(RecordSchema.Id.make("top-rule"), "# Top rule", (doc) => {
+        yield* seedPropsRecord(Model.RecordId.make("top-rule"), "# Top rule", (doc) => {
           return Effect.gen(function* () {
             yield* attrs.initializeRule({ doc, targets });
             yield* attrs.setRuleExpectation({ doc, propId: status, value: required });
@@ -1112,40 +1112,40 @@ describe("ExecuteApi.list", () => {
               doc,
               recordId: RECORD_ID,
               propId: related,
-              value: AttrsSchema.PropVal.cases.link.make({ val: allowed }),
+              value: Model.PropValue.cases.link.make({ val: allowed }),
             });
             yield* attrs.setProp({
               doc,
               recordId: RECORD_ID,
               propId: restricted,
-              value: AttrsSchema.PropVal.cases.link.make({ val: allowed }),
+              value: Model.PropValue.cases.link.make({ val: allowed }),
             });
             yield* attrs.setProp({
               doc,
               recordId: RECORD_ID,
               propId: formerProp,
-              value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              value: Model.PropValue.cases.bool.make({ val: true }),
             });
             yield* attrs.setGroupProp({
               doc,
               recordId: RECORD_ID,
               ruleId: task,
               propId: priority,
-              value: AttrsSchema.PropVal.cases.text.make({ val: "wrong type" }),
+              value: Model.PropValue.cases.text.make({ val: "wrong type" }),
             });
             yield* attrs.setGroupProp({
               doc,
               recordId: RECORD_ID,
               ruleId: old,
               propId: status,
-              value: AttrsSchema.PropVal.cases.enum.make({ val: done }),
+              value: Model.PropValue.cases.enum.make({ val: done }),
             });
             yield* attrs.setGroupProp({
               doc,
               recordId: RECORD_ID,
               ruleId: missing,
               propId: status,
-              value: AttrsSchema.PropVal.cases.enum.make({ val: done }),
+              value: Model.PropValue.cases.enum.make({ val: done }),
             });
           });
         });
@@ -1159,15 +1159,15 @@ describe("ExecuteApi.list", () => {
         );
         expect(defs.find((def) => def.id === priority)).toMatchObject({
           prop_type: "number",
-          prop_default: AttrsSchema.PropVal.cases.number.make({ val: 2 }),
+          prop_default: Model.PropValue.cases.number.make({ val: 2 }),
         });
 
         const items = yield* Effect.promise(() => {
           return api.list({
             filter: [
-              AttrsSchema.makeFilterExpr.or({
+              Model.makeFilterExpr.or({
                 val: [RECORD_ID, task, related, done].map((id) => {
-                  return AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", id] });
+                  return Model.makeFilterExpr.cmp({ val: ["id", "=", id] });
                 }),
               }),
             ],
@@ -1188,7 +1188,7 @@ describe("ExecuteApi.list", () => {
             propId: related,
             value: {
               state: Attrs.ValueState.Valid({
-                value: AttrsSchema.PropVal.cases.link.make({ val: allowed }),
+                value: Model.PropValue.cases.link.make({ val: allowed }),
               }),
               label: "Allowed target",
             },
@@ -1199,7 +1199,7 @@ describe("ExecuteApi.list", () => {
             propId: restricted,
             value: {
               state: Attrs.ValueState.Invalid({
-                value: AttrsSchema.PropVal.cases.link.make({ val: allowed }),
+                value: Model.PropValue.cases.link.make({ val: allowed }),
               }),
               label: "Allowed target",
             },
@@ -1212,7 +1212,7 @@ describe("ExecuteApi.list", () => {
           expectation: null,
           value: {
             state: Attrs.ValueState.Invalid({
-              value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              value: Model.PropValue.cases.bool.make({ val: true }),
             }),
             label: "True",
           },
@@ -1229,7 +1229,7 @@ describe("ExecuteApi.list", () => {
                 expectation: required,
                 value: {
                   state: Attrs.ValueState.Invalid({
-                    value: AttrsSchema.PropVal.cases.text.make({ val: "wrong type" }),
+                    value: Model.PropValue.cases.text.make({ val: "wrong type" }),
                   }),
                   label: "wrong type",
                 },
@@ -1247,7 +1247,7 @@ describe("ExecuteApi.list", () => {
         ).toBe("Done");
         expect(items.find((item) => item.id === task)?._tag).toBe("rule");
         expect(items.find((item) => item.id === task)).toMatchObject({
-          rule_storage: AttrsSchema.RuleStorage.cases.group.make({}),
+          rule_storage: Model.RuleStorage.cases.group.make({}),
           rule_targets: targets,
           rule_expects: { [priority]: required, [status]: optional },
         });
@@ -1256,7 +1256,7 @@ describe("ExecuteApi.list", () => {
           prop_type: "link",
           prop_default: {
             state: Attrs.ValueState.Valid({
-              value: AttrsSchema.PropVal.cases.link.make({ val: allowed }),
+              value: Model.PropValue.cases.link.make({ val: allowed }),
             }),
             label: "Allowed target",
           },
@@ -1275,7 +1275,7 @@ describe("ExecuteApi.list", () => {
     await runIntegration(
       Effect.gen(function* () {
         const records = yield* RecordRepo.Service;
-        const ids = ["b", "a", "c", "d"].map((id) => RecordSchema.Id.make(id));
+        const ids = ["b", "a", "c", "d"].map((id) => Model.RecordId.make(id));
 
         for (const [index, id] of ids.entries()) {
           yield* seedRecord(id, `# ${id}`, index + 1);
@@ -1285,7 +1285,7 @@ describe("ExecuteApi.list", () => {
           });
         }
 
-        yield* records.updateById(RecordSchema.Id.make("c"), {
+        yield* records.updateById(Model.RecordId.make("c"), {
           createdAt: DateTime.makeUnsafe("2026-11-08T11:00:00.000Z"),
         });
         yield* runTestScript(`
@@ -1293,7 +1293,7 @@ describe("ExecuteApi.list", () => {
             { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2026-11-07" } },
           ]);
         `);
-        yield* records.updateById(RecordSchema.Id.make("d"), {
+        yield* records.updateById(Model.RecordId.make("d"), {
           updatedAt: DateTime.makeUnsafe("2026-11-10T10:00:00.000Z"),
         });
 
@@ -1346,14 +1346,14 @@ describe("ExecuteApi.list", () => {
 
         for (const [index, fixture] of fixtures.entries()) {
           const [id, markdown] = fixture;
-          yield* seedRecord(RecordSchema.Id.make(id), markdown, index + 1);
+          yield* seedRecord(Model.RecordId.make(id), markdown, index + 1);
         }
 
         const records = yield* RecordRepo.Service;
         yield* records.updateAttrs({
-          id: RecordSchema.Id.make("heading"),
+          id: Model.RecordId.make("heading"),
           columns: {
-            _tag: AttrsSchema.RecordTag.make("prop"),
+            _tag: Model.RecordTag.make("prop"),
             prop_type: null,
             prop_default: null,
             prop_targets: null,
@@ -1374,7 +1374,7 @@ describe("ExecuteApi.list", () => {
         expect(all.find(({ id }) => id === "list")?.snippets).toEqual(["- [ ] First"]);
 
         const filtered = yield* CliList.list({
-          filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
+          filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
         });
 
         expect(filtered.map(({ id }) => id)).toEqual(["heading"]);
@@ -1400,7 +1400,7 @@ function runTestScript(source: string) {
   });
 }
 
-function seedRecord(recordId: RecordSchema.Id, markdown: string, commitSeq = 1) {
+function seedRecord(recordId: Model.RecordId, markdown: string, commitSeq = 1) {
   const update = fullUpdateFromMarkdown(markdown);
 
   return Effect.gen(function* () {
@@ -1422,7 +1422,7 @@ function seedRecord(recordId: RecordSchema.Id, markdown: string, commitSeq = 1) 
 }
 
 const seedPropsRecord = Effect.fn("ExecuteApiTest.seedPropsRecord")(function* (
-  recordId: RecordSchema.Id,
+  recordId: Model.RecordId,
   markdown: string,
   configure: (doc: Y.Doc) => Effect.Effect<void, unknown>,
 ) {

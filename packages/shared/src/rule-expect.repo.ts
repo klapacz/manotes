@@ -1,16 +1,16 @@
+import type * as Model from "@manotes/model";
 import { Query } from "effect-qb";
 import { Array, Context, Effect, Layer } from "effect";
 import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
-import { RecordSchema } from "./record.schema";
 
 export class Service extends Context.Service<Service>()("RuleExpectRepo.Service", {
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
 
     const deleteForRule = Effect.fn("RuleExpectRepo.deleteForRule")(function* (opts: {
-      readonly ruleId: RecordSchema.Id;
+      readonly ruleId: Model.RecordId;
     }) {
       yield* db.execute(
         Query.delete(Tables.ruleExpects).pipe(

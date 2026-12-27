@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import type * as Api from "@manotes/api";
 import { RecordSchema } from "./record.schema";
 import { Array, DateTime, Effect, Match, Option, Record, Result, Schema } from "effect";
@@ -15,21 +16,18 @@ import { EditDocument } from "./edit-document";
 import { BacklinkLabels } from "./backlink-labels";
 import { CliList } from "./list";
 import { PropDef } from "./prop-def.service";
-import { PropRecordRepo } from "./prop-record.repo";
 import { RuleRecord } from "./rule-record.service";
 import { Attrs } from "./attrs.service";
 import { ExecuteProps } from "./execute-props";
 
-export { CreateInit, CreateOp, UpdateOp } from "@manotes/api";
-
 export type HostApi = {
   readonly list: (
-    options?: RecordRepo.ListOpts,
+    options?: Api.ListOpts,
     signal?: AbortSignal,
-  ) => Promise<ReadonlyArray<CliList.Item>>;
-  readonly listProps: (signal?: AbortSignal) => Promise<readonly PropRecordRepo.Def[]>;
+  ) => Promise<ReadonlyArray<Api.Record>>;
+  readonly listProps: (signal?: AbortSignal) => Promise<readonly Model.PropDef[]>;
   readonly editRecord: (
-    id: RecordSchema.Id,
+    id: Model.RecordId,
     ops: readonly Api.UpdateOp[],
     signal?: AbortSignal,
   ) => Promise<void>;
@@ -37,7 +35,7 @@ export type HostApi = {
     init: Api.CreateInit,
     ops: readonly Api.CreateOp[],
     signal?: AbortSignal,
-  ) => Promise<RecordSchema.Id>;
+  ) => Promise<Model.RecordId>;
 };
 
 export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
@@ -57,7 +55,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   });
 
   const editRecord = Effect.fn("ExecuteApi.editRecord")(function* (
-    id: RecordSchema.Id,
+    id: Model.RecordId,
     ops: readonly Api.UpdateOp[],
   ) {
     // Read, edit, and save in one SQLite transaction. A concurrent writer cannot
@@ -137,7 +135,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   });
 
   return {
-    list: (options?: RecordRepo.ListOpts, signal?: AbortSignal) => {
+    list: (options?: Api.ListOpts, signal?: AbortSignal) => {
       return Effect.runPromise(
         materializer
           .catchUp()
@@ -218,7 +216,7 @@ const initializeAttrs = Effect.fn("ExecuteApi.initializeAttrs")(function* (opts:
           for (const [propId, value] of Record.toEntries(init.rule_expects)) {
             yield* attrs.setRuleExpectation({
               doc: opts.doc,
-              propId: RecordSchema.Id.make(propId),
+              propId: Model.RecordId.make(propId),
               value,
             });
           }
@@ -234,7 +232,7 @@ const initializeAttrs = Effect.fn("ExecuteApi.initializeAttrs")(function* (opts:
 
 const applyAttrOp = Effect.fn("ExecuteApi.applyAttrOp")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly op: Api.AttrOp;
 }) {
   const attrs = yield* Attrs.Service;
@@ -284,7 +282,7 @@ const applyAttrOp = Effect.fn("ExecuteApi.applyAttrOp")(function* (opts: {
 });
 
 const createInitialUpdate = Effect.fn("ExecuteApi.createInitialUpdate")(function* (opts: {
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly init: Api.CreateInit;
   readonly body: readonly EditDocument.Edit[];
   readonly attr: readonly Api.AttrOp[];
@@ -319,11 +317,11 @@ const createInitialUpdate = Effect.fn("ExecuteApi.createInitialUpdate")(function
 }, Effect.scoped);
 
 const createUpdate = Effect.fn("ExecuteApi.createUpdate")(function* (opts: {
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly snapshot: RecordRepo.MaterializedYUpdate;
   readonly body: readonly EditDocument.Edit[];
   readonly attr: readonly Api.AttrOp[];
-  readonly backlinkLabels: ReadonlyMap<RecordSchema.Id, string>;
+  readonly backlinkLabels: ReadonlyMap<Model.RecordId, string>;
 }) {
   if (opts.body.length === 0 && opts.attr.length === 0) return null;
 

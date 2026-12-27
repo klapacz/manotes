@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import {
   Data,
   DateTime,
@@ -15,7 +16,6 @@ import { AsyncResult } from "effect/reactivity";
 import { DB } from "@manotes/shared/db.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
 import { GraphWorkerClient } from "../graph-worker.client";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { AudioMemoFiles } from "./files";
 import type { AudioMemoIntent } from "./intent";
 import { AudioMemoRecorder } from "./recorder";
@@ -23,7 +23,7 @@ import { AudioMemoRepo } from "./repo";
 import { AudioMemoService } from "./service";
 
 export type Draft = {
-  id: RecordSchema.Id;
+  id: Model.RecordId;
   createdAt: DateTime.Utc;
   intent: AudioMemoIntent.Record;
 };

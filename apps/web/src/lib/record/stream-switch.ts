@@ -1,4 +1,4 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import * as Model from "@manotes/model";
 import type { PresetRecordRepo } from "@manotes/shared/preset-record.repo";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
@@ -9,7 +9,7 @@ export type Choice = Data.TaggedEnum<{
   preset: {
     readonly value: string;
     readonly label: string;
-    readonly filter: AttrsSchema.Filter;
+    readonly filter: Model.Filter;
     readonly isDefault: boolean;
   };
   branches: {
@@ -59,10 +59,10 @@ export function presetChoice(preset: PresetRecordRepo.Def) {
   });
 }
 
-const filterEq = Schema.toEquivalence(AttrsSchema.Filter);
+const filterEq = Schema.toEquivalence(Model.Filter);
 
 export function matchStream(
-  filter: AttrsSchema.Filter,
+  filter: Model.Filter,
   presets: readonly PresetRecordRepo.Def[],
 ): Choice | undefined {
   for (const preset of presets) {

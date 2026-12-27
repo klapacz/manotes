@@ -1,4 +1,4 @@
-import { RecordSchema } from "../../record.schema";
+import type * as Model from "@manotes/model";
 import { checkMarkdownTable, decodeTableCellAttrs } from "../../editor/table/spec";
 import { Schema } from "effect";
 import { defaultMarkdownSerializer, MarkdownSerializer } from "prosemirror-markdown";
@@ -9,7 +9,7 @@ import { StreamRefSpec } from "../../editor/stream-ref/spec";
 import { decodeResolvedAppListAttrs } from "../../editor/list/spec";
 
 export type Options = {
-  readonly backlinkLabel?: (id: RecordSchema.Id) => string | undefined;
+  readonly backlinkLabel?: (id: Model.RecordId) => string | undefined;
 };
 
 export type BlockSpan = { readonly mdFrom: number; readonly mdTo: number };

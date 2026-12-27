@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { DB } from "@manotes/shared/db.service";
@@ -6,7 +7,6 @@ import { BacklinkService } from "@manotes/shared/materializer/backlink/service";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { PropDef } from "@manotes/shared/prop-def.service";
 import { RecordRepo } from "@manotes/shared/record.repo";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
 import { Context, Effect, Layer } from "effect";
@@ -23,7 +23,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
       Effect.provideService(SqliteWasmClient.SqliteClient, mainSqlite),
     );
 
-    const open = Effect.fn("BranchService.open")(function* (clientId: RecordSchema.Id) {
+    const open = Effect.fn("BranchService.open")(function* (clientId: Model.RecordId) {
       // Capture the oplog after copying main so the fork's checkpoint cannot be ahead.
       const sql = yield* forkSql;
       const draft = yield* clientBranches.fork(clientId);

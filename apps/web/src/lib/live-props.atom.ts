@@ -1,4 +1,4 @@
-import type { RecordSchema } from "@manotes/shared/record.schema";
+import type * as Model from "@manotes/model";
 import { RuleProps } from "@manotes/shared/rule-props";
 import { Stream } from "effect";
 import { Atom } from "effect/reactivity";
@@ -7,7 +7,7 @@ import { LiveDoc } from "./live-doc.service";
 import { BranchRt } from "./branch-rt";
 
 export const byRecord = BranchRt.bind((rt) => {
-  return Atom.family((recordId: RecordSchema.Id) => {
+  return Atom.family((recordId: Model.RecordId) => {
     // Resolve branch context while selecting the atom, before its stream runs.
     const doc = LiveDocAtom.byRecord()(recordId);
 

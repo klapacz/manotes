@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import type { JSX } from "@solidjs/web";
 /**
  * Only the public API was checked. The implementation has not been carefully reviewed.
@@ -6,7 +7,6 @@ import type { JSX } from "@solidjs/web";
  */
 // Outline presentation adapted from workspace 04's nested-stream-filter.tsx.
 // This version edits canonical URL settings through the shared Filters definitions.
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Filters } from "@manotes/shared/record/filters";
 import { Option, Predicate } from "effect";
 import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
@@ -17,11 +17,11 @@ import { Button } from "../ui/button";
 import { ButtonGroup } from "../ui/button-group";
 import { FilterLabel, FilterPicker, type FilterMenu } from "./filter-picker";
 
-type Filter = AttrsSchema.Filter;
+type Filter = Model.Filter;
 
-type Expr = AttrsSchema.FilterExpr;
+type Expr = Model.FilterExpr;
 
-const expr = AttrsSchema.makeFilterExpr;
+const expr = Model.makeFilterExpr;
 
 export function NestedStreamFilterEditor(props: {
   filter: Filter;
@@ -31,7 +31,7 @@ export function NestedStreamFilterEditor(props: {
   menu: FilterMenu;
   onMenuChange: (menu: FilterMenu) => void;
   onClose: () => void;
-  onOpenRecord: (id: AttrsSchema.RecordId) => void;
+  onOpenRecord: (id: Model.RecordId) => void;
   children: (trigger: JSX.Element, filters: JSX.Element, hasFilters: () => boolean) => JSX.Element;
 }) {
   const registry = useFilters();

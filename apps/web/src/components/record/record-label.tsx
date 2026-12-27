@@ -1,11 +1,11 @@
+import type * as Model from "@manotes/model";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { RecordFormat } from "@manotes/shared/record/format";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { Option, Stream } from "effect";
 import { createMemo, Errored, Loading, Show } from "solid-js";
 import { RecordCache, BranchRt } from "../../lib";
 
-export function Root(props: { id: RecordSchema.Id }) {
+export function Root(props: { id: Model.RecordId }) {
   return (
     <Show
       when={Option.getOrUndefined(BuiltinAttrs.find(props.id))}
@@ -16,7 +16,7 @@ export function Root(props: { id: RecordSchema.Id }) {
   );
 }
 
-function StoredRecordLabel(props: { id: RecordSchema.Id }) {
+function StoredRecordLabel(props: { id: Model.RecordId }) {
   const record = BranchRt.useStream(() => {
     const id = props.id;
 

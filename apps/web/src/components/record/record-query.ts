@@ -1,13 +1,12 @@
+import * as Model from "@manotes/model";
 import { RecordFormat } from "@manotes/shared/record/format";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Array, Effect, Option, Order, Predicate, Stream, pipe } from "effect";
 import { RecordRepo } from "@manotes/shared/record.repo";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { QueryEngine } from "../../lib/query-engine";
 
 export type Result = {
-  value: RecordSchema.Id;
+  value: Model.RecordId;
   label: string;
   badge?: string;
 };
@@ -20,11 +19,11 @@ const byScoreDesc: Order.Order<QueryEngine.Match<Result>> = Order.flip(
 
 export const query = searchQuery([]);
 
-export function scoped(opts: { readonly filter: AttrsSchema.Filter }) {
+export function scoped(opts: { readonly filter: Model.Filter }) {
   return searchQuery(opts.filter);
 }
 
-function searchQuery(filter: AttrsSchema.Filter) {
+function searchQuery(filter: Model.Filter) {
   // Suppress kind labels when the picker's filter already pins `_tag` to a single kind
   // (e.g. Rule violations or Enum options), where repeating the same label on every row is noise.
   const showKind = Option.isNone(StreamSettings.firstTag(filter));
@@ -35,7 +34,7 @@ function searchQuery(filter: AttrsSchema.Filter) {
     const repo = yield* RecordRepo.Service;
 
     return repo.searchPreview([
-      AttrsSchema.makeFilterExpr.cmp({ val: ["body", "contains", request.text.trim()] }),
+      Model.makeFilterExpr.cmp({ val: ["body", "contains", request.text.trim()] }),
       ...filter,
     ]).stream;
   });

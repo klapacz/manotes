@@ -1,7 +1,7 @@
+import * as Model from "@manotes/model";
 import { DateTime, Effect, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import * as Y from "yjs";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { Msgpack } from "@manotes/shared/msgpack";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
@@ -10,7 +10,7 @@ import { GraphBackupFile } from "./file";
 
 const date = Schema.encodeSync(Msgpack.schema(Schema.Struct({ date: Schema.String })));
 
-const recordId = AttrsSchema.RecordId.make("garden");
+const recordId = Model.RecordId.make("garden");
 
 const createdAt = DateTime.makeUnsafe("2026-03-01T10:00:00Z");
 
@@ -40,7 +40,7 @@ describe("Dune backup import", () => {
       const before = Y.encodeStateVector(source);
       const props = new Y.Map();
       source.getMap("attrs").set("props", props);
-      props.set("status", AttrsSchema.PropVal.cases.text.make({ val: "Spring" }));
+      props.set("status", Model.PropValue.cases.text.make({ val: "Spring" }));
 
       const backup = await read([
         { ...base, id: "first", type: "update", payload: first },
@@ -67,8 +67,8 @@ describe("Dune backup import", () => {
 
       expect(restored.getText("body").toJSON()).toBe("Garden");
       expect(restored.getMap("attrs").toJSON().props).toEqual({
-        status: AttrsSchema.PropVal.cases.text.make({ val: "Spring" }),
-        [BuiltinAttrs.dateId]: AttrsSchema.PropVal.cases.date.make({ val: "2026-04-04" }),
+        status: Model.PropValue.cases.text.make({ val: "Spring" }),
+        [BuiltinAttrs.dateId]: Model.PropValue.cases.date.make({ val: "2026-04-04" }),
       });
     } finally {
       source.destroy();
@@ -111,13 +111,13 @@ describe("Dune backup import", () => {
       Y.applyUpdate(restored, edits[0]!.payload);
 
       const expected = [
-        AttrsSchema.makeFilterExpr.or({
+        Model.makeFilterExpr.or({
           val: [
-            AttrsSchema.makeFilterExpr.cmp({
+            Model.makeFilterExpr.cmp({
               val: [
                 ["prop", BuiltinAttrs.dateId],
                 "=",
-                AttrsSchema.PropVal.cases.date.make({ val: "2026-05-01" }),
+                Model.PropValue.cases.date.make({ val: "2026-05-01" }),
               ],
             }),
           ],
@@ -154,7 +154,7 @@ describe("Dune backup import", () => {
       const element = new Y.XmlElement("streamRef");
       source.getXmlFragment("prosemirror").push([element]);
       // SAFETY: y-prosemirror writes JSON attributes despite Yjs defaulting to strings.
-      const ref = element as Y.XmlElement<{ filter: typeof legacy | AttrsSchema.Filter }>;
+      const ref = element as Y.XmlElement<{ filter: typeof legacy | Model.Filter }>;
       ref.setAttribute("filter", legacy);
       const first = Y.encodeStateAsUpdate(source);
       const before = Y.encodeStateVector(source);
@@ -170,8 +170,8 @@ describe("Dune backup import", () => {
       const node = restored.getXmlFragment("prosemirror").get(0);
       expect(node instanceof Y.XmlElement && node.getAttribute("filter")).toEqual(
         expect.arrayContaining([
-          AttrsSchema.makeFilterExpr.cmp({ val: ["body", "contains", "basil"] }),
-          AttrsSchema.makeFilterExpr.cmp({ val: [["link", "->", recordId], "exists", true] }),
+          Model.makeFilterExpr.cmp({ val: ["body", "contains", "basil"] }),
+          Model.makeFilterExpr.cmp({ val: [["link", "->", recordId], "exists", true] }),
         ]),
       );
 

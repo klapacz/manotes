@@ -1,5 +1,4 @@
-import { AttrsSchema } from "../../attrs.schema";
-import { RecordSchema } from "../../record.schema";
+import type * as Model from "@manotes/model";
 import { Array, identity, Match, Option, Result, Schema } from "effect";
 import {
   defineCommands as defineProsekitCommands,
@@ -101,15 +100,15 @@ export function labels(
 
 export function renderLabels(
   labels: readonly Label[],
-  recordLabel: (id: RecordSchema.Id) => string = (id) => id,
+  recordLabel: (id: Model.RecordId) => string = (id) => id,
 ): string {
   return Array.map(labels, (label) => Filters.renderLabel(label, recordLabel)).join(" · ");
 }
 
 export function expressionLabel(
-  expression: AttrsSchema.FilterExpr,
+  expression: Model.FilterExpr,
   registry: Filters.Registry = builtinStreamFilters,
-): Result.Result<Label, AttrsSchema.FilterExpr> {
+): Result.Result<Label, Model.FilterExpr> {
   return Result.fromOption(registry.getLabel(expression), () => expression);
 }
 

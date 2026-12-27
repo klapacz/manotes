@@ -1,25 +1,23 @@
+import * as Model from "@manotes/model";
 import { Column, Index, PrimaryKey, Query, Scalar, Table, Type } from "effect-qb";
 import { Schema } from "effect";
 import type { ColumnDefinition } from "effect-qb/internal/column-state";
 import { ddlType } from "effect-qb/internal/column";
 // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- Upstream JSON type marker; alias describes its use here.
 import type { StoredShape as StoredJson } from "effect-qb/internal/json/storage";
-import { AttrsSchema } from "./attrs.schema";
 import { RecordSchema } from "./record.schema";
 
 export const records = Table.make("records", {
-  id: Column.text().pipe(Column.schema(RecordSchema.Id), Column.primaryKey),
-  _tag: Column.custom(AttrsSchema.RecordTag, Type.text()).pipe(
-    Column.default(Query.literal("note")),
-  ),
-  prop_type: Column.custom(AttrsSchema.PropValTag, Type.text()).pipe(Column.nullable),
-  prop_default: nullableJson(AttrsSchema.PropVal),
-  prop_targets: nullableJson(AttrsSchema.TargetFilter),
+  id: Column.text().pipe(Column.schema(Model.RecordId), Column.primaryKey),
+  _tag: Column.custom(Model.RecordTag, Type.text()).pipe(Column.default(Query.literal("note"))),
+  prop_type: Column.custom(Model.PropType, Type.text()).pipe(Column.nullable),
+  prop_default: nullableJson(Model.PropValue),
+  prop_targets: nullableJson(Model.TargetFilter),
   owned_type: Column.custom(Schema.Literal("enum_option"), Type.text()).pipe(Column.nullable),
-  owned_parent: Column.text().pipe(Column.schema(RecordSchema.Id), Column.nullable),
-  rule_storage: nullableJson(AttrsSchema.RuleStorage),
-  rule_targets: nullableJson(AttrsSchema.TargetFilter),
-  preset_filter: nullableJson(AttrsSchema.Filter),
+  owned_parent: Column.text().pipe(Column.schema(Model.RecordId), Column.nullable),
+  rule_storage: nullableJson(Model.RuleStorage),
+  rule_targets: nullableJson(Model.TargetFilter),
+  preset_filter: nullableJson(Model.Filter),
   preset_default: Column.custom(Schema.BooleanFromBit, Type.int()).pipe(
     Column.default(Query.literal(0)),
   ),
@@ -42,10 +40,10 @@ export type Record = Table.SelectOf<typeof records>;
 // NULL preserves an unparseable assignment; an absent assignment has no row.
 // References can arrive out of order, so these projections have no foreign keys.
 export const props = Table.make("props", {
-  recordId: Column.text().pipe(Column.schema(RecordSchema.Id)),
-  path: jsonText(Schema.Array(RecordSchema.Id)),
-  propId: Column.text().pipe(Column.schema(RecordSchema.Id)),
-  value: nullableJson(AttrsSchema.PropVal),
+  recordId: Column.text().pipe(Column.schema(Model.RecordId)),
+  path: jsonText(Schema.Array(Model.RecordId)),
+  propId: Column.text().pipe(Column.schema(Model.RecordId)),
+  value: nullableJson(Model.PropValue),
 })
   .pipe(PrimaryKey.make((table) => [table.recordId, table.path, table.propId]))
   .pipe(Index.make((table) => [table.propId]).pipe(Index.named("props_prop_id_idx")));
@@ -53,9 +51,9 @@ export const props = Table.make("props", {
 export type Prop = Table.SelectOf<typeof props>;
 
 export const ruleExpects = Table.make("rule_expects", {
-  ruleId: Column.text().pipe(Column.schema(RecordSchema.Id)),
-  propId: Column.text().pipe(Column.schema(RecordSchema.Id)),
-  value: nullableJson(AttrsSchema.RuleExpectation),
+  ruleId: Column.text().pipe(Column.schema(Model.RecordId)),
+  propId: Column.text().pipe(Column.schema(Model.RecordId)),
+  value: nullableJson(Model.RuleExpectation),
 })
   .pipe(PrimaryKey.make((table) => [table.ruleId, table.propId]))
   .pipe(Index.make((table) => [table.propId]).pipe(Index.named("rule_expects_prop_id_idx")));
@@ -71,8 +69,8 @@ export const materializationCheckpoint = Table.make("materialization_checkpoint"
 export type MaterializationCheckpoint = Table.SelectOf<typeof materializationCheckpoint>;
 
 export const backlinks = Table.make("backlinks", {
-  sourceId: Column.text().pipe(Column.schema(RecordSchema.Id)),
-  targetId: Column.text().pipe(Column.schema(RecordSchema.Id)),
+  sourceId: Column.text().pipe(Column.schema(Model.RecordId)),
+  targetId: Column.text().pipe(Column.schema(Model.RecordId)),
 })
   .pipe(PrimaryKey.make((table) => [table.sourceId, table.targetId]))
   .pipe(Index.make((table) => [table.targetId]).pipe(Index.named("backlinks_target_id_idx")));

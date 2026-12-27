@@ -1,10 +1,11 @@
+import * as Model from "@manotes/model";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { useAtomSubscribe } from "../../lib/atom-solid";
 import { DateTime, Effect, Option, Stream } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { nanoid } from "nanoid";
 import { type Accessor } from "solid-js";
-import { RecordCache, RecordSchema, BranchRt, createAtomState } from "../../lib";
+import { RecordCache, BranchRt, createAtomState } from "../../lib";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import type { RecordStream } from "../../lib/record/stream";
 import { toLocalDateString } from "@manotes/shared/temporal/utils";
@@ -52,7 +53,7 @@ export function use() {
     { immediate: true },
   );
 
-  function clearDraft(id: RecordSchema.Id) {
+  function clearDraft(id: Model.RecordId) {
     if (draftId() !== id) return;
 
     setDraft(undefined);
@@ -71,7 +72,7 @@ export function use() {
       const filter = pane().filter;
 
       const value: AudioMemo.Draft = {
-        id: RecordSchema.Id.make(nanoid()),
+        id: Model.RecordId.make(nanoid()),
         createdAt: now,
         intent: {
           date:

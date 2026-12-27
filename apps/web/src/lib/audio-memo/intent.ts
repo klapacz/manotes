@@ -1,10 +1,9 @@
+import * as Model from "@manotes/model";
 import { Schema } from "effect";
-import { RecordSchema } from "@manotes/shared/record.schema";
-import { TemporalSchema } from "@manotes/shared/temporal.schema";
 
 export const Record = Schema.Struct({
-  date: TemporalSchema.PlainDateString,
-  backlink: Schema.NullOr(RecordSchema.Id),
+  date: Model.PlainDateString,
+  backlink: Schema.NullOr(Model.RecordId),
 });
 
 export type Record = typeof Record.Type;

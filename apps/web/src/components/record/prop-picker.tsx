@@ -1,6 +1,6 @@
+import * as Model from "@manotes/model";
 import type { JSX } from "@solidjs/web";
 import { RecordFormat } from "@manotes/shared/record/format";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { createWritableMemo } from "@solid-primitives/memo";
 import { Match, Option } from "effect";
@@ -14,16 +14,16 @@ import { RecordLabel } from "./record-label";
 import { MatchTag } from "../../lib";
 
 type ValueProps = {
-  propId: AttrsSchema.RecordId;
+  propId: Model.RecordId;
   label: string;
   type: PropQuery.EditableType;
-  targets: AttrsSchema.TargetFilter | undefined;
-  defaultValue: Option.Option<AttrsSchema.PropVal>;
-  state: Attrs.ValueState<AttrsSchema.PropVal>;
+  targets: Model.TargetFilter | undefined;
+  defaultValue: Option.Option<Model.PropValue>;
+  state: Attrs.ValueState<Model.PropValue>;
   search?: string;
   disabled?: boolean;
-  onChange: (value: AttrsSchema.PropVal) => void;
-  onOpenRecord: (id: AttrsSchema.RecordId) => void;
+  onChange: (value: Model.PropValue) => void;
+  onOpenRecord: (id: Model.RecordId) => void;
   children: (items: JSX.Element) => JSX.Element;
 };
 
@@ -80,7 +80,7 @@ function RecordInput(props: ValueProps) {
   const defaultValue = () => {
     return props.defaultValue.pipe(
       Option.filter(
-        (value) => AttrsSchema.PropVal.guards.link(value) || AttrsSchema.PropVal.guards.enum(value),
+        (value) => Model.PropValue.guards.link(value) || Model.PropValue.guards.enum(value),
       ),
       Option.getOrUndefined,
     );
@@ -132,7 +132,7 @@ function NumberInput(props: ValueProps) {
     return (
       props.search ??
       Match.value(props.state).pipe(
-        Match.when({ _tag: "Valid", value: AttrsSchema.PropVal.guards.number }, ({ value }) => {
+        Match.when({ _tag: "Valid", value: Model.PropValue.guards.number }, ({ value }) => {
           return value.val.toString();
         }),
         Match.orElse(() => ""),
@@ -144,7 +144,7 @@ function NumberInput(props: ValueProps) {
 
   const defaultValue = () => {
     return props.defaultValue.pipe(
-      Option.filter(AttrsSchema.PropVal.guards.number),
+      Option.filter(Model.PropValue.guards.number),
       Option.getOrUndefined,
     );
   };
@@ -180,10 +180,7 @@ function TextInput(props: ValueProps) {
     return (
       props.search ??
       Match.value(props.state).pipe(
-        Match.when(
-          { _tag: "Valid", value: AttrsSchema.PropVal.guards.text },
-          ({ value }) => value.val,
-        ),
+        Match.when({ _tag: "Valid", value: Model.PropValue.guards.text }, ({ value }) => value.val),
         Match.orElse(() => ""),
       )
     );
@@ -191,7 +188,7 @@ function TextInput(props: ValueProps) {
 
   const defaultValue = () => {
     return props.defaultValue.pipe(
-      Option.filter(AttrsSchema.PropVal.guards.text),
+      Option.filter(Model.PropValue.guards.text),
       Option.getOrUndefined,
     );
   };
@@ -203,7 +200,7 @@ function TextInput(props: ValueProps) {
         <>
           <Picker.Apply
             disabled={props.disabled}
-            onSelect={() => props.onChange(AttrsSchema.PropVal.cases.text.make({ val: text() }))}
+            onSelect={() => props.onChange(Model.PropValue.cases.text.make({ val: text() }))}
           />
           <Show when={defaultValue()}>
             {(value) => (
@@ -219,7 +216,7 @@ function TextInput(props: ValueProps) {
 function DateValueInput(props: ValueProps) {
   const selected = () => {
     return Match.value(props.state).pipe(
-      Match.when({ _tag: "Valid", value: AttrsSchema.PropVal.guards.date }, ({ value }) => {
+      Match.when({ _tag: "Valid", value: Model.PropValue.guards.date }, ({ value }) => {
         return value.val;
       }),
       Match.orElse(() => undefined),
@@ -247,7 +244,7 @@ function DateValueInput(props: ValueProps) {
             <DateCommand.Editor
               value={selected()}
               disabled={props.disabled}
-              onChange={(val) => props.onChange(AttrsSchema.PropVal.cases.date.make({ val }))}
+              onChange={(val) => props.onChange(Model.PropValue.cases.date.make({ val }))}
               suggestions={items}
             />,
           );
@@ -258,9 +255,9 @@ function DateValueInput(props: ValueProps) {
 }
 
 function UseDefault(props: {
-  value: AttrsSchema.PropVal;
+  value: Model.PropValue;
   disabled: boolean | undefined;
-  onSelect: (value: AttrsSchema.PropVal) => void;
+  onSelect: (value: Model.PropValue) => void;
 }) {
   return (
     <CommandItem
@@ -277,7 +274,7 @@ function UseDefault(props: {
   );
 }
 
-export function Invalid(props: { state: Attrs.ValueState<AttrsSchema.PropVal> }) {
+export function Invalid(props: { state: Attrs.ValueState<Model.PropValue> }) {
   return (
     <Show when={Attrs.ValueState.$is("Invalid")(props.state)}>
       <p class="px-3 py-2 text-sm text-error-fg">
@@ -287,7 +284,7 @@ export function Invalid(props: { state: Attrs.ValueState<AttrsSchema.PropVal> })
   );
 }
 
-export function ValueLabel(props: { value: AttrsSchema.PropVal }) {
+export function ValueLabel(props: { value: Model.PropValue }) {
   return (
     <MatchTag
       when={props.value}
@@ -305,7 +302,7 @@ export function ValueLabel(props: { value: AttrsSchema.PropVal }) {
   );
 }
 
-export function StateLabel(props: { state: Attrs.ValueState<AttrsSchema.PropVal> }) {
+export function StateLabel(props: { state: Attrs.ValueState<Model.PropValue> }) {
   return (
     <MatchTag
       when={props.state}

@@ -1,6 +1,5 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Model from "@manotes/model";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { DB } from "@manotes/shared/db.service";
 import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { Materializer } from "@manotes/shared/materializer.service";
@@ -19,7 +18,7 @@ describe("attrs materialization", () => {
       Effect.gen(function* () {
         const doc = yield* makeDoc();
         const update = Y.encodeStateAsUpdate(doc);
-        const edit = yield* save(doc, RecordSchema.Id.make("note"));
+        const edit = yield* save(doc, Model.RecordId.make("note"));
         const sql = yield* SqlClient.SqlClient;
 
         expect(yield* sql`SELECT _tag AS tag, attrs_valid, prop_type FROM records`).toEqual([
@@ -27,7 +26,7 @@ describe("attrs materialization", () => {
         ]);
         expect(yield* sql`SELECT * FROM props`).toEqual([]);
         expect(yield* sql`SELECT * FROM rule_expects`).toEqual([]);
-        yield* expectSnapshot(RecordSchema.Id.make("note"), update);
+        yield* expectSnapshot(Model.RecordId.make("note"), update);
         expect(doc.getMap("attrs").toJSON()).toEqual({});
         expect(yield* sql`SELECT lastAppliedLocalSeq FROM materialization_checkpoint`).toEqual([
           { lastAppliedLocalSeq: edit.localSeq },
@@ -43,13 +42,13 @@ describe("attrs materialization", () => {
         const attrs = doc.getMap("attrs");
         attrs.set("_tag", 42);
         attrs.set("prop_type", "bool");
-        const oldDefault = AttrsSchema.PropVal.cases.text.make({ val: "old default" });
+        const oldDefault = Model.PropValue.cases.text.make({ val: "old default" });
         attrs.set("prop_default", oldDefault);
         attrs.set("prop_targets", [
-          AttrsSchema.FilterExpr.make({
+          Model.FilterExpr.make({
             // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- The recursive FilterExpr codec's make validates this general-stream predicate.
             _tag: "cmp",
-            val: [["prop", AttrsSchema.RecordId.make("priority")], "violation", true],
+            val: [["prop", Model.RecordId.make("priority")], "violation", true],
           }),
         ]);
         attrs.set("owned_type", "enum_option");
@@ -57,22 +56,22 @@ describe("attrs materialization", () => {
         attrs.set("rule_targets", []);
         const props = new Y.Map<unknown>();
         attrs.set("props", props);
-        props.set("good", AttrsSchema.PropVal.cases.number.make({ val: 7 }));
+        props.set("good", Model.PropValue.cases.number.make({ val: 7 }));
         props.set("broken", { val: 1 });
         props.set("infinite", {
-          ...AttrsSchema.PropVal.cases.number.make({ val: 1 }),
+          ...Model.PropValue.cases.number.make({ val: 1 }),
           val: Infinity,
         });
         props.set("toString", null);
-        props.set("", AttrsSchema.PropVal.cases.bool.make({ val: true }));
+        props.set("", Model.PropValue.cases.bool.make({ val: true }));
         const expects = new Y.Map<unknown>();
         attrs.set("rule_expects", expects);
-        expects.set("priority", AttrsSchema.RuleExpectation.cases.required.make({}));
+        expects.set("priority", Model.RuleExpectation.cases.required.make({}));
         // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- Intentionally corrupt synchronized data.
         expects.set("broken", { _tag: "unknown" });
         const update = Y.encodeStateAsUpdate(doc);
 
-        yield* save(doc, RecordSchema.Id.make("corrupt"));
+        yield* save(doc, Model.RecordId.make("corrupt"));
         const sql = yield* SqlClient.SqlClient;
         expect(
           yield* sql`SELECT _tag AS tag, attrs_valid, prop_type,
@@ -97,7 +96,7 @@ describe("attrs materialization", () => {
           yield* sql`SELECT propId, json_extract(value, '$._tag') AS tag
           FROM rule_expects ORDER BY propId`,
         ).toEqual([{ propId: "priority", tag: "required" }]);
-        yield* expectSnapshot(RecordSchema.Id.make("corrupt"), update);
+        yield* expectSnapshot(Model.RecordId.make("corrupt"), update);
       }),
     );
   });
@@ -110,41 +109,41 @@ describe("attrs materialization", () => {
         other.getMap("attrs").set("props", otherProps);
         otherProps.set(
           "priority",
-          AttrsSchema.PropVal.cases.enum.make({ val: AttrsSchema.RecordId.make("high") }),
+          Model.PropValue.cases.enum.make({ val: Model.RecordId.make("high") }),
         );
-        yield* save(other, RecordSchema.Id.make("other"));
+        yield* save(other, Model.RecordId.make("other"));
 
         const doc = yield* makeDoc();
         const attrs = doc.getMap("attrs");
         attrs.set("_tag", "rule");
-        attrs.set("rule_storage", AttrsSchema.RuleStorage.cases.top.make({}));
+        attrs.set("rule_storage", Model.RuleStorage.cases.top.make({}));
         attrs.set("rule_targets", []);
         const props = new Y.Map<unknown>();
         attrs.set("props", props);
         props.set(
           "priority",
-          AttrsSchema.PropVal.cases.enum.make({ val: AttrsSchema.RecordId.make("high") }),
+          Model.PropValue.cases.enum.make({ val: Model.RecordId.make("high") }),
         );
         props.set(
           "assignee",
-          AttrsSchema.PropVal.cases.link.make({ val: AttrsSchema.RecordId.make("person") }),
+          Model.PropValue.cases.link.make({ val: Model.RecordId.make("person") }),
         );
         const expects = new Y.Map<unknown>();
         attrs.set("rule_expects", expects);
-        expects.set("priority", AttrsSchema.RuleExpectation.cases.required.make({}));
-        expects.set("assignee", AttrsSchema.RuleExpectation.cases.optional.make({}));
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        expects.set("priority", Model.RuleExpectation.cases.required.make({}));
+        expects.set("assignee", Model.RuleExpectation.cases.optional.make({}));
+        yield* save(doc, Model.RecordId.make("rule"));
         const sql = yield* SqlClient.SqlClient;
         expect(yield* sql`SELECT attrs_valid FROM records WHERE id = 'rule'`).toEqual([
           { attrs_valid: 1 },
         ]);
 
         props.delete("assignee");
-        props.set("priority", AttrsSchema.PropVal.cases.text.make({ val: "changed type" }));
+        props.set("priority", Model.PropValue.cases.text.make({ val: "changed type" }));
         expects.delete("assignee");
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        yield* save(doc, Model.RecordId.make("rule"));
         // Replay the same state through another edit, exercising replacement twice.
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        yield* save(doc, Model.RecordId.make("rule"));
         expect(
           yield* sql`SELECT recordId, propId, json_extract(value, '$._tag') AS tag
           FROM props ORDER BY recordId, propId`,
@@ -158,7 +157,7 @@ describe("attrs materialization", () => {
 
         attrs.set("props", "broken");
         attrs.set("rule_expects", "broken");
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        yield* save(doc, Model.RecordId.make("rule"));
         expect(yield* sql`SELECT * FROM props WHERE recordId = 'rule'`).toEqual([]);
         expect(yield* sql`SELECT * FROM rule_expects`).toEqual([]);
         expect(yield* sql`SELECT attrs_valid FROM records WHERE id = 'rule'`).toEqual([
@@ -170,7 +169,7 @@ describe("attrs materialization", () => {
         attrs.delete("rule_targets");
         attrs.delete("rule_expects");
         attrs.delete("props");
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        yield* save(doc, Model.RecordId.make("rule"));
         expect(yield* sql`SELECT recordId, propId FROM props`).toEqual([
           { recordId: "other", propId: "priority" },
         ]);
@@ -188,7 +187,7 @@ describe("attrs materialization", () => {
         const doc = yield* makeDoc();
         const props = new Y.Map<unknown>();
         doc.getMap("attrs").set("props", props);
-        props.set("priority", AttrsSchema.PropVal.cases.number.make({ val: 1 }));
+        props.set("priority", Model.PropValue.cases.number.make({ val: 1 }));
 
         const groups = Record.map({ task: 2, other: 3, empty: undefined }, (value, id) => {
           const group = new Y.Map<unknown>();
@@ -198,15 +197,15 @@ describe("attrs materialization", () => {
           props.set(id, group);
 
           if (value !== undefined) {
-            values.set("priority", AttrsSchema.PropVal.cases.number.make({ val: value }));
+            values.set("priority", Model.PropValue.cases.number.make({ val: value }));
           }
 
           return values;
         });
 
         const update = Y.encodeStateAsUpdate(doc);
-        yield* save(doc, RecordSchema.Id.make("note"));
-        yield* save(doc, RecordSchema.Id.make("note"));
+        yield* save(doc, Model.RecordId.make("note"));
+        yield* save(doc, Model.RecordId.make("note"));
         const sql = yield* SqlClient.SqlClient;
 
         const rows = sql`SELECT path, propId, json_extract(value, '$.val') AS val
@@ -218,18 +217,18 @@ describe("attrs materialization", () => {
           { path: "[]", propId: "priority", val: 1 },
         ]);
         expect(Y.encodeStateAsUpdate(doc)).toEqual(update);
-        yield* expectSnapshot(RecordSchema.Id.make("note"), update);
+        yield* expectSnapshot(Model.RecordId.make("note"), update);
 
-        groups.task.set("priority", AttrsSchema.PropVal.cases.number.make({ val: 4 }));
+        groups.task.set("priority", Model.PropValue.cases.number.make({ val: 4 }));
         groups.other.delete("priority");
-        yield* save(doc, RecordSchema.Id.make("note"));
+        yield* save(doc, Model.RecordId.make("note"));
         expect(yield* rows).toEqual([
           { path: '["task"]', propId: "priority", val: 4 },
           { path: "[]", propId: "priority", val: 1 },
         ]);
 
         props.delete("task");
-        yield* save(doc, RecordSchema.Id.make("note"));
+        yield* save(doc, Model.RecordId.make("note"));
         expect(yield* rows).toEqual([{ path: "[]", propId: "priority", val: 1 }]);
       }),
     );
@@ -240,16 +239,16 @@ describe("attrs materialization", () => {
       Effect.gen(function* () {
         const doc = yield* makeDoc();
         const attrs = doc.getMap("attrs");
-        const group = AttrsSchema.RuleStorage.cases.group.make({});
-        const top = AttrsSchema.RuleStorage.cases.top.make({});
+        const group = Model.RuleStorage.cases.group.make({});
+        const top = Model.RuleStorage.cases.top.make({});
         attrs.set("_tag", "rule");
         attrs.set("rule_targets", []);
         attrs.set("rule_storage", group);
         attrs.set("props", new Y.Map());
         const expects = new Y.Map();
         attrs.set("rule_expects", expects);
-        expects.set("priority", AttrsSchema.RuleExpectation.cases.required.make({}));
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        expects.set("priority", Model.RuleExpectation.cases.required.make({}));
+        yield* save(doc, Model.RecordId.make("rule"));
         const sql = yield* SqlClient.SqlClient;
 
         expect(yield* sql`SELECT rule_storage, attrs_valid FROM records`).toEqual([
@@ -257,7 +256,7 @@ describe("attrs materialization", () => {
         ]);
 
         attrs.delete("rule_storage");
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        yield* save(doc, Model.RecordId.make("rule"));
         expect(yield* sql`SELECT rule_storage, attrs_valid FROM records`).toEqual([
           { rule_storage: null, attrs_valid: 0 },
         ]);
@@ -265,15 +264,15 @@ describe("attrs materialization", () => {
 
         attrs.set("rule_storage", "broken");
         const malformedUpdate = Y.encodeStateAsUpdate(doc);
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        yield* save(doc, Model.RecordId.make("rule"));
         expect(yield* sql`SELECT rule_storage, attrs_valid FROM records`).toEqual([
           { rule_storage: null, attrs_valid: 0 },
         ]);
         expect(attrs.get("rule_storage")).toBe("broken");
-        yield* expectSnapshot(RecordSchema.Id.make("rule"), malformedUpdate);
+        yield* expectSnapshot(Model.RecordId.make("rule"), malformedUpdate);
 
         attrs.set("rule_storage", top);
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        yield* save(doc, Model.RecordId.make("rule"));
         expect(yield* sql`SELECT rule_storage, attrs_valid FROM records`).toEqual([
           { rule_storage: JSON.stringify(top), attrs_valid: 1 },
         ]);
@@ -290,37 +289,37 @@ describe("attrs materialization", () => {
         const doc = yield* makeDoc();
         const attrs = doc.getMap("attrs");
         attrs.set("_tag", "rule");
-        attrs.set("rule_storage", AttrsSchema.RuleStorage.cases.top.make({}));
+        attrs.set("rule_storage", Model.RuleStorage.cases.top.make({}));
         attrs.set("rule_targets", []);
         const props = new Y.Map<unknown>();
         attrs.set("props", props);
-        props.set("priority", AttrsSchema.PropVal.cases.bool.make({ val: false }));
+        props.set("priority", Model.PropValue.cases.bool.make({ val: false }));
         const expects = new Y.Map<unknown>();
         attrs.set("rule_expects", expects);
-        expects.set("priority", AttrsSchema.RuleExpectation.cases.optional.make({}));
-        yield* save(doc, RecordSchema.Id.make("rule"));
+        expects.set("priority", Model.RuleExpectation.cases.optional.make({}));
+        yield* save(doc, Model.RecordId.make("rule"));
         const sql = yield* SqlClient.SqlClient;
         const beforeRecords = yield* sql`SELECT * FROM records`;
         const beforeProps = yield* sql`SELECT * FROM props`;
         const beforeExpects = yield* sql`SELECT * FROM rule_expects`;
         const beforeCheckpoint = yield* sql`SELECT * FROM materialization_checkpoint`;
 
-        const targets: AttrsSchema.TargetFilter = [
-          AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-          AttrsSchema.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] }),
+        const targets: Model.TargetFilter = [
+          Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+          Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] }),
         ];
 
         attrs.set("rule_targets", targets);
-        props.set("priority", AttrsSchema.PropVal.cases.bool.make({ val: true }));
-        expects.set("priority", AttrsSchema.RuleExpectation.cases.required.make({}));
-        yield* appendEdit(doc, RecordSchema.Id.make("rule"));
+        props.set("priority", Model.PropValue.cases.bool.make({ val: true }));
+        expects.set("priority", Model.RuleExpectation.cases.required.make({}));
+        yield* appendEdit(doc, Model.RecordId.make("rule"));
         yield* sql`CREATE TEMP TRIGGER reject_expect BEFORE INSERT ON rule_expects
           BEGIN SELECT RAISE(ABORT, 'forced failure'); END`;
         const attrsService = yield* MaterializerAttrs.Service;
 
         const directFailure = yield* attrsService
           .materialize({
-            recordId: AttrsSchema.RecordId.make("rule"),
+            recordId: Model.RecordId.make("rule"),
             yDoc: doc,
           })
           .pipe(Effect.result);
@@ -347,7 +346,7 @@ describe("attrs materialization", () => {
 
         expect(
           storedTargets.map(({ rule_targets }) => {
-            return Schema.decodeSync(Schema.fromJsonString(AttrsSchema.TargetFilter))(rule_targets);
+            return Schema.decodeSync(Schema.fromJsonString(Model.TargetFilter))(rule_targets);
           }),
         ).toEqual([targets]);
         expect(yield* sql`SELECT json_extract(value, '$.val') AS val FROM props`).toEqual([
@@ -374,7 +373,7 @@ describe("timestamp materialization", () => {
         const t3 = DateTime.makeUnsafe("2026-03-20T10:00:00.000Z");
 
         // Single-batch creation with out-of-order timestamps: [t2, t3, t1]
-        const batchId = RecordSchema.Id.make("batch-out-of-order");
+        const batchId = Model.RecordId.make("batch-out-of-order");
         yield* appendEdit(doc, batchId, t2);
         yield* appendEdit(doc, batchId, t3);
         yield* appendEdit(doc, batchId, t1);
@@ -385,7 +384,7 @@ describe("timestamp materialization", () => {
         expect(DateTime.formatIso(batchRecord.updatedAt)).toBe(DateTime.formatIso(t3));
 
         // Incremental catch-up with backdated and intermediate timestamps
-        const incId = RecordSchema.Id.make("incremental-out-of-order");
+        const incId = Model.RecordId.make("incremental-out-of-order");
         yield* appendEdit(doc, incId, t2);
         yield* materializer.catchUp();
 
@@ -413,7 +412,7 @@ function makeDoc() {
   );
 }
 
-function appendEdit(doc: Y.Doc, recordId: RecordSchema.Id, createdAt?: DateTime.Utc) {
+function appendEdit(doc: Y.Doc, recordId: Model.RecordId, createdAt?: DateTime.Utc) {
   return Effect.gen(function* () {
     const writer = yield* OpLogWriter.Service;
 
@@ -425,7 +424,7 @@ function appendEdit(doc: Y.Doc, recordId: RecordSchema.Id, createdAt?: DateTime.
   });
 }
 
-function save(doc: Y.Doc, recordId: RecordSchema.Id) {
+function save(doc: Y.Doc, recordId: Model.RecordId) {
   return Effect.gen(function* () {
     const edit = yield* appendEdit(doc, recordId);
     const materializer = yield* Materializer.Service;
@@ -435,7 +434,7 @@ function save(doc: Y.Doc, recordId: RecordSchema.Id) {
   });
 }
 
-function expectSnapshot(recordId: RecordSchema.Id, update: Uint8Array<ArrayBufferLike>) {
+function expectSnapshot(recordId: Model.RecordId, update: Uint8Array<ArrayBufferLike>) {
   return Effect.gen(function* () {
     const repo = yield* RecordRepo.Service;
     const record = yield* repo.getById(recordId);

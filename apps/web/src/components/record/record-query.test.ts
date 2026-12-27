@@ -1,8 +1,7 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import * as Model from "@manotes/model";
 import { Filters } from "@manotes/shared/record/filters";
 import { RecordFormat } from "@manotes/shared/record/format";
 import { RecordRepo } from "@manotes/shared/record.repo";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { DateTime, Effect, Layer, Option, Stream } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { RecordQuery } from "./record-query";
@@ -11,12 +10,12 @@ const now = DateTime.makeUnsafe("2026-10-15T12:00:00.000Z");
 
 function preview(opts: {
   id: string;
-  tag: AttrsSchema.RecordTag;
+  tag: Model.RecordTag;
   title: string | null;
   text: string;
 }): RecordRepo.Preview {
   return {
-    id: RecordSchema.Id.make(opts.id),
+    id: Model.RecordId.make(opts.id),
     _tag: opts.tag,
     title: opts.title,
     text: opts.text,
@@ -61,19 +60,19 @@ describe("RecordQuery", () => {
     const byId = new Map(matches.map((match) => [match.value.value, match.score]));
 
     expect(matches.map((match) => match.value.value)).toEqual([
-      RecordSchema.Id.make("note-title"),
-      RecordSchema.Id.make("prop-title"),
-      RecordSchema.Id.make("note-body"),
-      RecordSchema.Id.make("rule-body"),
+      Model.RecordId.make("note-title"),
+      Model.RecordId.make("prop-title"),
+      Model.RecordId.make("note-body"),
+      Model.RecordId.make("rule-body"),
     ]);
-    expect(byId.get(RecordSchema.Id.make("note-title"))!).toBeGreaterThan(
-      byId.get(RecordSchema.Id.make("prop-title"))!,
+    expect(byId.get(Model.RecordId.make("note-title"))!).toBeGreaterThan(
+      byId.get(Model.RecordId.make("prop-title"))!,
     );
-    expect(byId.get(RecordSchema.Id.make("prop-title"))!).toBeGreaterThan(
-      byId.get(RecordSchema.Id.make("note-body"))!,
+    expect(byId.get(Model.RecordId.make("prop-title"))!).toBeGreaterThan(
+      byId.get(Model.RecordId.make("note-body"))!,
     );
-    expect(byId.get(RecordSchema.Id.make("note-body"))!).toBeGreaterThan(
-      byId.get(RecordSchema.Id.make("rule-body"))!,
+    expect(byId.get(Model.RecordId.make("note-body"))!).toBeGreaterThan(
+      byId.get(Model.RecordId.make("rule-body"))!,
     );
   });
 
@@ -119,7 +118,7 @@ describe("RecordQuery", () => {
     const ruleMatches = Option.getOrThrow(
       await Effect.runPromise(
         RecordQuery.scoped({
-          filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "rule"] })],
+          filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "rule"] })],
         })({ text: "" }).pipe(Stream.runHead, Effect.scoped, Effect.provide(repoLayer(records))),
       ),
     );
@@ -129,7 +128,7 @@ describe("RecordQuery", () => {
     const enumMatches = Option.getOrThrow(
       await Effect.runPromise(
         RecordQuery.scoped({
-          filter: [Filters.enumOptions.make(AttrsSchema.RecordId.make("status"))],
+          filter: [Filters.enumOptions.make(Model.RecordId.make("status"))],
         })({ text: "" }).pipe(Stream.runHead, Effect.scoped, Effect.provide(repoLayer(records))),
       ),
     );

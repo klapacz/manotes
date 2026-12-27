@@ -1,7 +1,6 @@
+import * as Model from "@manotes/model";
 import { RecordFormat } from "@manotes/shared/record/format";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
-import type { PropRecordRepo } from "@manotes/shared/prop-record.repo";
 import type { RecordRepo } from "@manotes/shared/record.repo";
 import { EnumOptionRepo } from "@manotes/shared/enum-option.repo";
 import { Match, Option, pipe, Schema, Stream, String, Types } from "effect";
@@ -15,67 +14,67 @@ export const editableTypes = ["bool", "number", "text", "date", "link", "enum"] 
 
 export type EditableType = (typeof editableTypes)[number];
 
-export type Def = PropRecordRepo.Def<EditableType>;
+export type Def = Model.PropDef<EditableType>;
 
-export const editableDef = Match.type<PropRecordRepo.Def>().pipe(
+export const editableDef = Match.type<Model.PropDef>().pipe(
   Match.when({ prop_type: Match.is(...editableTypes) }, (def) => def),
   Match.result,
 );
 
-type Choice = Picker.Choice & { propVal: AttrsSchema.PropVal };
+type Choice = Picker.Choice & { propVal: Model.PropValue };
 
 export function values(opts: {
-  propId: AttrsSchema.RecordId;
+  propId: Model.RecordId;
   type: EditableType;
-  targets: AttrsSchema.TargetFilter | undefined;
-  defaultValue: Option.Option<AttrsSchema.PropVal>;
+  targets: Model.TargetFilter | undefined;
+  defaultValue: Option.Option<Model.PropValue>;
 }): QueryEngine.Query<Choice, unknown, RecordRepo.Service | EnumOptionRepo.Service> {
   return Match.value(opts.type).pipe(
     Match.when("bool", () => {
       return boolQuery({
-        defaultValue: opts.defaultValue.pipe(Option.filter(AttrsSchema.PropVal.guards.bool)),
+        defaultValue: opts.defaultValue.pipe(Option.filter(Model.PropValue.guards.bool)),
       });
     }),
     Match.when("number", () => {
       return numberQuery({
-        defaultValue: opts.defaultValue.pipe(Option.filter(AttrsSchema.PropVal.guards.number)),
+        defaultValue: opts.defaultValue.pipe(Option.filter(Model.PropValue.guards.number)),
       });
     }),
     Match.when("text", () => {
       return textQuery({
-        defaultValue: opts.defaultValue.pipe(Option.filter(AttrsSchema.PropVal.guards.text)),
+        defaultValue: opts.defaultValue.pipe(Option.filter(Model.PropValue.guards.text)),
       });
     }),
     Match.when("date", () => {
       return dateQuery({
-        defaultValue: opts.defaultValue.pipe(Option.filter(AttrsSchema.PropVal.guards.date)),
+        defaultValue: opts.defaultValue.pipe(Option.filter(Model.PropValue.guards.date)),
       });
     }),
     Match.when("link", () => {
       return linkQuery({
         targets: opts.targets,
-        defaultValue: opts.defaultValue.pipe(Option.filter(AttrsSchema.PropVal.guards.link)),
+        defaultValue: opts.defaultValue.pipe(Option.filter(Model.PropValue.guards.link)),
       });
     }),
     Match.when("enum", () => {
       return enumQuery({
         propId: opts.propId,
-        defaultValue: opts.defaultValue.pipe(Option.filter(AttrsSchema.PropVal.guards.enum)),
+        defaultValue: opts.defaultValue.pipe(Option.filter(Model.PropValue.guards.enum)),
       });
     }),
     Match.exhaustive,
   );
 }
 
-export function targets(def: Def): AttrsSchema.TargetFilter | undefined {
+export function targets(def: Def): Model.TargetFilter | undefined {
   if (def.prop_type !== "link") return undefined;
 
   return def.prop_targets ?? undefined;
 }
 
 export function enumQuery(opts: {
-  propId: AttrsSchema.RecordId;
-  defaultValue: Option.Option<Types.ExtractTag<AttrsSchema.PropVal, "enum">>;
+  propId: Model.RecordId;
+  defaultValue: Option.Option<Types.ExtractTag<Model.PropValue, "enum">>;
 }): QueryEngine.Query<Choice, unknown, EnumOptionRepo.Service> {
   return (request) => {
     return Stream.unwrap(
@@ -90,7 +89,7 @@ export function enumQuery(opts: {
 
           if (!score) return [];
 
-          const propVal = AttrsSchema.PropVal.cases.enum.make({ val: option.id });
+          const propVal = Model.PropValue.cases.enum.make({ val: option.id });
 
           return [
             {
@@ -110,13 +109,13 @@ export function enumQuery(opts: {
 }
 
 export function linkQuery(opts: {
-  targets: AttrsSchema.TargetFilter | undefined;
-  defaultValue: Option.Option<Types.ExtractTag<AttrsSchema.PropVal, "link">>;
+  targets: Model.TargetFilter | undefined;
+  defaultValue: Option.Option<Types.ExtractTag<Model.PropValue, "link">>;
 }) {
   const query = RecordQuery.scoped({ filter: opts.targets ?? [] });
 
   return QueryEngine.map(query, (record) => {
-    const propVal = AttrsSchema.PropVal.cases.link.make({ val: record.value });
+    const propVal = Model.PropValue.cases.link.make({ val: record.value });
     const isDefault = opts.defaultValue.pipe(Option.contains(propVal));
 
     return {
@@ -128,11 +127,11 @@ export function linkQuery(opts: {
 }
 
 export function boolQuery(opts: {
-  defaultValue: Option.Option<Types.ExtractTag<AttrsSchema.PropVal, "bool">>;
+  defaultValue: Option.Option<Types.ExtractTag<Model.PropValue, "bool">>;
 }) {
   return MenuQuery.choices(() => {
     return [true, false].map((val) => {
-      const propVal = AttrsSchema.PropVal.cases.bool.make({ val });
+      const propVal = Model.PropValue.cases.bool.make({ val });
       const label = RecordFormat.propValueLabel(propVal);
       const isDefault = opts.defaultValue.pipe(Option.contains(propVal));
 
@@ -147,7 +146,7 @@ export function boolQuery(opts: {
 }
 
 export function numberQuery(opts: {
-  defaultValue: Option.Option<Types.ExtractTag<AttrsSchema.PropVal, "number">>;
+  defaultValue: Option.Option<Types.ExtractTag<Model.PropValue, "number">>;
 }): QueryEngine.Query<Choice> {
   return (request) => {
     return Stream.sync(() => {
@@ -179,7 +178,7 @@ export function numberQuery(opts: {
 }
 
 export function textQuery(opts: {
-  defaultValue: Option.Option<Types.ExtractTag<AttrsSchema.PropVal, "text">>;
+  defaultValue: Option.Option<Types.ExtractTag<Model.PropValue, "text">>;
 }): QueryEngine.Query<Choice> {
   return (request) => {
     return Stream.sync(() => {
@@ -188,7 +187,7 @@ export function textQuery(opts: {
         Option.liftPredicate(String.isNonEmpty),
         Option.match({
           onNone: () => opts.defaultValue,
-          onSome: (val) => Option.some(AttrsSchema.PropVal.cases.text.make({ val })),
+          onSome: (val) => Option.some(Model.PropValue.cases.text.make({ val })),
         }),
         Option.map((propVal) => {
           const label = RecordFormat.propValueLabel(propVal);
@@ -214,12 +213,12 @@ export function textQuery(opts: {
 }
 
 export function dateQuery(opts: {
-  defaultValue: Option.Option<Types.ExtractTag<AttrsSchema.PropVal, "date">>;
+  defaultValue: Option.Option<Types.ExtractTag<Model.PropValue, "date">>;
 }): QueryEngine.Query<Choice> {
   const fallback = Option.getOrUndefined(Option.map(opts.defaultValue, ({ val }) => val));
 
   return QueryEngine.map(DateSuggestions.withDefault(fallback), (date) => {
-    const propVal = AttrsSchema.PropVal.cases.date.make({ val: date.id });
+    const propVal = Model.PropValue.cases.date.make({ val: date.id });
 
     return {
       value: date.id,
@@ -236,11 +235,11 @@ export function parseNumber(text: string) {
     String.trim,
     Option.liftPredicate(String.isNonEmpty),
     Option.flatMap(Schema.decodeOption(Schema.FiniteFromString)),
-    Option.map((val) => AttrsSchema.PropVal.cases.number.make({ val })),
+    Option.map((val) => Model.PropValue.cases.number.make({ val })),
   );
 }
 
-export function stateLabel(state: Attrs.ValueState<AttrsSchema.PropVal>): string {
+export function stateLabel(state: Attrs.ValueState<Model.PropValue>): string {
   return Match.value(state).pipe(
     Match.tag("Unset", () => "Choose"),
     Match.tag("Valid", ({ value }) => RecordFormat.propValueLabel(value)),

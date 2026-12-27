@@ -1,10 +1,10 @@
+import type * as Model from "@manotes/model";
 import type { JSX } from "@solidjs/web";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import type { Types } from "effect";
 import { createContext, useContext, type ParentProps } from "solid-js";
 
 export type RecordLinkTarget = {
-  id: RecordSchema.Id;
+  id: Model.RecordId;
 };
 
 export type RecordLinkProps = Types.MergeRight<

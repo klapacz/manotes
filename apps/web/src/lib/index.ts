@@ -10,8 +10,6 @@ export * as Migrator from "./migrator";
 
 export * as OpLog from "@manotes/shared/op-log.service";
 
-export * as RecordSchema from "@manotes/shared/record.schema";
-
 export * as RecordRepo from "@manotes/shared/record.repo";
 
 export * as RecordCache from "./record-cache.service";

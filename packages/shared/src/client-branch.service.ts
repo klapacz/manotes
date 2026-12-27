@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import {
   Array,
   Boolean,
@@ -24,10 +25,9 @@ import { OpGraph } from "./op-graph";
 import { OplogDB } from "./oplog-db.service";
 import { OpRepo } from "./oplog/op.repo";
 import { OplogTables } from "./oplog.tables";
-import { RecordSchema } from "./record.schema";
 
 export type Change = {
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly before: RecordSnapshot | null;
   readonly after: RecordSnapshot;
 };
@@ -41,7 +41,7 @@ export const MergeResult = Data.taggedEnum<MergeResult>();
 
 const clientPrefix = "client:";
 
-export const branchIdFor = (clientId: RecordSchema.Id) => {
+export const branchIdFor = (clientId: Model.RecordId) => {
   return OplogTables.BranchId.make(`${clientPrefix}${clientId}`);
 };
 
@@ -61,9 +61,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       return { baseLocalSeq, mainHeads, clientHeads, clientLocalSeq };
     }, db.transaction);
 
-    const snapshotFor = Effect.fn("ClientBranch.snapshotFor")(function* (
-      clientId: RecordSchema.Id,
-    ) {
+    const snapshotFor = Effect.fn("ClientBranch.snapshotFor")(function* (clientId: Model.RecordId) {
       const branchId = branchIdFor(clientId);
       const base = yield* readBase(branchId);
 
@@ -76,7 +74,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       return { branchId, ...base, draftEdits } as const;
     });
 
-    const fork = Effect.fn("ClientBranch.fork")(function* (clientId: RecordSchema.Id) {
+    const fork = Effect.fn("ClientBranch.fork")(function* (clientId: Model.RecordId) {
       const snapshot = yield* snapshotFor(clientId);
 
       const buffered = yield* OpLogSrcBuffered.make({
@@ -145,7 +143,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
                 const heads = yield* opRepo.findHeads({ branchId: branch.branchId });
                 const hasUnmergedHeads = heads.some((head) => !mainOps.has(head));
 
-                return hasUnmergedHeads ? Option.some(RecordSchema.Id.make(id)) : Option.none();
+                return hasUnmergedHeads ? Option.some(Model.RecordId.make(id)) : Option.none();
               }),
             ).pipe(Effect.map(Array.getSomes));
           }),
@@ -154,7 +152,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       );
     };
 
-    const preview = Effect.fn("ClientBranch.preview")(function* (clientId: RecordSchema.Id) {
+    const preview = Effect.fn("ClientBranch.preview")(function* (clientId: Model.RecordId) {
       const snapshot = yield* snapshotFor(clientId);
 
       // Watch the same cutoffs as the frozen diff, even if an edit arrives during replay.

@@ -1,11 +1,11 @@
+import type * as Model from "@manotes/model";
 import { EnumOptionRepo } from "@manotes/shared/enum-option.repo";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { Stream } from "effect";
 import { BranchRt, createAtomResultStore, createSyncedAtom, MatchTag } from "../../lib";
 import { ArrowUpRightIcon } from "../icons";
 import { Button } from "../ui/button";
 
-export function Link(props: { propId: RecordSchema.Id; onOpen: () => void }) {
+export function Link(props: { propId: Model.RecordId; onOpen: () => void }) {
   const id = createSyncedAtom(() => props.propId);
 
   const state = createAtomResultStore(

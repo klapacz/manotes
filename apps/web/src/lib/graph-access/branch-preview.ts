@@ -1,13 +1,13 @@
+import type * as Model from "@manotes/model";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { Materializer } from "@manotes/shared/materializer.service";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { Context, Effect, Layer, Option } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { SqlLive } from "../db/sql-live";
 import { RtBindings } from "../rt-bindings";
 import { BranchLayer } from "./branch-layer";
 
-export const open = Effect.fn("BranchPreview.open")(function* (clientId: RecordSchema.Id) {
+export const open = Effect.fn("BranchPreview.open")(function* (clientId: Model.RecordId) {
   const branches = yield* ClientBranch.Service;
 
   // Copy main first. The projection can catch up to the reviewed heads, but cannot rewind.

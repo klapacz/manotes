@@ -4,8 +4,7 @@
  *
  * Usage: tsx scripts/generate-demo-graph.ts <output-path>
  */
-import { RecordSchema } from "@manotes/shared/record.schema";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import * as Model from "@manotes/model";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
@@ -22,14 +21,14 @@ import { toLocalDateString } from "@manotes/shared/temporal/utils";
 import { ENTRIES, PAGES, SOURCE_GRAPH_DISPLAY_NAME } from "./demo-content";
 import type { Block, Inline } from "./demo-content";
 
-const pageIds = Record.map(PAGES, () => RecordSchema.Id.make(nanoid()));
+const pageIds = Record.map(PAGES, () => Model.RecordId.make(nanoid()));
 
 const presets = [
   {
     title: "Notes",
     filter: [
       ...StreamSettings.defaultFilter,
-      AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+      Model.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
     ],
     default: true,
   },
@@ -37,7 +36,7 @@ const presets = [
     title: "Pages",
     filter: [
       ...StreamSettings.defaultFilter,
-      AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", true] }),
+      Model.makeFilterExpr.cmp({ val: ["title", "exists", true] }),
     ],
     default: false,
   },
@@ -60,8 +59,8 @@ function blockToJSON(block: Block) {
 function buildPayload(
   blocks: Array<Block>,
   opts?: {
-    preset?: { filter: AttrsSchema.Filter; default: boolean };
-    date?: { recordId: RecordSchema.Id; date: string };
+    preset?: { filter: Model.Filter; default: boolean };
+    date?: { recordId: Model.RecordId; date: string };
   },
 ): Uint8Array<ArrayBufferLike> {
   const yDoc = prosemirrorJSONToYDoc(
@@ -86,7 +85,7 @@ function buildPayload(
               doc: yDoc,
               recordId: opts.date.recordId,
               propId: BuiltinAttrs.dateId,
-              value: AttrsSchema.PropVal.cases.date.make({ val: opts.date.date }),
+              value: Model.PropValue.cases.date.make({ val: opts.date.date }),
             });
           }
         }).pipe(Effect.provide(Attrs.Service.layer)),
@@ -100,7 +99,7 @@ function buildPayload(
 }
 
 function event(
-  recordId: RecordSchema.Id,
+  recordId: Model.RecordId,
   payload: Uint8Array<ArrayBufferLike>,
   createdAt: DateTime.Utc,
 ): GraphBackupSchema.Record {
@@ -124,7 +123,7 @@ for (const [index, preset] of presets.entries()) {
 
   events.push(
     event(
-      RecordSchema.Id.make(nanoid()),
+      Model.RecordId.make(nanoid()),
       buildPayload([{ h1: preset.title }], { preset }),
       createdAt,
     ),
@@ -133,7 +132,7 @@ for (const [index, preset] of presets.entries()) {
 
 // Journal entries: pin the day via builtin:date in the same Yjs update.
 for (const entry of ENTRIES) {
-  const recordId = RecordSchema.Id.make(nanoid());
+  const recordId = Model.RecordId.make(nanoid());
   const createdAt = DateTime.subtract(now, { days: entry.daysAgo });
   const date = toLocalDateString(createdAt);
 

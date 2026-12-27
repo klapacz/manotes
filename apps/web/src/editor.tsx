@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import type { JSX } from "@solidjs/web";
 import "./editor.css";
 
@@ -24,7 +25,6 @@ import { RecordPropGroups } from "./components/record/record-prop-groups";
 import { getProsemirrorXmlFragment } from "@manotes/shared/prosemirror/yjs";
 import BacklinkMenu, { StreamRefMenu, TabMenu } from "./lib/editor/backlink/menu";
 import { Focus } from "./components/record/focus";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { EditorFocus } from "./lib/editor/focus.extension";
 import { EditorAttrs } from "./lib/editor/attrs";
 import { createLinkEdit, LinkMenu } from "./lib/editor/link/menu";
@@ -34,10 +34,10 @@ import { TableControls } from "./lib/editor/table/controls";
 import { EditorSearchHighlight } from "./lib/editor/search-highlight.extension";
 
 type Props = {
-  recordId: RecordSchema.Id;
+  recordId: Model.RecordId;
   attached?: boolean;
   search?: string;
-  backlinksTo?: RecordSchema.Id;
+  backlinksTo?: Model.RecordId;
   style?: JSX.CSSProperties;
 };
 

@@ -1,10 +1,8 @@
+import * as Model from "@manotes/model";
 import { Data, Effect, Match, Option, Record, Result, Stream, type Types, pipe } from "effect";
 import type * as Y from "yjs";
-import { AttrsSchema } from "./attrs.schema";
 import { Attrs } from "./attrs.service";
-import { RecordSchema } from "./record.schema";
 import { PropDef } from "./prop-def.service";
-import { PropRecordRepo } from "./prop-record.repo";
 import { RuleExpect } from "./rule-expect";
 import { RuleMatches } from "./rule-matches";
 
@@ -20,18 +18,18 @@ export type GroupStatus = Data.TaggedEnum<{
 export const GroupStatus = Data.taggedEnum<GroupStatus>();
 
 export type Prop = {
-  readonly propId: RecordSchema.Id;
-  readonly def: Option.Option<PropRecordRepo.Def>;
-  readonly expectation: Option.Option<AttrsSchema.RuleExpectation>;
-  readonly value: Attrs.ValueState<AttrsSchema.PropVal>;
+  readonly propId: Model.RecordId;
+  readonly def: Option.Option<Model.PropDef>;
+  readonly expectation: Option.Option<Model.RuleExpectation>;
+  readonly value: Attrs.ValueState<Model.PropValue>;
 };
 
 export type EditorGroup = Data.TaggedEnum<{
-  Top: { readonly props: Readonly<Record<RecordSchema.Id, Prop>> };
+  Top: { readonly props: Readonly<Record<Model.RecordId, Prop>> };
   Rule: {
-    readonly ruleId: RecordSchema.Id;
+    readonly ruleId: Model.RecordId;
     readonly status: GroupStatus;
-    readonly props: Readonly<Record<RecordSchema.Id, Prop>>;
+    readonly props: Readonly<Record<Model.RecordId, Prop>>;
   };
 }>;
 
@@ -39,26 +37,26 @@ export const EditorGroup = Data.taggedEnum<EditorGroup>();
 
 export type EditorGroups = {
   readonly top: Types.ExtractTag<EditorGroup, "Top">;
-  readonly groups: Readonly<Record<RecordSchema.Id, Types.ExtractTag<EditorGroup, "Rule">>>;
+  readonly groups: Readonly<Record<Model.RecordId, Types.ExtractTag<EditorGroup, "Rule">>>;
 };
 
 type Expected = ReturnType<typeof RuleExpect.reduceExpects>;
 
-type SavedProps = Readonly<Record<RecordSchema.Id, Attrs.ValueState<AttrsSchema.PropVal>>>;
+type SavedProps = Readonly<Record<Model.RecordId, Attrs.ValueState<Model.PropValue>>>;
 
 export type Saved = {
   readonly top: SavedProps;
-  readonly groups: Readonly<Record<RecordSchema.Id, SavedProps>>;
+  readonly groups: Readonly<Record<Model.RecordId, SavedProps>>;
 };
 
 export type Expectations = {
   readonly top: Expected;
   readonly groups: Readonly<
-    Record<RecordSchema.Id, { readonly status: GroupStatus; readonly expects: Expected }>
+    Record<Model.RecordId, { readonly status: GroupStatus; readonly expects: Expected }>
   >;
 };
 
-export function watch(opts: { readonly recordId: RecordSchema.Id; readonly doc: Y.Doc }) {
+export function watch(opts: { readonly recordId: Model.RecordId; readonly doc: Y.Doc }) {
   return Stream.unwrap(
     Effect.gen(function* () {
       const attrs = yield* Attrs.Service;
@@ -81,7 +79,7 @@ export function watch(opts: { readonly recordId: RecordSchema.Id; readonly doc: 
   );
 }
 
-export function collectExpectations(rules: Readonly<Record<RecordSchema.Id, RuleMatches.Rule>>) {
+export function collectExpectations(rules: Readonly<Record<Model.RecordId, RuleMatches.Rule>>) {
   const [matching, unmatched] = Record.partition(rules, (rule) => {
     return Match.value(rule.status).pipe(
       Match.tag("Matching", () => Result.succeed(rule)),
@@ -173,15 +171,15 @@ export function isUnexpected(prop: Prop) {
 export function isRequired(prop: Prop) {
   return (
     Attrs.ValueState.$is("Unset")(prop.value) &&
-    Option.exists(prop.expectation, AttrsSchema.RuleExpectation.guards.required)
+    Option.exists(prop.expectation, Model.RuleExpectation.guards.required)
   );
 }
 
 function reconcileRuleGroup(opts: {
-  readonly ruleId: RecordSchema.Id;
+  readonly ruleId: Model.RecordId;
   readonly saved: SavedProps;
   readonly defs: Attrs.Defs;
-  readonly expectation: Option.Option<Expectations["groups"][RecordSchema.Id]>;
+  readonly expectation: Option.Option<Expectations["groups"][Model.RecordId]>;
 }) {
   const { status, expects } = opts.expectation.pipe(
     Option.match({
@@ -209,7 +207,7 @@ function reconcileProps(opts: {
   const savedProps = Record.map(opts.saved, (value, propId) => ({
     propId,
     def: Record.get(opts.defs, propId),
-    expectation: Option.none<AttrsSchema.RuleExpectation>(),
+    expectation: Option.none<Model.RuleExpectation>(),
     value,
   }));
 

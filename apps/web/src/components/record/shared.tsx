@@ -1,5 +1,5 @@
+import * as Model from "@manotes/model";
 import type { ComponentProps } from "@solidjs/web";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
 import { Filters } from "@manotes/shared/record/filters";
@@ -206,7 +206,7 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
     return openNext(
       PaneSchema.make.stream({
         filter: [
-          AttrsSchema.makeFilterExpr.cmp({
+          Model.makeFilterExpr.cmp({
             val: [["link", "->", props.record.id], "exists", true],
           }),
           Filters.aliases.unarchived.make(),
@@ -221,7 +221,7 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
     return openNext(
       PaneSchema.make.stream({
         filter: [
-          AttrsSchema.makeFilterExpr.cmp({
+          Model.makeFilterExpr.cmp({
             val: [["link", "<-", props.record.id], "exists", true],
           }),
           Filters.aliases.unarchived.make(),
@@ -236,11 +236,11 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
     return openNext(
       PaneSchema.make.stream({
         filter: [
-          AttrsSchema.makeFilterExpr.cmp({
+          Model.makeFilterExpr.cmp({
             val: [
               ["prop", BuiltinAttrs.dateId],
               "=",
-              AttrsSchema.PropVal.cases.date.make({ val: props.record.date }),
+              Model.PropValue.cases.date.make({ val: props.record.date }),
             ],
           }),
           Filters.aliases.unarchived.make(),

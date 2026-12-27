@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { DatabaseSync } from "node:sqlite";
 import { DateTime, Effect, Exit, Schema } from "effect";
 import { Query } from "effect-qb";
@@ -8,8 +9,6 @@ import { Filters } from "../src/db.filters";
 import { OpFilter } from "../src/oplog/op.filter";
 import { OplogTables } from "../src/oplog.tables";
 import { DB } from "../src/db.service";
-import { RecordSchema } from "../src/record.schema";
-import { AttrsSchema } from "../src/attrs.schema";
 import { SqliteJson } from "@manotes/effect-qb-sqlite/json";
 import type { UnknownNodeJSON } from "../src/node-json";
 
@@ -76,7 +75,7 @@ describe("application column codecs", () => {
       const [inserted] = await Effect.runPromise(
         executor.execute(
           Query.insert(Tables.records, {
-            id: RecordSchema.Id.make("note"),
+            id: Model.RecordId.make("note"),
             title: null,
             content,
             text: "body",
@@ -87,7 +86,7 @@ describe("application column codecs", () => {
         ),
       );
 
-      expectTypeOf(inserted!.id).toEqualTypeOf<RecordSchema.Id>();
+      expectTypeOf(inserted!.id).toEqualTypeOf<Model.RecordId>();
       expectTypeOf(inserted!.createdAt).toEqualTypeOf<DateTime.Utc>();
       expectTypeOf(inserted!.content).toEqualTypeOf<UnknownNodeJSON>();
       expect(inserted!.content).toEqual(content);
@@ -212,22 +211,22 @@ describe("application column codecs", () => {
         bytes: "0001FF",
       });
 
-      const value = AttrsSchema.PropVal.cases.number.make({ val: 42 });
+      const value = Model.PropValue.cases.number.make({ val: 42 });
       await Effect.runPromise(
         executor.execute(
           Query.insert(Tables.props).pipe(
             Query.from(
               DB.values(Tables.props, [
                 {
-                  recordId: RecordSchema.Id.make("note"),
-                  path: [RecordSchema.Id.make("rule")],
-                  propId: RecordSchema.Id.make("number"),
+                  recordId: Model.RecordId.make("note"),
+                  path: [Model.RecordId.make("rule")],
+                  propId: Model.RecordId.make("number"),
                   value,
                 },
                 {
-                  recordId: RecordSchema.Id.make("note"),
+                  recordId: Model.RecordId.make("note"),
                   path: [],
-                  propId: RecordSchema.Id.make("null"),
+                  propId: Model.RecordId.make("null"),
                   value: null,
                 },
               ]),
@@ -260,9 +259,9 @@ describe("application column codecs", () => {
   it("decodes rule expectations through columns and rejects invalid stored IDs", async () => {
     await withDatabase(async (database, executor) => {
       const expectation: Tables.RuleExpect = {
-        ruleId: RecordSchema.Id.make("rule"),
-        propId: RecordSchema.Id.make("prop"),
-        value: AttrsSchema.RuleExpectation.cases.required.make({}),
+        ruleId: Model.RecordId.make("rule"),
+        propId: Model.RecordId.make("prop"),
+        value: Model.RuleExpectation.cases.required.make({}),
       };
 
       const rows = await Effect.runPromise(
@@ -274,7 +273,7 @@ describe("application column codecs", () => {
         ),
       );
 
-      expectTypeOf(rows[0]!.propId).toEqualTypeOf<RecordSchema.Id>();
+      expectTypeOf(rows[0]!.propId).toEqualTypeOf<Model.RecordId>();
       expect(rows).toEqual([expectation]);
       expect(database.prepare("SELECT value FROM rule_expects").get()).toEqual({
         value: '{"_tag":"required"}',
@@ -325,7 +324,7 @@ describe("application column codecs", () => {
 
 function checkValueTypes() {
   expectTypeOf<OpFilter.Filter["branchId"]>().toEqualTypeOf<OplogTables.BranchId>();
-  expectTypeOf<OpFilter.Filter["recordId"]>().toEqualTypeOf<RecordSchema.Id>();
+  expectTypeOf<OpFilter.Filter["recordId"]>().toEqualTypeOf<Model.RecordId>();
   // @ts-expect-error Limits apply to the query, not the WHERE clause.
   OpFilter.filter({ limit: 1 });
   const filter: Filters.Optional<OpFilter.Filter> = {};
@@ -346,11 +345,11 @@ function checkValueTypes() {
   // @ts-expect-error Unknown columns are rejected.
   DB.values(OplogTables.op, { ...editInput(), typo: "unknown" });
   DB.values(Tables.props, {
-    recordId: RecordSchema.Id.make("note"),
+    recordId: Model.RecordId.make("note"),
     path: [],
-    propId: RecordSchema.Id.make("number"),
+    propId: Model.RecordId.make("number"),
     value: {
-      ...AttrsSchema.PropVal.cases.number.make({ val: 42 }),
+      ...Model.PropValue.cases.number.make({ val: 42 }),
       // @ts-expect-error JSON fields retain their schema's value types.
       val: "wrong",
     },
@@ -364,7 +363,7 @@ function editInput() {
     id: OplogTables.OpId.make("edit"),
     branchId: OplogTables.BranchId.make("draft"),
     _tag: OplogTables.OpTag.make("edit"),
-    recordId: RecordSchema.Id.make("note"),
+    recordId: Model.RecordId.make("note"),
     payload: new Uint8Array([1, 2]),
     createdAt: DateTime.makeUnsafe("2026-10-15T12:00:00.000Z"),
   };

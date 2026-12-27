@@ -1,10 +1,8 @@
+import * as Model from "@manotes/model";
 import { Array, Option, Schema, pipe } from "effect";
 import { ExpressionAst, Fragment, Json, Query, Scalar, Table, Type } from "effect-qb";
-import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
 import { Tables } from "../db.tables";
-import type { RecordSchema } from "../record.schema";
-import { TemporalSchema } from "../temporal.schema";
 
 // Explicit Scalar + ExpressionAst annotations keep emitted declarations nameable
 // while preserving effect-qb's non-nullable ExpressionOutput inference.
@@ -40,7 +38,7 @@ const topLevelDateProp = Query.select({
 
 export const createdDate: RecordDateScalar = Fragment.expression({
   dbType: Type.text(),
-  schema: TemporalSchema.PlainDateString,
+  schema: Model.PlainDateString,
   nullability: "never",
 })`date(${Tables.records.createdAt}, 'localtime')`;
 
@@ -51,9 +49,9 @@ export const effectiveDate: EffectiveDateScalar = Query.coalesce(
 
 export function resolveEffectiveDate(
   props: ReadonlyArray<{
-    readonly path: readonly RecordSchema.Id[];
-    readonly propId: RecordSchema.Id;
-    readonly value: AttrsSchema.PropVal;
+    readonly path: readonly Model.RecordId[];
+    readonly propId: Model.RecordId;
+    readonly value: Model.PropValue;
   }>,
   fallbackDate: string,
 ): string {
@@ -61,7 +59,7 @@ export function resolveEffectiveDate(
     props,
     Array.findFirst((prop) => prop.path.length === 0 && prop.propId === BuiltinAttrs.dateId),
     Option.map((prop) => prop.value),
-    Option.filter(AttrsSchema.PropVal.guards.date),
+    Option.filter(Model.PropValue.guards.date),
     Option.map((value) => value.val),
     Option.getOrElse(() => fallbackDate),
   );

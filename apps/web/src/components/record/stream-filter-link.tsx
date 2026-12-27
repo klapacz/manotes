@@ -1,4 +1,4 @@
-import type { AttrsSchema } from "@manotes/shared/attrs.schema";
+import type * as Model from "@manotes/model";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { createStreamRefLabel } from "../../lib/editor/stream-ref/extension";
@@ -7,7 +7,7 @@ import { ArrowUpRightIcon } from "../icons";
 import { Button } from "../ui/button";
 
 export function StreamFilterLink(props: {
-  filter: AttrsSchema.Filter | undefined;
+  filter: Model.Filter | undefined;
   source: typeof PaneSchema.Source.Type;
 }) {
   const openNext = PaneNavigate.useOpenNext();

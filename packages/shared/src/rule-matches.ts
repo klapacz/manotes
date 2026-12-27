@@ -1,7 +1,6 @@
-import { AttrsSchema } from "./attrs.schema";
+import * as Model from "@manotes/model";
 import { Data, Effect, Option, Record, Stream } from "effect";
 import { EffectStream } from "./effect/stream";
-import { RecordSchema } from "./record.schema";
 import { RecordRepo } from "./record.repo";
 import { RuleRecord } from "./rule-record.service";
 
@@ -14,7 +13,7 @@ export const MatchStatus = Data.taggedEnum<MatchStatus>();
 
 export type Rule = RuleRecord.Rule & { readonly status: MatchStatus };
 
-export function watch(opts: { readonly recordId: RecordSchema.Id }) {
+export function watch(opts: { readonly recordId: Model.RecordId }) {
   return Stream.unwrap(
     Effect.gen(function* () {
       const ruleRecords = yield* RuleRecord.Service;
@@ -28,7 +27,7 @@ export function watch(opts: { readonly recordId: RecordSchema.Id }) {
             Record.map(rules, (rule) => {
               return records
                 .findPreview([
-                  AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", opts.recordId] }),
+                  Model.makeFilterExpr.cmp({ val: ["id", "=", opts.recordId] }),
                   ...rule.rule_targets,
                 ])
                 .stream.pipe(

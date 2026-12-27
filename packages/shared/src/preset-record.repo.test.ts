@@ -1,10 +1,10 @@
+import * as Model from "@manotes/model";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { PresetRecordRepo } from "./preset-record.repo";
-import { RecordSchema } from "./record.schema";
 
 const makeDef = (id: string, preset_default: boolean): PresetRecordRepo.Def => ({
-  id: RecordSchema.Id.make(id),
+  id: Model.RecordId.make(id),
   title: id,
   preset_filter: [],
   preset_default,

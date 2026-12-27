@@ -1,9 +1,9 @@
+import type * as Model from "@manotes/model";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { linkOptions, type LinkOptions } from "@tanstack/solid-router";
 
 export interface GetOptonsOpts {
-  id: RecordSchema.Id;
+  id: Model.RecordId;
 }
 
 export function getOptions(opts: GetOptonsOpts): LinkOptions {

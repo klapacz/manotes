@@ -1,4 +1,4 @@
-import { RecordSchema } from "../../record.schema";
+import * as Model from "@manotes/model";
 import { Schema } from "effect";
 import {
   defineCommands as defineProsekitCommands,
@@ -7,7 +7,7 @@ import {
 } from "prosekit/core";
 
 export const Attrs = Schema.Struct({
-  id: RecordSchema.Id.annotate({ expected: "a nonempty string backlink id" }),
+  id: Model.RecordId.annotate({ expected: "a nonempty string backlink id" }),
 });
 
 export type Attrs = typeof Attrs.Type;

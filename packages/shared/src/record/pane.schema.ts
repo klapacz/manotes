@@ -1,7 +1,6 @@
+import * as Model from "@manotes/model";
 import { Data, Effect, Schema } from "effect";
 import { nanoid } from "nanoid";
-import { RecordSchema } from "../record.schema";
-import { AttrsSchema } from "../attrs.schema";
 
 const StreamSort = Schema.Literals(["date", "updated"]).pipe(
   Schema.withDecodingDefault(Effect.sync(() => "date" as const)),
@@ -18,9 +17,7 @@ const StreamView = Schema.Literals(["full", "snippets"]).pipe(
 export type StreamView = typeof StreamView.Type;
 
 export const StreamSettings = Schema.Struct({
-  filter: AttrsSchema.Filter.pipe(
-    Schema.withDecodingDefault(Effect.sync((): AttrsSchema.Filter => [])),
-  ),
+  filter: Model.Filter.pipe(Schema.withDecodingDefault(Effect.sync((): Model.Filter => []))),
   sort: StreamSort,
   view: StreamView,
 });
@@ -34,22 +31,22 @@ export type Id = typeof Id.Type;
 const PaneId = Id.pipe(Schema.withDecodingDefaultKey(Effect.sync(makeId)));
 
 export const Source = Schema.TaggedUnion({
-  prop: { id: RecordSchema.Id },
-  rule: { id: RecordSchema.Id },
-  preset: { id: RecordSchema.Id },
+  prop: { id: Model.RecordId },
+  rule: { id: Model.RecordId },
+  preset: { id: Model.RecordId },
 });
 
 export const Pane = Schema.TaggedUnion({
   branches: { paneId: PaneId },
-  branchReview: { paneId: PaneId, clientId: RecordSchema.Id },
+  branchReview: { paneId: PaneId, clientId: Model.RecordId },
   recordings: { paneId: PaneId },
   record: {
     paneId: PaneId,
-    id: RecordSchema.Id,
+    id: Model.RecordId,
   },
   revisions: {
     paneId: PaneId,
-    id: RecordSchema.Id,
+    id: Model.RecordId,
   },
   stream: {
     paneId: PaneId,

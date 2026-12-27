@@ -5,8 +5,6 @@ import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
 
-export { PropDefs as Defs, PropDef as ValidDef, type PropDef as Def } from "@manotes/model";
-
 const decodeDefs = Schema.decodeUnknownEffect(Schema.Array(Model.PropDef));
 
 export class Service extends Context.Service<Service>()("PropRecordRepo.Service", {

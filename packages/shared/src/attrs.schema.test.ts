@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { Result, Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { AttrsSchema } from "./attrs.schema";
@@ -32,12 +33,12 @@ describe("Attrs defaults", () => {
 describe("Attrs property groups", () => {
   it("decodes scalar values and rule groups together", () => {
     const props = {
-      [AttrsSchema.RecordId.make("prop_id:kind")]: AttrsSchema.PropVal.cases.enum.make({
-        val: AttrsSchema.RecordId.make("option_id:task"),
+      [Model.RecordId.make("prop_id:kind")]: Model.PropValue.cases.enum.make({
+        val: Model.RecordId.make("option_id:task"),
       }),
-      [AttrsSchema.RecordId.make("rule_id:task")]: AttrsSchema.PropGroup.make({
+      [Model.RecordId.make("rule_id:task")]: AttrsSchema.PropGroup.make({
         props: {
-          [AttrsSchema.RecordId.make("prop_id:priority")]: AttrsSchema.PropVal.cases.number.make({
+          [Model.RecordId.make("prop_id:priority")]: Model.PropValue.cases.number.make({
             val: 3,
           }),
         },
@@ -63,9 +64,9 @@ describe("Attrs property groups", () => {
 
 describe("Attrs date properties", () => {
   it("decodes canonical YYYY-MM-DD date values and property definitions", () => {
-    const val = AttrsSchema.PropVal.cases.date.make({ val: "2024-02-29" });
+    const val = Model.PropValue.cases.date.make({ val: "2024-02-29" });
     const rawVal = JSON.parse('{"_tag":"date","val":"2024-02-29"}');
-    expect(Schema.decodeUnknownSync(AttrsSchema.PropVal)(rawVal)).toEqual(val);
+    expect(Schema.decodeUnknownSync(Model.PropValue)(rawVal)).toEqual(val);
 
     const expectedDef = AttrsSchema.PropAttrs.cases.date.make({
       prop_type: "date",
@@ -90,6 +91,6 @@ describe("Attrs date properties", () => {
   ])("rejects non-canonical or invalid date value %s", (val) => {
     const raw = JSON.parse(`{"_tag":"date","val":${JSON.stringify(val)}}`);
 
-    expect(Result.isFailure(Schema.decodeUnknownResult(AttrsSchema.PropVal)(raw))).toBe(true);
+    expect(Result.isFailure(Schema.decodeUnknownResult(Model.PropValue)(raw))).toBe(true);
   });
 });

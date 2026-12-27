@@ -1,5 +1,5 @@
+import * as Model from "@manotes/model";
 import { useAtom } from "../../lib/atom-solid";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { Filters } from "@manotes/shared/record/filters";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
@@ -18,10 +18,7 @@ import { StreamFilterLink } from "./stream-filter-link";
 
 import { PaneNavigate } from "../../lib/record/pane.navigate";
 
-export function Links(props: {
-  ruleId: AttrsSchema.RecordId;
-  targets: AttrsSchema.TargetFilter | undefined;
-}) {
+export function Links(props: { ruleId: Model.RecordId; targets: Model.TargetFilter | undefined }) {
   const openNext = PaneNavigate.useOpenNext();
 
   const openInvalid = () => {
@@ -47,9 +44,9 @@ export function Links(props: {
 }
 
 export function Header(props: {
-  ruleId: AttrsSchema.RecordId;
-  filter: StreamSettings.Filter;
-  onDiscard: (filter: StreamSettings.Filter) => void;
+  ruleId: Model.RecordId;
+  filter: Model.Filter;
+  onDiscard: (filter: Model.Filter) => void;
 }) {
   const id = createSyncedAtom(() => props.ruleId);
 
@@ -76,7 +73,7 @@ export function Header(props: {
 
   // Compare schema fields without Solid store internals or cached object comparisons.
   const modified = () => {
-    return !Schema.toEquivalence(AttrsSchema.Filter)(props.filter, savedFilter());
+    return !Schema.toEquivalence(Model.Filter)(props.filter, savedFilter());
   };
 
   const saveChanges = () => {
@@ -144,12 +141,12 @@ const Save = BranchRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordRuleTargets.save")(function* (opts: {
       readonly doc: Y.Doc;
-      readonly targets: AttrsSchema.Filter;
+      readonly targets: Model.Filter;
     }) {
       const attrs = yield* Attrs.Service;
 
       const targets = yield* Schema.decodeEffect(
-        AttrsSchema.Filter.pipe(Schema.decodeTo(AttrsSchema.TargetFilter)),
+        Model.Filter.pipe(Schema.decodeTo(Model.TargetFilter)),
       )(opts.targets);
 
       yield* attrs.setRuleTargets({ doc: opts.doc, targets });

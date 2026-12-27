@@ -1,17 +1,16 @@
+import * as Model from "@manotes/model";
 import { Query } from "effect-qb";
 import { Array, Context, Effect, Layer, Option, Order, Schema, Struct, pipe } from "effect";
-import { AttrsSchema } from "./attrs.schema";
 import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
-import { RecordSchema } from "./record.schema";
 import { RecordFilter } from "./record/filter";
 import { Filters } from "./record/filters";
 
 export const ValidDef = Schema.Struct({
-  id: RecordSchema.Id,
+  id: Model.RecordId,
   title: Schema.NullOr(Schema.String),
-  preset_filter: Schema.NullOr(AttrsSchema.Filter).pipe(Schema.decodeTo(AttrsSchema.Filter)),
+  preset_filter: Schema.NullOr(Model.Filter).pipe(Schema.decodeTo(Model.Filter)),
   preset_default: Schema.Boolean,
 });
 
@@ -36,7 +35,7 @@ export class Service extends Context.Service<Service>()("PresetRecordRepo.Servic
       Query.from(Tables.records),
       Query.where(
         RecordFilter.filterPredicate([
-          AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "preset"] }),
+          Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "preset"] }),
           Filters.aliases.unarchived.make(),
         ]),
       ),

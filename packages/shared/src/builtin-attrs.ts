@@ -1,37 +1,35 @@
+import * as Model from "@manotes/model";
 import { Array, Option } from "effect";
-import { RecordSchema } from "./record.schema";
-import { AttrsSchema } from "./attrs.schema";
-import type { PropRecordRepo } from "./prop-record.repo";
 
-export const archivedId = RecordSchema.Id.make("builtin:archived");
+export const archivedId = Model.RecordId.make("builtin:archived");
 
 export const archived = {
   id: archivedId,
   title: "Archived",
   prop_type: "bool",
-  prop_default: AttrsSchema.PropVal.cases.bool.make({ val: false }),
-} satisfies PropRecordRepo.Def<"bool">;
+  prop_default: Model.PropValue.cases.bool.make({ val: false }),
+} satisfies Model.PropDef<"bool">;
 
-export const dateId = RecordSchema.Id.make("builtin:date");
+export const dateId = Model.RecordId.make("builtin:date");
 
 export const date = {
   id: dateId,
   title: "Date",
   prop_type: "date",
   prop_default: null,
-} satisfies PropRecordRepo.Def<"date">;
+} satisfies Model.PropDef<"date">;
 
-export const defs: readonly PropRecordRepo.Def[] = [archived, date];
+export const defs: readonly Model.PropDef[] = [archived, date];
 
-export function find(id: RecordSchema.Id) {
+export function find(id: Model.RecordId) {
   return Array.findFirst(defs, (def) => def.id === id);
 }
 
-export function isBuiltin(id: RecordSchema.Id) {
+export function isBuiltin(id: Model.RecordId) {
   return Option.isSome(find(id));
 }
 
-export function isHiddenTopProp(id: RecordSchema.Id) {
+export function isHiddenTopProp(id: Model.RecordId) {
   return id === dateId;
 }
 

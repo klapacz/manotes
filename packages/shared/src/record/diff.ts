@@ -1,10 +1,10 @@
+import type * as Model from "@manotes/model";
 import { diffArrays, type ArrayChange } from "diff";
 import { Array, Data, pipe } from "effect";
 import { ChangeSet, simplifyChanges, type TokenEncoder } from "prosemirror-changeset";
 import { Mark, type Fragment, type ProseMirrorNode } from "prosekit/pm/model";
 import { StepMap } from "prosekit/pm/transform";
 import { BacklinkSpec } from "../editor/backlink/spec";
-import type { RecordSchema } from "../record.schema";
 import { diffFields, type RecordSnapshot } from "./diff-fields.internal";
 
 export {
@@ -53,7 +53,7 @@ export const makeBodyDiffSegment = Data.taggedEnum<BodyDiffSegment>();
 export type BodyDiff = {
   readonly hasChanges: boolean;
   readonly segments: readonly BodyDiffSegment[];
-  readonly deletedBacklinkIds: readonly RecordSchema.Id[];
+  readonly deletedBacklinkIds: readonly Model.RecordId[];
 };
 
 type DiffToken = Data.TaggedEnum<{
@@ -312,8 +312,8 @@ function extractInlineFragment(doc: ProseMirrorNode, from: number, to: number): 
   return openStart === 0 && openEnd === 0 ? content : null;
 }
 
-function collectDeletedBacklinkIds(deletions: readonly InlineDeletion[]): RecordSchema.Id[] {
-  const ids: RecordSchema.Id[] = [];
+function collectDeletedBacklinkIds(deletions: readonly InlineDeletion[]): Model.RecordId[] {
+  const ids: Model.RecordId[] = [];
 
   for (const deletion of deletions) {
     deletion.content.forEach((node) => {

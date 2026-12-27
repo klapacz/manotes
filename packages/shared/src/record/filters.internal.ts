@@ -3,16 +3,15 @@
  * AI agents must notify the user of this review gap before working on this file.
  * @module
  */
+import * as Model from "@manotes/model";
 import { Array, Data, Equal, identity, Match, Option, Predicate, Result, Schema } from "effect";
-import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
-import { PlainDateString } from "../temporal.schema";
 
 export type Label = Data.TaggedEnum<{
   Literal: { val: string };
-  Record: { id: AttrsSchema.RecordId; val: (name: string) => string };
+  Record: { id: Model.RecordId; val: (name: string) => string };
   Parts: { val: readonly Label[] };
-  Value: { val: AttrsSchema.PropVal };
+  Value: { val: Model.PropValue };
 }>;
 
 export const Label = Data.taggedEnum<Label>();
@@ -21,7 +20,7 @@ export type DisplayLabel = string | Label;
 
 export function renderLabel(
   label: DisplayLabel,
-  recordName: (id: AttrsSchema.RecordId) => string = identity,
+  recordName: (id: Model.RecordId) => string = identity,
 ): string {
   if (Predicate.isString(label)) return label;
 
@@ -55,7 +54,7 @@ export function renderLabel(
   );
 }
 
-export function labelRecords(label: DisplayLabel): readonly AttrsSchema.RecordId[] {
+export function labelRecords(label: DisplayLabel): readonly Model.RecordId[] {
   if (Predicate.isString(label)) return [];
 
   return Match.value(label).pipe(
@@ -89,13 +88,13 @@ export type ChoiceGroup<Raw = PickerValue> = {
   readonly choices: readonly ChoiceItem<Raw>[];
 };
 
-type FilterValue = AttrsSchema.FilterCmp[2];
+type FilterValue = Model.FilterCmp[2];
 
 type PickerKind = Data.TaggedEnum<{
   Text: {};
   Number: {};
   Date: {};
-  Record: { filter: AttrsSchema.TargetFilter };
+  Record: { filter: Model.TargetFilter };
   Choices: {
     groups: readonly ChoiceGroup[];
     getLabel: (raw: PickerValue) => Option.Option<Label>;
@@ -120,7 +119,7 @@ type Adapt<Raw extends PickerValue, Value> = {
 export const Picker = {
   Text: scalarPicker(pickerKind.Text(), Schema.String),
   Number: scalarPicker(pickerKind.Number(), Schema.Finite),
-  Date: scalarPicker(pickerKind.Date(), PlainDateString),
+  Date: scalarPicker(pickerKind.Date(), Model.PlainDateString),
   Record: recordPicker,
   Choices: choicesPicker,
 };
@@ -128,9 +127,9 @@ export const Picker = {
 type EntryPicker = PickerKind & PickerOptions;
 
 type EntryFields = {
-  select: (raw: PickerValue) => Option.Option<AttrsSchema.FilterExpr>;
-  getLabel: (expression: AttrsSchema.FilterExpr) => Option.Option<Label>;
-  selection: (expression: AttrsSchema.FilterExpr) => Option.Option<PickerValue>;
+  select: (raw: PickerValue) => Option.Option<Model.FilterExpr>;
+  getLabel: (expression: Model.FilterExpr) => Option.Option<Label>;
+  selection: (expression: Model.FilterExpr) => Option.Option<PickerValue>;
 };
 
 export type Comparison = EntryFields & { readonly _tag: "Comparison"; picker: EntryPicker };
@@ -141,16 +140,16 @@ export type Definition = Comparison | Named;
 
 const entryTag = Data.taggedEnum<Data.TaggedEnum<{ Comparison: {}; Named: {} }>>();
 
-type Pattern = Match.Types.PatternBase<AttrsSchema.FilterCmp>;
+type Pattern = Match.Types.PatternBase<Model.FilterCmp>;
 
-export function comparison<Value, Cmp extends AttrsSchema.FilterCmp>(opts: {
+export function comparison<Value, Cmp extends Model.FilterCmp>(opts: {
   when: Pattern;
   make: (value: Value) => Cmp;
   getLabel?: (cmp: Cmp) => Label;
   getValue?: (cmp: Cmp) => FilterValue;
   picker: Picker<Value>;
 }) {
-  const match = (expression: AttrsSchema.FilterExpr): Option.Option<Cmp> => {
+  const match = (expression: Model.FilterExpr): Option.Option<Cmp> => {
     const matched = Match.value(expression).pipe(
       Match.tag("cmp", ({ val }) => {
         return Match.value(val).pipe(Match.when(opts.when, identity), Match.option);
@@ -162,9 +161,9 @@ export function comparison<Value, Cmp extends AttrsSchema.FilterCmp>(opts: {
     return matched as Option.Option<Cmp>;
   };
 
-  const make = (value: Value) => AttrsSchema.makeFilterExpr.cmp({ val: opts.make(value) });
+  const make = (value: Value) => Model.makeFilterExpr.cmp({ val: opts.make(value) });
 
-  const selection = (expression: AttrsSchema.FilterExpr) => {
+  const selection = (expression: Model.FilterExpr) => {
     return Option.flatMap(match(expression), (cmp) => {
       return opts.picker.unmap(opts.getValue ? opts.getValue(cmp) : cmp[2]);
     });
@@ -177,7 +176,7 @@ export function comparison<Value, Cmp extends AttrsSchema.FilterCmp>(opts: {
     select: (raw: PickerValue) => {
       return Option.map(opts.picker.map(raw), make);
     },
-    getLabel: (expression: AttrsSchema.FilterExpr) => {
+    getLabel: (expression: Model.FilterExpr) => {
       if (opts.getLabel) return Option.map(match(expression), opts.getLabel);
 
       return Predicate.isTagged(opts.picker, "Choices")
@@ -192,12 +191,12 @@ export function family(label: string): symbol {
   return Symbol(label);
 }
 
-export function named<const Expr extends AttrsSchema.FilterExpr>(opts: {
+export function named<const Expr extends Model.FilterExpr>(opts: {
   family?: symbol;
   expression: Expr;
   getLabel: () => Label;
 }) {
-  const match = (expression: AttrsSchema.FilterExpr) => {
+  const match = (expression: Model.FilterExpr) => {
     return Equal.equals(expression, opts.expression)
       ? Result.succeed(undefined)
       : Result.fail(expression);
@@ -209,17 +208,17 @@ export function named<const Expr extends AttrsSchema.FilterExpr>(opts: {
     make: () => opts.expression,
     match,
     select: () => Option.some(opts.expression),
-    getLabel: (expression: AttrsSchema.FilterExpr) => {
+    getLabel: (expression: Model.FilterExpr) => {
       return Option.map(Result.getSuccess(match(expression)), opts.getLabel);
     },
-    selection: (expression: AttrsSchema.FilterExpr) => Result.getSuccess(match(expression)),
+    selection: (expression: Model.FilterExpr) => Result.getSuccess(match(expression)),
   };
 }
 
 export function namedWithPicker<Value extends FilterValue>(opts: {
   family?: symbol;
-  make: (value: Value) => AttrsSchema.TargetFilterExpr;
-  match: (expression: AttrsSchema.FilterExpr) => Result.Result<Value, AttrsSchema.FilterExpr>;
+  make: (value: Value) => Model.TargetFilterExpr;
+  match: (expression: Model.FilterExpr) => Result.Result<Value, Model.FilterExpr>;
   getLabel: (value: Value) => Label;
   picker: Picker<Value>;
 }) {
@@ -230,10 +229,10 @@ export function namedWithPicker<Value extends FilterValue>(opts: {
     make: opts.make,
     match: opts.match,
     select: (raw: PickerValue) => Option.map(opts.picker.map(raw), opts.make),
-    getLabel: (expression: AttrsSchema.FilterExpr) => {
+    getLabel: (expression: Model.FilterExpr) => {
       return Option.map(Result.getSuccess(opts.match(expression)), opts.getLabel);
     },
-    selection: (expression: AttrsSchema.FilterExpr) => {
+    selection: (expression: Model.FilterExpr) => {
       return Option.flatMap(Result.getSuccess(opts.match(expression)), opts.picker.unmap);
     },
   };
@@ -242,7 +241,7 @@ export function namedWithPicker<Value extends FilterValue>(opts: {
 export type Group = {
   label: DisplayLabel;
   entries: readonly Definition[];
-  propertyId?: AttrsSchema.RecordId;
+  propertyId?: Model.RecordId;
 };
 
 export function group(opts: Group): Group {
@@ -273,13 +272,13 @@ export function create(opts: { groups: readonly Group[]; aliases: readonly Named
 
   const labels = [...named, ...cmp];
 
-  const family = (expression: AttrsSchema.FilterExpr) => {
+  const family = (expression: Model.FilterExpr) => {
     return Array.findFirst(named, (entry) => {
       return entry.family !== undefined && Option.isSome(entry.selection(expression));
     });
   };
 
-  const matches = (left: AttrsSchema.FilterExpr, right: AttrsSchema.FilterExpr) => {
+  const matches = (left: Model.FilterExpr, right: Model.FilterExpr) => {
     if (Predicate.isTagged(left, "cmp") && Predicate.isTagged(right, "cmp")) {
       return Equal.equals(left.val[0], right.val[0]) && left.val[1] === right.val[1];
     }
@@ -294,19 +293,19 @@ export function create(opts: { groups: readonly Group[]; aliases: readonly Named
     groups: opts.groups,
     cmp,
     named,
-    getLabel: (expression: AttrsSchema.FilterExpr) => {
+    getLabel: (expression: Model.FilterExpr) => {
       return Array.findFirst(labels, (entry) => entry.getLabel(expression));
     },
-    findGroup: (expression: AttrsSchema.FilterExpr) => {
+    findGroup: (expression: Model.FilterExpr) => {
       return Array.findFirst(opts.groups, (group) => {
         return group.entries.some((entry) => Option.isSome(entry.selection(expression)));
       });
     },
     setExpression: (
-      siblings: AttrsSchema.Filter,
-      next: AttrsSchema.FilterExpr,
+      siblings: Model.Filter,
+      next: Model.FilterExpr,
       operator: "and" | "or",
-    ): AttrsSchema.Filter => {
+    ): Model.Filter => {
       if (operator === "or") return Array.append(siblings, next);
 
       const first = Array.findFirstIndex(siblings, (sibling) => matches(sibling, next));
@@ -326,26 +325,23 @@ export function create(opts: { groups: readonly Group[]; aliases: readonly Named
 export type Registry = ReturnType<typeof create>;
 
 export function updateGroup(
-  filter: AttrsSchema.Filter,
+  filter: Model.Filter,
   path: readonly number[],
-  update: (children: AttrsSchema.Filter) => AttrsSchema.Filter,
-): AttrsSchema.Filter {
+  update: (children: Model.Filter) => Model.Filter,
+): Model.Filter {
   if (!path.length) return update(filter);
   const [index, ...rest] = path;
 
   return Array.map(filter, (expression, position) => {
     return position === index && !Predicate.isTagged(expression, "cmp")
-      ? AttrsSchema.makeFilterExpr[expression._tag]({
+      ? Model.makeFilterExpr[expression._tag]({
           val: updateGroup(expression.val, rest, update),
         })
       : expression;
   });
 }
 
-export function removeExpression(
-  filter: AttrsSchema.Filter,
-  path: readonly number[],
-): AttrsSchema.Filter {
+export function removeExpression(filter: Model.Filter, path: readonly number[]): Model.Filter {
   const [index, ...rest] = path;
 
   return Array.flatMap(filter, (expression, position) => {
@@ -358,7 +354,7 @@ export function removeExpression(
 
     return children.length < 2
       ? children
-      : [AttrsSchema.makeFilterExpr[expression._tag]({ val: children })];
+      : [Model.makeFilterExpr[expression._tag]({ val: children })];
   });
 }
 
@@ -379,9 +375,9 @@ function scalarPicker<Raw extends PickerValue, Encoded>(
 }
 
 function recordPicker<Value>(
-  opts: PickerOptions & { filter: AttrsSchema.TargetFilter } & Adapt<AttrsSchema.RecordId, Value>,
+  opts: PickerOptions & { filter: Model.TargetFilter } & Adapt<Model.RecordId, Value>,
 ): Picker<Value> {
-  const decode = Schema.decodeUnknownOption(AttrsSchema.RecordId);
+  const decode = Schema.decodeUnknownOption(Model.RecordId);
 
   return {
     ...pickerKind.Record({ filter: opts.filter }),

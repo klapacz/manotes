@@ -1,22 +1,21 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import * as Model from "@manotes/model";
 import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { PaneCursor } from "./pane.cursor";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Filters } from "@manotes/shared/record/filters";
 
 const decodePane = Schema.decodeUnknownSync(PaneSchema.Pane);
 
-const id = RecordSchema.Id.make("record-a");
+const id = Model.RecordId.make("record-a");
 
 describe("PaneCursor.inputMatches", () => {
   it("matches records by ID and ignores pane identity", () => {
     const input = PaneSchema.make.record({ id });
     expect(PaneCursor.inputMatches(input)(decodePane(input))).toBe(true);
     expect(
-      PaneCursor.inputMatches(PaneSchema.make.record({ id: RecordSchema.Id.make("other") }))(
+      PaneCursor.inputMatches(PaneSchema.make.record({ id: Model.RecordId.make("other") }))(
         decodePane(input),
       ),
     ).toBe(false);
@@ -35,10 +34,10 @@ describe("PaneCursor.inputMatches", () => {
 
   it("compares nested expressions and sort while ignoring display view", () => {
     const filter = [
-      AttrsSchema.makeFilterExpr.or({
+      Model.makeFilterExpr.or({
         val: [
-          AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-          AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] }),
+          Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+          Model.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] }),
         ],
       }),
     ] as const;
@@ -72,7 +71,7 @@ describe("PaneCursor.inputMatches", () => {
     expect(
       PaneCursor.inputMatches({
         ...input,
-        source: PaneSchema.Source.cases.prop.make({ id: RecordSchema.Id.make("other") }),
+        source: PaneSchema.Source.cases.prop.make({ id: Model.RecordId.make("other") }),
       })(pane),
     ).toBe(false);
     expect(

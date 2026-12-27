@@ -1,5 +1,4 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Model from "@manotes/model";
 import { Effect, Exit, flow, Stream, Array, Struct } from "effect";
 import { useEditor } from "@manotes/prosekit-solid";
 import {
@@ -45,9 +44,9 @@ const TAB_REGEX = /\[@([^\]\n]*)$/u;
 const STREAM_REF_REGEX = /\[!([^\]\n]*)$/u;
 
 type BacklinkRecord = {
-  id: RecordSchema.Id;
+  id: Model.RecordId;
   title: string;
-  _tag: AttrsSchema.RecordTag;
+  _tag: Model.RecordTag;
 };
 
 const EMPTY_BACKLINK_RECORDS: BacklinkRecord[] = [];
@@ -68,7 +67,7 @@ const CreateTabRecord = GraphRt.bind((rt) => {
   );
 });
 
-export default function BacklinkMenu(props: { currentRecordId: RecordSchema.Id }) {
+export default function BacklinkMenu(props: { currentRecordId: Model.RecordId }) {
   const editor = useEditor<AppExtension>();
   const onSelect = createBacklinkInsertion(editor);
 
@@ -95,7 +94,7 @@ export default function BacklinkMenu(props: { currentRecordId: RecordSchema.Id }
 
         return RecordRepo.Service.useSync((repo) => {
           return repo.searchPreview([
-            AttrsSchema.makeFilterExpr.cmp({ val: ["body", "contains", query.trim()] }),
+            Model.makeFilterExpr.cmp({ val: ["body", "contains", query.trim()] }),
           ]).stream;
         }).pipe(
           Stream.unwrap,
@@ -331,7 +330,7 @@ function StreamRefMenuItem(props: {
 type AppEditor = ReturnType<typeof useEditor<AppExtension>>;
 
 function createBacklinkInsertion(editor: AppEditor) {
-  const insertBacklink = (id: RecordSchema.Id) => {
+  const insertBacklink = (id: Model.RecordId) => {
     editor().view.focus();
 
     const inserted = editor().commands.insertBacklink({ id });
@@ -347,7 +346,7 @@ function createBacklinkInsertion(editor: AppEditor) {
 
   // Autocomplete emits valueChange and also runs its internal submit handler.
   // Deferring insertion avoids the submit deletion step removing the node.
-  return (id: RecordSchema.Id) => queueMicrotask(() => insertBacklink(id));
+  return (id: Model.RecordId) => queueMicrotask(() => insertBacklink(id));
 }
 
 // The default builder lowercases and strips punctuation; keep what was typed.

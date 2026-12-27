@@ -1,10 +1,9 @@
+import type * as Model from "@manotes/model";
 import type * as Api from "@manotes/api";
 import { Array, Effect, Match, Option, Record, Result, Stream, pipe } from "effect";
-import { AttrsSchema } from "./attrs.schema";
 import { Attrs } from "./attrs.service";
 import { PropValidation } from "./prop-validation";
 import { RecordRepo } from "./record.repo";
-import { RecordSchema } from "./record.schema";
 import { RecordFormat } from "./record/format";
 import { RuleMatches } from "./rule-matches";
 import { RuleProps } from "./rule-props";
@@ -12,7 +11,7 @@ import type * as Y from "yjs";
 
 export const apply = Effect.fn("ExecuteProps.apply")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly op: Api.PropOp;
 }) {
   const attrs = yield* Attrs.Service;
@@ -37,10 +36,10 @@ export const apply = Effect.fn("ExecuteProps.apply")(function* (opts: {
 });
 
 export const readDefault = Effect.fn("ExecuteProps.readDefault")(function* (opts: {
-  readonly type: AttrsSchema.PropValTag | null;
-  readonly value: AttrsSchema.PropVal | null;
-  readonly targets: AttrsSchema.TargetFilter | null;
-  readonly labels: ReadonlyMap<RecordSchema.Id, string>;
+  readonly type: Model.PropType | null;
+  readonly value: Model.PropValue | null;
+  readonly targets: Model.TargetFilter | null;
+  readonly labels: ReadonlyMap<Model.RecordId, string>;
 }) {
   return yield* PropValidation.watch({
     state: PropValidation.valueState({
@@ -64,7 +63,7 @@ export const readSaved = Effect.fn("ExecuteProps.readSaved")(function* (opts: {
     Effect.forEach((row) => {
       return Match.value(row.value).pipe(
         Match.when(null, () => {
-          return Effect.succeed(Attrs.ValueState.Invalid<never, AttrsSchema.PropVal>({}));
+          return Effect.succeed(Attrs.ValueState.Invalid<never, Model.PropValue>({}));
         }),
         Match.orElse((value) => {
           // Each valid link queries SQLite for target existence and scope.
@@ -108,8 +107,8 @@ export const readSaved = Effect.fn("ExecuteProps.readSaved")(function* (opts: {
 export const readGroups = Effect.fn("ExecuteProps.readGroups")(function* (opts: {
   readonly rows: RecordRepo.ListRecord["props"];
   readonly defs: Attrs.Defs;
-  readonly rules: Readonly<Record<RecordSchema.Id, RuleMatches.Rule>>;
-  readonly labels: ReadonlyMap<RecordSchema.Id, string>;
+  readonly rules: Readonly<Record<Model.RecordId, RuleMatches.Rule>>;
+  readonly labels: ReadonlyMap<Model.RecordId, string>;
 }) {
   const saved = yield* readSaved({ rows: opts.rows, defs: opts.defs });
 
@@ -131,8 +130,8 @@ export const readGroups = Effect.fn("ExecuteProps.readGroups")(function* (opts: 
 });
 
 export function toValue(opts: {
-  readonly state: Attrs.ValueState<AttrsSchema.PropVal>;
-  readonly labels: ReadonlyMap<RecordSchema.Id, string>;
+  readonly state: Attrs.ValueState<Model.PropValue>;
+  readonly labels: ReadonlyMap<Model.RecordId, string>;
 }): Api.DisplayValue {
   if (Attrs.ValueState.$is("Unset")(opts.state)) return { state: opts.state, label: null };
 
@@ -150,7 +149,7 @@ export function toValue(opts: {
 
 export function toEntry(opts: {
   readonly prop: RuleProps.Prop;
-  readonly labels: ReadonlyMap<RecordSchema.Id, string>;
+  readonly labels: ReadonlyMap<Model.RecordId, string>;
 }): Api.PropEntry {
   return {
     propId: opts.prop.propId,
@@ -166,7 +165,7 @@ export function toEntry(opts: {
 
 export function toGroups(opts: {
   readonly groups: RuleProps.EditorGroups;
-  readonly labels: ReadonlyMap<RecordSchema.Id, string>;
+  readonly labels: ReadonlyMap<Model.RecordId, string>;
 }): Api.PropGroups {
   return {
     top: Record.collect(opts.groups.top.props, (_, prop) => toEntry({ prop, labels: opts.labels })),

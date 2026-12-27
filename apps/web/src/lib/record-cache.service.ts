@@ -1,5 +1,4 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Model from "@manotes/model";
 import { Cache, Context, Effect, Layer, Option, RcMap, Stream } from "effect";
 import { RecordRepo } from "@manotes/shared/record.repo";
 
@@ -17,13 +16,13 @@ export class Service extends Context.Service<Service>()("RecordCache.Service", {
     // labels at editor boot); the reactive query takes over right after.
     // Consumed at most once per id; expiry mirrors the entry TTL so a seed
     // skipped because its entry was already live can't resurface stale.
-    const seeds = yield* Cache.make<RecordSchema.Id, RecordPreview>({
+    const seeds = yield* Cache.make<Model.RecordId, RecordPreview>({
       capacity: SEED_CACHE_CAPACITY,
       timeToLive: ENTRY_IDLE_TTL,
       lookup: (id) => Effect.die(`Missing record preview seed: ${id}`),
     });
 
-    const takeSeed = Effect.fn("RecordCache.takeSeed")(function* (id: RecordSchema.Id) {
+    const takeSeed = Effect.fn("RecordCache.takeSeed")(function* (id: Model.RecordId) {
       const seed = yield* Cache.getOption(seeds, id);
       yield* Cache.invalidate(seeds, id);
 
@@ -32,10 +31,10 @@ export class Service extends Context.Service<Service>()("RecordCache.Service", {
 
     const entries = yield* RcMap.make({
       idleTimeToLive: ENTRY_IDLE_TTL,
-      lookup: (id: RecordSchema.Id) => {
+      lookup: (id: Model.RecordId) => {
         return Effect.gen(function* () {
           const source = recordRepo.findPreview([
-            AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", id] }),
+            Model.makeFilterExpr.cmp({ val: ["id", "=", id] }),
           ]).stream;
 
           const seed = yield* takeSeed(id);
@@ -64,7 +63,7 @@ export class Service extends Context.Service<Service>()("RecordCache.Service", {
       });
     });
 
-    const changes = Effect.fn("RecordCache.changes")(function* (id: RecordSchema.Id) {
+    const changes = Effect.fn("RecordCache.changes")(function* (id: Model.RecordId) {
       return yield* RcMap.get(entries, id);
     });
 

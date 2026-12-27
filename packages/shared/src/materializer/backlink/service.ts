@@ -1,4 +1,4 @@
-import { RecordSchema } from "../../record.schema";
+import type * as Model from "@manotes/model";
 import { Effect, Layer, Context } from "effect";
 import type { UnknownNodeJSON } from "../../node-json";
 import { collectBacklinkTargetIds } from "./target";
@@ -9,7 +9,7 @@ export class Service extends Context.Service<Service>()("Materializer.Backlink.S
     const repo = yield* BacklinkRepo.Service;
 
     const replaceForSourceRecord = Effect.fn("Materializer.Backlink.replaceForSourceRecord")(
-      function* (options: { sourceId: RecordSchema.Id; content: UnknownNodeJSON }) {
+      function* (options: { sourceId: Model.RecordId; content: UnknownNodeJSON }) {
         yield* repo.replaceForSource(options.sourceId, collectBacklinkTargetIds(options.content));
       },
     );

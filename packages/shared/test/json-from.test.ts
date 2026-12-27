@@ -1,10 +1,9 @@
+import * as Model from "@manotes/model";
 import { DatabaseSync } from "node:sqlite";
 import { DateTime, Effect, Exit, Schema } from "effect";
 import { Column, Query, Table } from "effect-qb";
 import * as Sqlite from "effect-qb/sqlite";
 import { describe, expect, expectTypeOf, it } from "vite-plus/test";
-import { RecordSchema } from "../src/record.schema";
-import { AttrsSchema } from "../src/attrs.schema";
 import { Tables } from "../src/db.tables";
 import { DBUsedTables } from "../src/db.used-tables";
 import { SqliteJson } from "@manotes/effect-qb-sqlite/json";
@@ -12,11 +11,11 @@ import { SqliteJson } from "@manotes/effect-qb-sqlite/json";
 const { jsonArrayFrom, jsonObjectFrom } = SqliteJson.make({});
 
 const parents = Table.make("parents", {
-  id: Column.text().pipe(Column.schema(RecordSchema.Id), Column.primaryKey),
+  id: Column.text().pipe(Column.schema(Model.RecordId), Column.primaryKey),
 });
 
 const children = Table.make("children", {
-  id: Column.text().pipe(Column.schema(RecordSchema.Id), Column.primaryKey),
+  id: Column.text().pipe(Column.schema(Model.RecordId), Column.primaryKey),
   parentId: Column.text(),
   name: Column.text(),
   createdAt: Column.text().pipe(Column.schema(Schema.DateTimeUtcFromString)),
@@ -113,11 +112,11 @@ describe("typed JSON subquery helpers", () => {
         (id, _tag, content, text, createdAt, updatedAt, lastAppliedLocalSeq)
         VALUES ('rule', 'rule', '{}', '', '2026-10-14', '2026-10-14', 0)`);
       const insert = database.prepare("INSERT INTO rule_expects VALUES ('rule', ?, ?)");
-      const required = AttrsSchema.RuleExpectation.cases.required.make({});
+      const required = Model.RuleExpectation.cases.required.make({});
       insert.run("priority", JSON.stringify(required));
       insert.run("ignored", null);
       const rows = await Effect.runPromise(executor.execute(rules));
-      expectTypeOf(rows[0]!.expects[0]!.value).toEqualTypeOf<AttrsSchema.RuleExpectation>();
+      expectTypeOf(rows[0]!.expects[0]!.value).toEqualTypeOf<Model.RuleExpectation>();
       expect(rows).toEqual([
         {
           id: "rule",
@@ -132,7 +131,7 @@ describe("typed JSON subquery helpers", () => {
   it("returns decoded arrays and objects, preserving ordering, limits and empty results", async () => {
     await withDatabase(async (_database, executor) => {
       const rows = await Effect.runPromise(executor.execute(sqliteQuery));
-      expectTypeOf(rows[0]!.id).toEqualTypeOf<RecordSchema.Id>();
+      expectTypeOf(rows[0]!.id).toEqualTypeOf<Model.RecordId>();
       expectTypeOf(rows[1]!.children[0]!.createdAt).toEqualTypeOf<DateTime.Utc>();
       expectTypeOf(rows[1]!.children[0]!.payload.count).toEqualTypeOf<number>();
       expectTypeOf(rows[0]!.firstChild).toEqualTypeOf<Query.ResultRow<typeof childQuery> | null>();
@@ -236,7 +235,7 @@ describe("typed JSON subquery helpers", () => {
 
     const rejectInsert = () => {
       // @ts-expect-error INSERT is not a selectable subquery.
-      jsonArrayFrom(Query.insert(parents, { id: RecordSchema.Id.make("new") }));
+      jsonArrayFrom(Query.insert(parents, { id: Model.RecordId.make("new") }));
     };
 
     expect(rejectInsert).toThrow("JSON helpers currently require a SELECT");

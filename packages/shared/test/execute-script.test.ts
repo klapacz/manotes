@@ -1,15 +1,14 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Api from "@manotes/api";
+import * as Model from "@manotes/model";
 import { Console, Effect, Exit, Result } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { ExecuteApi, type HostApi } from "@manotes/shared/execute-api";
+import type { HostApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import { NodeTestRuntime } from "./node-runtime";
-import { CliList } from "@manotes/shared/list";
 
-const item = CliList.Item.cases.note.make({
+const item = Api.Record.cases.note.make({
   props: { top: [], groups: [] },
-  id: RecordSchema.Id.make("note"),
+  id: Model.RecordId.make("note"),
   title: null,
   text: "First paragraph. Second paragraph.",
   date: "2026-11-08",
@@ -159,12 +158,12 @@ describe("ExecuteScript.run", () => {
     );
 
     expect(api.createRecord).toHaveBeenCalledWith(
-      ExecuteApi.CreateInit.members[0].make({ id: RecordSchema.Id.make("note") }),
+      Api.CreateInit.members[0].make({ id: Model.RecordId.make("note") }),
       [
         {
           kind: "prop.set",
           propId: "builtin:archived",
-          value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+          value: Model.PropValue.cases.bool.make({ val: true }),
         },
       ],
       expect.any(AbortSignal),
@@ -176,7 +175,7 @@ describe("ExecuteScript.run", () => {
           kind: "prop.set",
           propId: "status",
           ruleId: "task",
-          value: AttrsSchema.PropVal.cases.enum.make({ val: RecordSchema.Id.make("done") }),
+          value: Model.PropValue.cases.enum.make({ val: Model.RecordId.make("done") }),
         },
         { kind: "prop.clear", propId: "priority", ruleId: "task" },
       ],
@@ -210,9 +209,9 @@ describe("ExecuteScript.run", () => {
     );
 
     expect(api.createRecord).toHaveBeenCalledWith(
-      ExecuteApi.CreateInit.members[1].make({
-        id: RecordSchema.Id.make("inbox"),
-        preset_filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
+      Api.CreateInit.members[1].make({
+        id: Model.RecordId.make("inbox"),
+        preset_filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] })],
         preset_default: true,
       }),
       [],
@@ -238,10 +237,10 @@ describe("ExecuteScript.run", () => {
     const api = makeApi();
     api.listProps.mockResolvedValue([
       {
-        id: RecordSchema.Id.make("builtin:archived"),
+        id: Model.RecordId.make("builtin:archived"),
         title: "Archived",
         prop_type: "bool",
-        prop_default: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+        prop_default: Model.PropValue.cases.bool.make({ val: false }),
       },
     ]);
     const output: unknown[] = [];
@@ -431,7 +430,7 @@ function makeApi() {
     listProps: vi.fn<HostApi["listProps"]>(async () => []),
     editRecord: vi.fn<HostApi["editRecord"]>(async () => undefined),
     createRecord: vi.fn<HostApi["createRecord"]>(
-      async (init) => init.id ?? RecordSchema.Id.make("generated-id"),
+      async (init) => init.id ?? Model.RecordId.make("generated-id"),
     ),
   };
 }

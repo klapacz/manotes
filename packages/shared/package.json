@@ -110,7 +110,6 @@
     "./schema/port": "./dist/schema/port.mjs",
     "./session/api": "./dist/session/api.mjs",
     "./session/auth": "./dist/session/auth.mjs",
-    "./temporal.schema": "./dist/temporal.schema.mjs",
     "./temporal/utils": "./dist/temporal/utils.mjs",
     "./y-schema": "./dist/y-schema.mjs",
     "./package.json": "./package.json"

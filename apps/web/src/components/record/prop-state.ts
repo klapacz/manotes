@@ -1,4 +1,4 @@
-import type { AttrsSchema } from "@manotes/shared/attrs.schema";
+import type * as Model from "@manotes/model";
 import type { Attrs } from "@manotes/shared/attrs.service";
 import { PropValidation } from "@manotes/shared/prop-validation";
 import { Equal, Result, Stream } from "effect";
@@ -6,8 +6,8 @@ import { createMemo, type Accessor } from "solid-js";
 import { BranchRt } from "../../lib";
 
 export function use(opts: {
-  readonly state: Accessor<Attrs.ValueState<AttrsSchema.PropVal>>;
-  readonly targets: Accessor<AttrsSchema.TargetFilter | undefined>;
+  readonly state: Accessor<Attrs.ValueState<Model.PropValue>>;
+  readonly targets: Accessor<Model.TargetFilter | undefined>;
 }) {
   const input = createMemo(() => ({ state: opts.state(), targets: opts.targets() }), {
     equals: Equal.equals,

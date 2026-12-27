@@ -1,4 +1,4 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
+import * as Model from "@manotes/model";
 import { definePlugin, type PlainExtension } from "prosekit/core";
 import { Schema } from "effect";
 import type { Node } from "prosekit/pm/model";
@@ -6,13 +6,13 @@ import { Plugin, PluginKey } from "prosekit/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "prosekit/pm/view";
 import { BacklinkSpec } from "@manotes/shared/editor/backlink/spec";
 
-type State = { query: string; backlinksTo?: RecordSchema.Id; decorations: DecorationSet };
+type State = { query: string; backlinksTo?: Model.RecordId; decorations: DecorationSet };
 
 const key = new PluginKey<State>("manotes-search-highlight");
 
 const decodeFilter = Schema.decodeUnknownSync(
   Schema.UndefinedOr(
-    Schema.Struct({ query: Schema.String, backlinksTo: Schema.optional(RecordSchema.Id) }),
+    Schema.Struct({ query: Schema.String, backlinksTo: Schema.optional(Model.RecordId) }),
   ),
 );
 
@@ -47,7 +47,7 @@ export function define(): PlainExtension {
   );
 }
 
-export function set(view: EditorView, search: string, backlinksTo?: RecordSchema.Id): void {
+export function set(view: EditorView, search: string, backlinksTo?: Model.RecordId): void {
   const query = foldCase(search.trim());
   const previous = key.getState(view.state);
 
@@ -56,7 +56,7 @@ export function set(view: EditorView, search: string, backlinksTo?: RecordSchema
   view.dispatch(view.state.tr.setMeta(key, { query, backlinksTo }).setMeta("addToHistory", false));
 }
 
-function highlight(doc: Node, query: string, backlinksTo?: RecordSchema.Id): DecorationSet {
+function highlight(doc: Node, query: string, backlinksTo?: Model.RecordId): DecorationSet {
   if (!query && !backlinksTo) return DecorationSet.empty;
 
   const decorations: Decoration[] = [];

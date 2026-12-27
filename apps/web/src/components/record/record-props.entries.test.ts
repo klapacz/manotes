@@ -1,23 +1,22 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import * as Model from "@manotes/model";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { PropDef } from "@manotes/shared/prop-def.service";
-import { PropRecordRepo } from "@manotes/shared/prop-record.repo";
 import { RuleProps } from "@manotes/shared/rule-props";
 import { Option } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { RecordPropsEntries } from "./record-props.entries";
 
-const priority = AttrsSchema.RecordId.make("prop_id:priority");
+const priority = Model.RecordId.make("prop_id:priority");
 
-const other = AttrsSchema.RecordId.make("prop_id:other");
+const other = Model.RecordId.make("prop_id:other");
 
-const ruleId = AttrsSchema.RecordId.make("rule_id:task");
+const ruleId = Model.RecordId.make("rule_id:task");
 
-const recordId = AttrsSchema.RecordId.make("record_id:record");
+const recordId = Model.RecordId.make("record_id:record");
 
-const required = AttrsSchema.RuleExpectation.cases.required.make({});
+const required = Model.RuleExpectation.cases.required.make({});
 
-const def = PropRecordRepo.Defs.number.make({
+const def = Model.PropDefs.number.make({
   id: priority,
   title: "Priority",
   prop_type: "number",
@@ -30,7 +29,7 @@ function prop(value: number): RuleProps.Prop {
     def: Option.some(def),
     expectation: Option.some(required),
     value: Attrs.ValueState.Valid({
-      value: AttrsSchema.PropVal.cases.number.make({ val: value }),
+      value: Model.PropValue.cases.number.make({ val: value }),
     }),
   };
 }
@@ -127,7 +126,7 @@ describe("record menu prop entries", () => {
 
   it("keeps required and unexpected independent of value validation", () => {
     const missing = { ...prop(1), value: Attrs.ValueState.Unset() };
-    const invalid = { ...prop(1), value: Attrs.ValueState.Invalid<never, AttrsSchema.PropVal>({}) };
+    const invalid = { ...prop(1), value: Attrs.ValueState.Invalid<never, Model.PropValue>({}) };
 
     expect(RuleProps.isRequired(missing)).toBe(true);
     expect(RuleProps.isRequired(invalid)).toBe(false);

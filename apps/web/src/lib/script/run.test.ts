@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { BrowserCrypto } from "@effect/platform-browser";
 import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { ExecuteScript } from "@manotes/shared/execute-script";
@@ -6,7 +7,6 @@ import { GraphSyncMessages } from "@manotes/shared/graph-sync/contract/messages"
 import { GraphSyncRelay } from "@manotes/shared/graph-sync/relay";
 import { McpEncryption } from "@manotes/api/mcp/encryption";
 import { McpRelay } from "@manotes/api/mcp/relay";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { Console, Context, Deferred, Effect, Fiber, Layer, Option, Schema } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { BranchService } from "../branch.service";
@@ -54,7 +54,7 @@ const mockBranchServiceLayer = Layer.succeed(
   }),
 );
 
-const clientId = RecordSchema.Id.make("client-a");
+const clientId = Model.RecordId.make("client-a");
 
 const runScript = (source: string, label: string) => {
   return Effect.provide(ScriptRun.run({ clientId, source, label }), mockBranchServiceLayer);
@@ -82,7 +82,7 @@ describe("ScriptRun.run", () => {
 
   it("routes a relay script to the client record whose key matched", async () => {
     mockRun.mockReturnValue(Effect.void);
-    const otherId = RecordSchema.Id.make("client-b");
+    const otherId = Model.RecordId.make("client-b");
     const key = new Uint8Array(32).fill(2);
 
     const clients = Layer.succeed(ClientRecordRepo.Service, {

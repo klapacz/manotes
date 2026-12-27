@@ -1,8 +1,7 @@
+import * as Model from "@manotes/model";
 import { useAtom } from "../../lib/atom-solid";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
-import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Effect, Exit, Predicate, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { createMemo, Show } from "solid-js";
@@ -15,10 +14,7 @@ import { RecordLabel } from "./record-label";
 import { SyncedAttrs } from "../../lib/editor/synced-attrs";
 import { StreamFilterLink } from "./stream-filter-link";
 
-export function Link(props: {
-  propId: AttrsSchema.RecordId;
-  targets: AttrsSchema.TargetFilter | undefined;
-}) {
+export function Link(props: { propId: Model.RecordId; targets: Model.TargetFilter | undefined }) {
   return (
     <StreamFilterLink
       filter={props.targets}
@@ -28,9 +24,9 @@ export function Link(props: {
 }
 
 export function Header(props: {
-  propId: AttrsSchema.RecordId;
-  filter: StreamSettings.Filter;
-  onDiscard: (filter: StreamSettings.Filter) => void;
+  propId: Model.RecordId;
+  filter: Model.Filter;
+  onDiscard: (filter: Model.Filter) => void;
 }) {
   const propId = createSyncedAtom(() => props.propId);
   const [mutation, save] = useAtom(Save, { mode: "promiseExit" });
@@ -52,7 +48,7 @@ export function Header(props: {
   const savedFilter = () => definition()?.targets ?? [];
 
   const modified = () => {
-    return !Schema.toEquivalence(AttrsSchema.Filter)(props.filter, savedFilter());
+    return !Schema.toEquivalence(Model.Filter)(props.filter, savedFilter());
   };
 
   const saveChanges = () => {
@@ -146,12 +142,12 @@ const Save = BranchRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordPropScope.save")(function* (opts: {
       readonly doc: Y.Doc;
-      readonly targets: AttrsSchema.Filter | undefined;
+      readonly targets: Model.Filter | undefined;
     }) {
       const attrs = yield* Attrs.Service;
 
       const targets = yield* Schema.decodeEffect(
-        Schema.UndefinedOr(AttrsSchema.Filter.pipe(Schema.decodeTo(AttrsSchema.TargetFilter))),
+        Schema.UndefinedOr(Model.Filter.pipe(Schema.decodeTo(Model.TargetFilter))),
       )(opts.targets);
 
       yield* attrs.setPropTargets({ doc: opts.doc, targets });

@@ -1,3 +1,4 @@
+import * as Model from "@manotes/model";
 import { Column, Index, PrimaryKey, Table, Type } from "effect-qb";
 import { Effect, Record, Schema } from "effect";
 import { nanoid } from "nanoid";
@@ -21,7 +22,7 @@ const common = {
 };
 
 export const Op = Schema.TaggedUnion({
-  edit: { ...common, recordId: RecordSchema.Id, payload: Schema.Uint8Array },
+  edit: { ...common, recordId: Model.RecordId, payload: Schema.Uint8Array },
   merge: { ...common, recordId: Schema.Null, payload: Schema.Null },
 });
 
@@ -64,7 +65,7 @@ export const op = Table.make("op", {
   commitSeq: Column.int().pipe(Column.nullable, Column.unique),
   branchId: Column.text().pipe(Column.schema(BranchId)),
   _tag: Column.custom(OpTag, Type.text()),
-  recordId: Column.text().pipe(Column.schema(RecordSchema.Id), Column.nullable),
+  recordId: Column.text().pipe(Column.schema(Model.RecordId), Column.nullable),
   payload: Column.blob().pipe(Column.nullable),
   createdAt: Column.text().pipe(Column.schema(Schema.DateTimeUtcFromString)),
 })

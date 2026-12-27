@@ -1,10 +1,10 @@
+import type * as Model from "@manotes/model";
 import { Array, Context, DateTime, Effect, Equal, Layer, Option, Struct } from "effect";
 import { EffectTag } from "./effect/tag";
 import { OplogDB } from "./oplog-db.service";
 import { OplogTables } from "./oplog.tables";
 import { OpRepo } from "./oplog/op.repo";
 import { ParentRepo } from "./oplog/parent.repo";
-import { RecordSchema } from "./record.schema";
 
 export const mainBranchId = OplogTables.BranchId.make("main");
 
@@ -53,7 +53,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
 
     const visibleEdits = Effect.fn("OpGraph.visibleEdits")(function* (range: {
       readonly branchId: OplogTables.BranchId;
-      readonly recordId?: RecordSchema.Id;
+      readonly recordId?: Model.RecordId;
       readonly afterLocalSeq: number;
       readonly upToLocalSeq: number;
     }) {

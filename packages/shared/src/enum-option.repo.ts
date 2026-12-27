@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import { Query } from "effect-qb";
 import { RecordFilter } from "./record/filter";
 import { Context, Effect, Layer } from "effect";
@@ -5,14 +6,13 @@ import { BuiltinAttrs } from "./builtin-attrs";
 import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
-import { RecordSchema } from "./record.schema";
 
 export class Service extends Context.Service<Service>()("EnumOptionRepo.Service", {
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
 
     const listOptions = db.read("EnumOptionRepo.listOptions")((opts: {
-      readonly enum_parent: RecordSchema.Id;
+      readonly enum_parent: Model.RecordId;
     }) => {
       return optionSelect.pipe(
         Query.from(Tables.records),

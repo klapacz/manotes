@@ -2,25 +2,6 @@ import * as Model from "@manotes/model";
 import { Effect, Schema } from "effect";
 import { YSchema } from "./y-schema";
 
-export {
-  Filter,
-  FilterCmp,
-  FilterExpr,
-  LinkTarget,
-  PropValue as PropVal,
-  PropType as PropValTag,
-  RecordId,
-  RecordTag,
-  RuleExpectation,
-  RuleStorage,
-  TargetFilter,
-  TargetFilterCmp,
-  TargetFilterExpr,
-  filterExpr,
-  makeFilterExpr,
-  makeTargetFilterExpr,
-} from "@manotes/model";
-
 export const PropValues = YSchema.Map({
   schema: Schema.Record(Model.RecordId, Model.PropValue),
   key: "propId",

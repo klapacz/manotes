@@ -1,5 +1,5 @@
+import * as Model from "@manotes/model";
 import { useAtom } from "../../lib/atom-solid";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { PropDef } from "@manotes/shared/prop-def.service";
@@ -23,24 +23,24 @@ import { RecordLabel } from "./record-label";
 import { RuleTargets } from "./rule-targets";
 
 export type Snapshot = {
-  readonly rule_storage: AttrsSchema.RuleStorage | undefined;
-  readonly rule_targets: AttrsSchema.TargetFilter | undefined;
+  readonly rule_storage: Model.RuleStorage | undefined;
+  readonly rule_targets: Model.TargetFilter | undefined;
   readonly rule_expects:
-    | Readonly<Record<AttrsSchema.RecordId, AttrsSchema.RuleExpectation | undefined>>
+    | Readonly<Record<Model.RecordId, Model.RuleExpectation | undefined>>
     | undefined;
 };
 
 type Change = Data.TaggedEnum<{
-  Storage: { storage: AttrsSchema.RuleStorage };
-  Set: { propId: AttrsSchema.RecordId; value: AttrsSchema.RuleExpectation };
-  Remove: { propId: AttrsSchema.RecordId };
+  Storage: { storage: Model.RuleStorage };
+  Set: { propId: Model.RecordId; value: Model.RuleExpectation };
+  Remove: { propId: Model.RecordId };
 }>;
 
 const Change = Data.taggedEnum<Change>();
 
 const storageChoices = [
-  AttrsSchema.RuleStorage.cases.top.make({}),
-  AttrsSchema.RuleStorage.cases.group.make({}),
+  Model.RuleStorage.cases.top.make({}),
+  Model.RuleStorage.cases.group.make({}),
 ].map((storage) => ({
   value: storage._tag,
   label: RecordFormat.ruleStorageLabel(storage),
@@ -48,22 +48,22 @@ const storageChoices = [
 }));
 
 const expectationChoices = [
-  AttrsSchema.RuleExpectation.cases.required.make({}),
-  AttrsSchema.RuleExpectation.cases.optional.make({}),
+  Model.RuleExpectation.cases.required.make({}),
+  Model.RuleExpectation.cases.optional.make({}),
 ].map((expectation) => ({
   value: expectation._tag,
   label: RecordFormat.ruleExpectationLabel(expectation),
   expectation,
 }));
 
-export function Root(props: { recordId: AttrsSchema.RecordId; doc: Y.Doc; attrs: Snapshot }) {
+export function Root(props: { recordId: Model.RecordId; doc: Y.Doc; attrs: Snapshot }) {
   const focus = Focus.useNode();
   const [mutation, edit] = useAtom(Edit);
   const expects = () => props.attrs.rule_expects ?? {};
   const change = (change: Change) => edit({ doc: props.doc, change });
 
   const query: QueryEngine.Query<
-    Picker.Choice & { propId: AttrsSchema.RecordId },
+    Picker.Choice & { propId: Model.RecordId },
     unknown,
     PropDef.Service
   > = (request) => {
@@ -209,7 +209,7 @@ export function Root(props: { recordId: AttrsSchema.RecordId; doc: Y.Doc; attrs:
                         change(
                           Change.Set({
                             propId: choice.propId,
-                            value: AttrsSchema.RuleExpectation.cases.required.make({}),
+                            value: Model.RuleExpectation.cases.required.make({}),
                           }),
                         );
                         close();

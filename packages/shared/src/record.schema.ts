@@ -2,8 +2,6 @@ import * as Model from "@manotes/model";
 import { Schema } from "effect";
 import type { UnknownNodeJSON } from "./node-json";
 
-export { RecordId as Id } from "@manotes/model";
-
 export const CreateId = Model.RecordId.pipe(
   Schema.check(
     Schema.makeFilter((id) => {

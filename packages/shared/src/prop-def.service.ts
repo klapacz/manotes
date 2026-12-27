@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import { Context, Effect, flow, Layer, Record } from "effect";
 import { EffectDB } from "./effect-db";
 import { BuiltinAttrs } from "./builtin-attrs";
@@ -17,11 +18,11 @@ export class Service extends Context.Service<Service>()("PropDef.Service", {
   );
 }
 
-export function asRecord(defs: readonly PropRecordRepo.Def[]) {
+export function asRecord(defs: readonly Model.PropDef[]) {
   return Record.fromIterableBy(defs, (def) => def.id);
 }
 
-function withBuiltins(defs: readonly PropRecordRepo.Def[]) {
+function withBuiltins(defs: readonly Model.PropDef[]) {
   return [...BuiltinAttrs.defs, ...defs];
 }
 

@@ -1,13 +1,11 @@
-import type { RecordSchema } from "../record.schema";
+import * as Model from "@manotes/model";
 import { Array, Equal, Match, Option, Record, Schema, pipe } from "effect";
 import { Cast, Fragment, Json, Query, Table, Type } from "effect-qb";
 import { Tables } from "../db.tables";
-import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
 import { DBPredicates } from "../db.predicates.internal";
 import type { RuleRecord } from "../rule-record.service";
 import type { Attrs } from "../attrs.service";
-import type { PropRecordRepo } from "../prop-record.repo";
 import { RecordDateExpr } from "./date-expr.internal";
 import { Filters } from "./filters";
 
@@ -22,12 +20,9 @@ const def = Table.alias(Tables.records, "prop_def");
 
 const saved = Table.alias(Tables.props, "saved_prop");
 
-export function filterPredicate(
-  filter: AttrsSchema.Filter,
-  metadata: Metadata = {},
-): RecordPredicate {
+export function filterPredicate(filter: Model.Filter, metadata: Metadata = {}): RecordPredicate {
   // The root array is an implicit AND; an empty filter matches everything.
-  return Array.reduce<AttrsSchema.FilterExpr, RecordPredicate>(
+  return Array.reduce<Model.FilterExpr, RecordPredicate>(
     filter,
     Query.literal(true),
     (predicate, expression) => {
@@ -36,9 +31,9 @@ export function filterPredicate(
   );
 }
 
-export function titleMatchPredicate(filter: AttrsSchema.Filter): RecordPredicate {
+export function titleMatchPredicate(filter: Model.Filter): RecordPredicate {
   // Ranking is deliberately simpler than filtering: any title search hit gets priority.
-  return Array.reduce<AttrsSchema.FilterExpr, RecordPredicate>(
+  return Array.reduce<Model.FilterExpr, RecordPredicate>(
     filter,
     Query.literal(false),
     (predicate, expression) => {
@@ -62,10 +57,7 @@ export function titleMatchPredicate(filter: AttrsSchema.Filter): RecordPredicate
   );
 }
 
-export function propertyPredicate(
-  propId: RecordSchema.Id,
-  value: AttrsSchema.PropVal,
-): RecordPredicate {
+export function propertyPredicate(propId: Model.RecordId, value: Model.PropValue): RecordPredicate {
   // Stored JSON and defaults need the same typed comparison.
   const comparisons = Match.value(value).pipe(
     Match.tag("number", ({ val }) => ({
@@ -151,14 +143,11 @@ export function propertyPredicate(
   return Query.exists(matching);
 }
 
-function expressionPredicate(
-  expression: AttrsSchema.FilterExpr,
-  metadata: Metadata,
-): RecordPredicate {
+function expressionPredicate(expression: Model.FilterExpr, metadata: Metadata): RecordPredicate {
   return Match.value(expression).pipe(
     Match.tag("and", ({ val }) => filterPredicate(val, metadata)),
     Match.tag("or", ({ val }) => {
-      return Array.reduce<AttrsSchema.FilterExpr, RecordPredicate>(
+      return Array.reduce<Model.FilterExpr, RecordPredicate>(
         val,
         Query.literal(false),
         (predicate, child) => {
@@ -171,24 +160,21 @@ function expressionPredicate(
   );
 }
 
-function comparisonPredicate(
-  comparison: AttrsSchema.FilterCmp,
-  metadata: Metadata,
-): RecordPredicate {
+function comparisonPredicate(comparison: Model.FilterCmp, metadata: Metadata): RecordPredicate {
   return Match.value(comparison).pipe(
-    Match.when(["id", "=", Schema.is(AttrsSchema.RecordId)], ([, , id]) => {
+    Match.when(["id", "=", Schema.is(Model.RecordId)], ([, , id]) => {
       return Query.eq(Tables.records.id, id);
     }),
-    Match.when(["_tag", "=", Schema.is(AttrsSchema.RecordTag)], ([, , tag]) => {
+    Match.when(["_tag", "=", Schema.is(Model.RecordTag)], ([, , tag]) => {
       return Query.eq(Tables.records._tag, tag);
     }),
-    Match.when(["prop_type", "=", Schema.is(AttrsSchema.PropValTag)], ([, , type]) => {
+    Match.when(["prop_type", "=", Schema.is(Model.PropType)], ([, , type]) => {
       return Query.eq(Tables.records.prop_type, type);
     }),
     Match.when(["owned_type", "=", "enum_option"], () => {
       return Query.eq(Tables.records.owned_type, "enum_option");
     }),
-    Match.when(["owned_parent", "=", Schema.is(AttrsSchema.RecordId)], ([, , id]) => {
+    Match.when(["owned_parent", "=", Schema.is(Model.RecordId)], ([, , id]) => {
       return Query.eq(Tables.records.owned_parent, id);
     }),
     Match.when(["title", "exists", Match.boolean], ([, , exists]) => {
@@ -197,23 +183,23 @@ function comparisonPredicate(
     Match.when(["body", "contains", Match.string], ([, , text]) => {
       return containsPredicate(Tables.records.text, text);
     }),
-    Match.when([Schema.is(AttrsSchema.LinkTarget), "exists", true], ([[, direction, id]]) => {
+    Match.when([Schema.is(Model.LinkTarget), "exists", true], ([[, direction, id]]) => {
       return linkPredicate(direction, id);
     }),
     Match.when(
-      [["prop", Schema.is(AttrsSchema.RecordId)], "=", Schema.is(AttrsSchema.PropVal)],
+      [["prop", Schema.is(Model.RecordId)], "=", Schema.is(Model.PropValue)],
       ([[, id], , value]) => {
         return propertyPredicate(id, value);
       },
     ),
     Match.when(
-      [["prop", Schema.is(AttrsSchema.RecordId)], "exists", Match.boolean],
+      [["prop", Schema.is(Model.RecordId)], "exists", Match.boolean],
       ([[, id], , exists]) => {
         return Query.eq(propertyExistsPredicate(id), exists);
       },
     ),
     Match.when(
-      [["prop", Schema.is(AttrsSchema.RecordId)], "violation", Match.boolean],
+      [["prop", Schema.is(Model.RecordId)], "violation", Match.boolean],
       ([[, propId], , violation]) => {
         if (metadata.defs === undefined) return Query.literal(false);
 
@@ -224,7 +210,7 @@ function comparisonPredicate(
         return Query.eq(propertyViolationPredicate(propId, def.value), violation);
       },
     ),
-    Match.when([["rule", Schema.is(AttrsSchema.RecordId)], "violation", true], ([[, ruleId]]) => {
+    Match.when([["rule", Schema.is(Model.RecordId)], "violation", true], ([[, ruleId]]) => {
       return pipe(
         metadata.rules ?? [],
         Array.findFirst((rule) => rule.id === ruleId),
@@ -271,10 +257,7 @@ function ruleViolationPredicate(rule: RuleRecord.Rule): RecordPredicate {
   return Query.and(filterPredicate(rule.rule_targets), missingRequiredProps(rule));
 }
 
-function propertyViolationPredicate(
-  propId: RecordSchema.Id,
-  def: PropRecordRepo.Def,
-): RecordPredicate {
+function propertyViolationPredicate(propId: Model.RecordId, def: Model.PropDef): RecordPredicate {
   const recordsWithInvalidProp = Query.select({ id: saved.recordId }).pipe(
     Query.from(saved),
     Query.where(Query.eq(saved.propId, propId)),
@@ -285,7 +268,7 @@ function propertyViolationPredicate(
   return Query.inSubquery(Tables.records.id, recordsWithInvalidProp);
 }
 
-function savedValueIsInvalid(def: PropRecordRepo.Def) {
+function savedValueIsInvalid(def: Model.PropDef) {
   const wrongType = Query.isDistinctFrom(saved.value._tag.pipe(Json.text), def.prop_type);
 
   const targets = Match.value(def).pipe(
@@ -322,7 +305,7 @@ function missingRequiredProps(rule: RuleRecord.Rule): RecordPredicate {
 
   return pipe(
     rule.expects,
-    Record.filter(AttrsSchema.RuleExpectation.guards.required),
+    Record.filter(Model.RuleExpectation.guards.required),
     Record.keys,
     Array.map((propId) => {
       return Query.select({ id: Tables.props.recordId }).pipe(
@@ -342,7 +325,7 @@ function missingRequiredProps(rule: RuleRecord.Rule): RecordPredicate {
   );
 }
 
-function propertyExistsPredicate(propId: RecordSchema.Id): RecordPredicate {
+function propertyExistsPredicate(propId: Model.RecordId): RecordPredicate {
   // Defaults do not count as assignments. Top-level and grouped rows both count.
   return Query.exists(
     Query.select({ id: Tables.props.recordId }).pipe(
@@ -371,7 +354,7 @@ function containsPredicate(
   })`${column} LIKE ${pattern} ESCAPE '!'`;
 }
 
-function linkPredicate(direction: "->" | "<-", id: RecordSchema.Id): RecordPredicate {
+function linkPredicate(direction: "->" | "<-", id: Model.RecordId): RecordPredicate {
   return Query.exists(
     Query.select({ id: Tables.backlinks.sourceId }).pipe(
       Query.from(Tables.backlinks),
@@ -397,10 +380,10 @@ function linkPredicate(direction: "->" | "<-", id: RecordSchema.Id): RecordPredi
 }
 
 function builtinFallbackPredicate(
-  definition: PropRecordRepo.Def,
-  value: AttrsSchema.PropVal,
+  definition: Model.PropDef,
+  value: Model.PropValue,
 ): RecordPredicate {
-  if (definition.id === BuiltinAttrs.dateId && AttrsSchema.PropVal.guards.date(value)) {
+  if (definition.id === BuiltinAttrs.dateId && Model.PropValue.guards.date(value)) {
     return Query.eq(RecordDateExpr.createdDate, value.val);
   }
 

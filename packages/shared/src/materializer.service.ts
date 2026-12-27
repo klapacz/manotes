@@ -1,4 +1,4 @@
-import { RecordSchema } from "./record.schema";
+import type * as Model from "@manotes/model";
 import { Array, DateTime, Effect, Layer, Option, pipe, Record, Context, Stream } from "effect";
 import * as Y from "yjs";
 import { DB } from "./db.service";
@@ -67,7 +67,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
     });
 
     const materializeRecordUpTo = Effect.fn("MaterializerService.materializeRecordUpTo")(
-      function* (input: { recordId: RecordSchema.Id; upToLocalSeq: number }) {
+      function* (input: { recordId: Model.RecordId; upToLocalSeq: number }) {
         const existing = yield* recordRepo.findById(input.recordId);
         const record = Option.getOrUndefined(existing);
         const afterLocalSeq = record?.lastAppliedLocalSeq ?? 0;

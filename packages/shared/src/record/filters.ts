@@ -1,9 +1,7 @@
+import * as Model from "@manotes/model";
 import { Array, identity, Match, Option, pipe, Result, Schema } from "effect";
-import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
 import type { PresetRecordRepo } from "../preset-record.repo";
-import type { PropRecordRepo } from "../prop-record.repo";
-import { PlainDateString } from "../temporal.schema";
 import {
   type Group,
   type Registry,
@@ -17,22 +15,20 @@ import {
   namedWithPicker,
 } from "./filters.internal";
 
-const expr = AttrsSchema.makeTargetFilterExpr;
+const expr = Model.makeTargetFilterExpr;
 
 const recordType = family("recordType");
 
 // Collapse a preset's filter list into one expression so it can be embedded
 // and recognized as a single named chip (empty -> none, single -> as-is, many -> AND).
-export function presetExpression(
-  filter: AttrsSchema.Filter,
-): Option.Option<AttrsSchema.FilterExpr> {
+export function presetExpression(filter: Model.Filter): Option.Option<Model.FilterExpr> {
   return Array.matchLeft(filter, {
     onEmpty: () => Option.none(),
     onNonEmpty: (head, tail) => {
       return Option.some(
         Array.match(tail, {
           onEmpty: () => head,
-          onNonEmpty: () => AttrsSchema.makeFilterExpr.and({ val: filter }),
+          onNonEmpty: () => Model.makeFilterExpr.and({ val: filter }),
         }),
       );
     },
@@ -40,8 +36,8 @@ export function presetExpression(
 }
 
 export function enumOptionsParent(
-  expression: AttrsSchema.FilterExpr,
-): Result.Result<AttrsSchema.RecordId, AttrsSchema.FilterExpr> {
+  expression: Model.FilterExpr,
+): Result.Result<Model.RecordId, Model.FilterExpr> {
   return Match.value(expression).pipe(
     Match.tag("and", ({ val }) => {
       // Keep the original strict StreamSettings recognizer, including canonical order.
@@ -59,7 +55,7 @@ export function enumOptionsParent(
           [
             ["_tag", "=", "owned"],
             ["owned_type", "=", "enum_option"],
-            ["owned_parent", "=", Schema.is(AttrsSchema.RecordId)],
+            ["owned_parent", "=", Schema.is(Model.RecordId)],
           ],
           (matches) => matches[2][2],
         ),
@@ -73,7 +69,7 @@ export function enumOptionsParent(
 
 export const enumOptions = namedWithPicker({
   family: recordType,
-  make: (id: AttrsSchema.RecordId) => {
+  make: (id: Model.RecordId) => {
     return expr.and({
       val: [
         expr.cmp({ val: ["_tag", "=", "owned"] }),
@@ -87,7 +83,7 @@ export const enumOptions = namedWithPicker({
   picker: Picker.Record({
     label: "Enum options",
     map: identity,
-    unmap: Schema.decodeUnknownOption(AttrsSchema.RecordId),
+    unmap: Schema.decodeUnknownOption(Model.RecordId),
     filter: [
       expr.cmp({ val: ["_tag", "=", "prop"] }),
       expr.cmp({ val: ["prop_type", "=", "enum"] }),
@@ -101,7 +97,7 @@ export const aliases = {
       val: [
         ["prop", BuiltinAttrs.archivedId],
         "=",
-        AttrsSchema.PropVal.cases.bool.make({ val: false }),
+        Model.PropValue.cases.bool.make({ val: false }),
       ],
     }),
     getLabel: () => Label.Literal({ val: "Unarchived" }),
@@ -109,8 +105,8 @@ export const aliases = {
 };
 
 export const ruleViolation = comparison({
-  when: [["rule", Schema.is(AttrsSchema.RecordId)], "violation", true],
-  make: (id: AttrsSchema.RecordId) => [["rule", id], "violation", true] as const,
+  when: [["rule", Schema.is(Model.RecordId)], "violation", true],
+  make: (id: Model.RecordId) => [["rule", id], "violation", true] as const,
   getValue: ([[, id]]) => id,
   getLabel: ([[, id]]) => {
     return Label.Record({ id, val: (name) => `Rule "${name}" violations` });
@@ -119,11 +115,11 @@ export const ruleViolation = comparison({
     label: "Rule violations",
     filter: [expr.cmp({ val: ["_tag", "=", "rule"] }), aliases.unarchived.make()],
     map: identity,
-    unmap: Schema.decodeUnknownOption(AttrsSchema.RecordId),
+    unmap: Schema.decodeUnknownOption(Model.RecordId),
   }),
 });
 
-export function property(definition: PropRecordRepo.Def): Group {
+export function property(definition: Model.PropDef): Group {
   const label = Label.Record({ id: definition.id, val: identity });
 
   const pickerOptions = {
@@ -131,7 +127,7 @@ export function property(definition: PropRecordRepo.Def): Group {
     defaultValue: definition.prop_default?.val,
   };
 
-  const valuePicker: Picker<AttrsSchema.PropVal> = Match.value(definition).pipe(
+  const valuePicker: Picker<Model.PropValue> = Match.value(definition).pipe(
     Match.when({ prop_type: "bool" }, () => {
       return Picker.Choices({
         ...pickerOptions,
@@ -144,10 +140,10 @@ export function property(definition: PropRecordRepo.Def): Group {
             ],
           },
         ],
-        map: (val: boolean) => AttrsSchema.PropVal.cases.bool.make({ val }),
+        map: (val: boolean) => Model.PropValue.cases.bool.make({ val }),
         unmap: (value) => {
           return Option.map(
-            Schema.decodeUnknownOption(AttrsSchema.PropVal.cases.bool)(value),
+            Schema.decodeUnknownOption(Model.PropValue.cases.bool)(value),
             (value) => value.val,
           );
         },
@@ -156,10 +152,10 @@ export function property(definition: PropRecordRepo.Def): Group {
     Match.when({ prop_type: "text" }, () => {
       return Picker.Text({
         ...pickerOptions,
-        map: (val: string) => AttrsSchema.PropVal.cases.text.make({ val }),
+        map: (val: string) => Model.PropValue.cases.text.make({ val }),
         unmap: (value) => {
           return Option.map(
-            Schema.decodeUnknownOption(AttrsSchema.PropVal.cases.text)(value),
+            Schema.decodeUnknownOption(Model.PropValue.cases.text)(value),
             (value) => value.val,
           );
         },
@@ -168,10 +164,10 @@ export function property(definition: PropRecordRepo.Def): Group {
     Match.when({ prop_type: "number" }, () => {
       return Picker.Number({
         ...pickerOptions,
-        map: (val: number) => AttrsSchema.PropVal.cases.number.make({ val }),
+        map: (val: number) => Model.PropValue.cases.number.make({ val }),
         unmap: (value) => {
           return Option.map(
-            Schema.decodeUnknownOption(AttrsSchema.PropVal.cases.number)(value),
+            Schema.decodeUnknownOption(Model.PropValue.cases.number)(value),
             (value) => value.val,
           );
         },
@@ -180,10 +176,10 @@ export function property(definition: PropRecordRepo.Def): Group {
     Match.when({ prop_type: "date" }, () => {
       return Picker.Date({
         ...pickerOptions,
-        map: (val: typeof PlainDateString.Type) => AttrsSchema.PropVal.cases.date.make({ val }),
+        map: (val: typeof Model.PlainDateString.Type) => Model.PropValue.cases.date.make({ val }),
         unmap: (value) => {
           return Option.map(
-            Schema.decodeUnknownOption(AttrsSchema.PropVal.cases.date)(value),
+            Schema.decodeUnknownOption(Model.PropValue.cases.date)(value),
             (value) => value.val,
           );
         },
@@ -193,10 +189,10 @@ export function property(definition: PropRecordRepo.Def): Group {
       return Picker.Record({
         ...pickerOptions,
         filter: def.prop_targets ?? [],
-        map: (val: AttrsSchema.RecordId) => AttrsSchema.PropVal.cases.link.make({ val }),
+        map: (val: Model.RecordId) => Model.PropValue.cases.link.make({ val }),
         unmap: (value) => {
           return Option.map(
-            Schema.decodeUnknownOption(AttrsSchema.PropVal.cases.link)(value),
+            Schema.decodeUnknownOption(Model.PropValue.cases.link)(value),
             (value) => value.val,
           );
         },
@@ -206,10 +202,10 @@ export function property(definition: PropRecordRepo.Def): Group {
       return Picker.Record({
         ...pickerOptions,
         filter: [enumOptions.make(def.id)],
-        map: (val: AttrsSchema.RecordId) => AttrsSchema.PropVal.cases.enum.make({ val }),
+        map: (val: Model.RecordId) => Model.PropValue.cases.enum.make({ val }),
         unmap: (value) => {
           return Option.map(
-            Schema.decodeUnknownOption(AttrsSchema.PropVal.cases.enum)(value),
+            Schema.decodeUnknownOption(Model.PropValue.cases.enum)(value),
             (value) => value.val,
           );
         },
@@ -219,12 +215,8 @@ export function property(definition: PropRecordRepo.Def): Group {
   );
 
   const equals = comparison({
-    when: [
-      ["prop", definition.id],
-      "=",
-      Schema.is(AttrsSchema.PropVal.cases[definition.prop_type]),
-    ],
-    make: (value: AttrsSchema.PropVal) => [["prop", definition.id], "=", value] as const,
+    when: [["prop", definition.id], "=", Schema.is(Model.PropValue.cases[definition.prop_type])],
+    make: (value: Model.PropValue) => [["prop", definition.id], "=", value] as const,
     getLabel: ([, , value]) => {
       return Label.Parts({
         val: [label, Label.Literal({ val: " is " }), Label.Value({ val: value })],
@@ -272,12 +264,12 @@ export const body = comparison({
 });
 
 const kind = comparison({
-  when: ["_tag", "=", Schema.is(AttrsSchema.RecordTag)],
-  make: (value: AttrsSchema.RecordTag) => ["_tag", "=", value] as const,
-  picker: Picker.Choices<AttrsSchema.RecordTag>({
+  when: ["_tag", "=", Schema.is(Model.RecordTag)],
+  make: (value: Model.RecordTag) => ["_tag", "=", value] as const,
+  picker: Picker.Choices<Model.RecordTag>({
     label: "Record kind",
     map: identity,
-    unmap: Schema.decodeUnknownOption(AttrsSchema.RecordTag),
+    unmap: Schema.decodeUnknownOption(Model.RecordTag),
     groups: [
       {
         label: "Record kinds",
@@ -316,8 +308,8 @@ const title = comparison({
 
 const links = (["->", "<-"] as const).map((direction) => {
   return comparison({
-    when: [["link", direction, Schema.is(AttrsSchema.RecordId)], "exists", true],
-    make: (id: AttrsSchema.RecordId) => [["link", direction, id], "exists", true] as const,
+    when: [["link", direction, Schema.is(Model.RecordId)], "exists", true],
+    make: (id: Model.RecordId) => [["link", direction, id], "exists", true] as const,
     getValue: ([[, , id]]) => id,
     getLabel: ([[, , id]]) => {
       return Label.Record({
@@ -328,7 +320,7 @@ const links = (["->", "<-"] as const).map((direction) => {
     picker: Picker.Record({
       label: direction === "->" ? "Links to" : "Links from",
       map: identity,
-      unmap: Schema.decodeUnknownOption(AttrsSchema.RecordId),
+      unmap: Schema.decodeUnknownOption(Model.RecordId),
       filter: [],
     }),
   });
@@ -348,29 +340,29 @@ const ownedType = comparison({
 });
 
 const ownedParent = comparison({
-  when: ["owned_parent", "=", Schema.is(AttrsSchema.RecordId)],
-  make: (id: AttrsSchema.RecordId) => ["owned_parent", "=", id] as const,
+  when: ["owned_parent", "=", Schema.is(Model.RecordId)],
+  make: (id: Model.RecordId) => ["owned_parent", "=", id] as const,
   getLabel: ([, , id]) => Label.Record({ id, val: (name) => `Parent is ${name}` }),
   picker: Picker.Record({
     label: "Parent record",
     filter: [],
     map: identity,
-    unmap: Schema.decodeUnknownOption(AttrsSchema.RecordId),
+    unmap: Schema.decodeUnknownOption(Model.RecordId),
   }),
 });
 
 const propType = comparison({
-  when: ["prop_type", "=", Schema.is(AttrsSchema.PropValTag)],
-  make: (value: AttrsSchema.PropValTag) => ["prop_type", "=", value] as const,
+  when: ["prop_type", "=", Schema.is(Model.PropType)],
+  make: (value: Model.PropType) => ["prop_type", "=", value] as const,
   getLabel: ([, , value]) => Label.Literal({ val: `Property type is ${value}` }),
   picker: Picker.Choices({
     label: "Property type",
     map: identity,
-    unmap: Schema.decodeUnknownOption(AttrsSchema.PropValTag),
+    unmap: Schema.decodeUnknownOption(Model.PropType),
     groups: [
       {
         label: "Property type",
-        choices: AttrsSchema.PropValTag.literals.map((value) => ({ label: value, value })),
+        choices: Model.PropType.literals.map((value) => ({ label: value, value })),
       },
     ],
   }),
@@ -399,7 +391,7 @@ function savedPreset(preset: PresetRecordRepo.Def) {
 
 const hiddenAliases = [aliases.unarchived, enumOptions] as const;
 
-export function fromDefinitions(defs: readonly PropRecordRepo.Def[]) {
+export function fromDefinitions(defs: readonly Model.PropDef[]) {
   return create({
     groups: [...groups, ...defs.map(property)],
     aliases: hiddenAliases,
@@ -434,7 +426,7 @@ export function forStreams(registry: Registry, presets: readonly PresetRecordRep
   });
 }
 
-function propertyValidity(propId: AttrsSchema.RecordId) {
+function propertyValidity(propId: Model.RecordId) {
   return comparison({
     when: [["prop", propId], "violation", Match.boolean],
     make: (violation: boolean) => [["prop", propId], "violation", violation] as const,

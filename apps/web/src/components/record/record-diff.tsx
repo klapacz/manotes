@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import type { JSX } from "@solidjs/web";
 import { EffectStream } from "@manotes/shared/effect/stream";
 import {
@@ -6,7 +7,6 @@ import {
   type RecordSnapshot,
 } from "@manotes/shared/record/diff";
 import { RecordFormat } from "@manotes/shared/record/format";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { Array, Effect, Equivalence, Option, Record, Stream } from "effect";
 import type { ProseMirrorNode } from "prosekit/pm/model";
 import { createMemo, For, Show } from "solid-js";
@@ -195,7 +195,7 @@ function isEmptyDoc(doc: ProseMirrorNode): boolean {
   );
 }
 
-function useBacklinkLabels(ids: () => readonly RecordSchema.Id[]) {
+function useBacklinkLabels(ids: () => readonly Model.RecordId[]) {
   return BranchRt.useStream(() => {
     const targetIds = ids();
 
@@ -224,7 +224,7 @@ function useBacklinkLabels(ids: () => readonly RecordSchema.Id[]) {
   });
 }
 
-const sameIdList = Array.makeEquivalence<RecordSchema.Id>(Equivalence.String);
+const sameIdList = Array.makeEquivalence<Model.RecordId>(Equivalence.String);
 
 function sameSnapshot(a: RecordSnapshot | null, b: RecordSnapshot | null): boolean {
   if (a === b) return true;

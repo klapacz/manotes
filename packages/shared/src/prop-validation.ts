@@ -1,29 +1,29 @@
+import * as Model from "@manotes/model";
 import { Match, Option, Predicate, Stream } from "effect";
-import { AttrsSchema } from "./attrs.schema";
 import { Attrs } from "./attrs.service";
 import { RecordRepo } from "./record.repo";
 
-export function watch<V extends AttrsSchema.PropVal>(opts: {
-  readonly state: Attrs.ValueState<V, AttrsSchema.PropVal>;
-  readonly targets: AttrsSchema.TargetFilter | undefined;
+export function watch<V extends Model.PropValue>(opts: {
+  readonly state: Attrs.ValueState<V, Model.PropValue>;
+  readonly targets: Model.TargetFilter | undefined;
 }) {
   const state = opts.state;
 
-  if (!Predicate.isTagged(state, "Valid") || !AttrsSchema.PropVal.guards.link(state.value)) {
-    return Stream.succeed<Attrs.ValueState<V, AttrsSchema.PropVal>>(state);
+  if (!Predicate.isTagged(state, "Valid") || !Model.PropValue.guards.link(state.value)) {
+    return Stream.succeed<Attrs.ValueState<V, Model.PropValue>>(state);
   }
 
   const value = state.value;
 
   return RecordRepo.Service.useSync((repo) => {
     return repo.findPreview([
-      AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", value.val] }),
+      Model.makeFilterExpr.cmp({ val: ["id", "=", value.val] }),
       ...(opts.targets ?? []),
     ]).stream;
   }).pipe(
     Stream.unwrap,
     // Keep the assignment unchanged; only its displayed validity follows the scope.
-    Stream.map((record): Attrs.ValueState<V, AttrsSchema.PropVal> => {
+    Stream.map((record): Attrs.ValueState<V, Model.PropValue> => {
       return Option.isSome(record) ? state : Attrs.ValueState.Invalid({ value });
     }),
   );
@@ -49,12 +49,12 @@ export function watchEntries(opts: {
 }
 
 export function valueState(opts: {
-  readonly type: Option.Option<AttrsSchema.PropValTag>;
-  readonly value: Option.Option<AttrsSchema.PropVal>;
-}): Attrs.ValueState<AttrsSchema.PropVal> {
+  readonly type: Option.Option<Model.PropType>;
+  readonly value: Option.Option<Model.PropValue>;
+}): Attrs.ValueState<Model.PropValue> {
   return opts.value.pipe(
     Option.map((value) => {
-      if (Option.exists(opts.type, (type) => AttrsSchema.PropVal.guards[type](value))) {
+      if (Option.exists(opts.type, (type) => Model.PropValue.guards[type](value))) {
         return Attrs.ValueState.Valid({ value });
       }
 

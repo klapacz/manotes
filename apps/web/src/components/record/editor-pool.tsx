@@ -1,5 +1,5 @@
+import type * as Model from "@manotes/model";
 import type { JSX } from "@solidjs/web";
-import type { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Option } from "effect";
 import { Data, Deferred, Effect, Exit, RcMap, Scope } from "effect";
@@ -21,7 +21,6 @@ import {
 import { insert } from "@solidjs/web";
 import Editor from "../../editor";
 import { Frame } from "../../lib/frame";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 
 // Pool of persistent editors (corvu createPersistent-style: render once into a
 // detached root that outlives row unmounts, reattach the resolved DOM on
@@ -37,7 +36,7 @@ const SLOT_IDLE_TTL = "7 seconds";
 const PRELOAD_SLICE_BUDGET = "8 millis";
 
 export class EditorBootError extends Data.TaggedError("EditorBootError")<{
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly message: string;
 }> {}
 
@@ -48,21 +47,21 @@ export type Slot = {
 };
 
 export type Pool = {
-  readonly get: (recordId: RecordSchema.Id) => Effect.Effect<Slot, never, Scope.Scope>;
+  readonly get: (recordId: Model.RecordId) => Effect.Effect<Slot, never, Scope.Scope>;
   readonly preload: (
-    recordIds: ReadonlyArray<RecordSchema.Id>,
+    recordIds: ReadonlyArray<Model.RecordId>,
   ) => Effect.Effect<void, EditorBootError, Scope.Scope>;
 };
 
 export const make = Effect.fn("EditorPool.make")(function* (
   owner: Owner | null,
-  filter: Accessor<AttrsSchema.Filter>,
+  filter: Accessor<Model.Filter>,
 ) {
   // Slots are created under the pane's owner so pooled editors keep its contexts
   // (graph runtime, atom registry, RecordLinkScope, router).
   const slots = yield* RcMap.make({
     idleTimeToLive: SLOT_IDLE_TTL,
-    lookup: (recordId: RecordSchema.Id) => {
+    lookup: (recordId: Model.RecordId) => {
       return Effect.acquireRelease(
         Effect.sync(() => {
           if (!owner) throw new Error("EditorPool requires a Solid owner");
@@ -74,12 +73,12 @@ export const make = Effect.fn("EditorPool.make")(function* (
     },
   });
 
-  const get = (recordId: RecordSchema.Id): Effect.Effect<Slot, never, Scope.Scope> => {
+  const get = (recordId: Model.RecordId): Effect.Effect<Slot, never, Scope.Scope> => {
     return RcMap.get(slots, recordId);
   };
 
   const preload = Effect.fn("EditorPool.preload")(function* (
-    recordIds: ReadonlyArray<RecordSchema.Id>,
+    recordIds: ReadonlyArray<Model.RecordId>,
   ) {
     if (recordIds.length === 0) return;
 
@@ -97,7 +96,7 @@ export const make = Effect.fn("EditorPool.make")(function* (
 });
 
 /** Create a pane-owned pool synchronously and close its Effect scope on owner cleanup. */
-export function create(filter: Accessor<AttrsSchema.Filter>): Pool {
+export function create(filter: Accessor<Model.Filter>): Pool {
   const owner = getOwner();
   const scope = Effect.runSync(Scope.make());
   const pool = Effect.runSync(make(owner, filter).pipe(Scope.provide(scope)));
@@ -127,7 +126,7 @@ type PooledSlot = Slot & {
   readonly dispose: () => void;
 };
 
-function createSlot(recordId: RecordSchema.Id, filter: Accessor<AttrsSchema.Filter>): PooledSlot {
+function createSlot(recordId: Model.RecordId, filter: Accessor<Model.Filter>): PooledSlot {
   const ready = Deferred.makeUnsafe<void, EditorBootError>();
 
   return createRoot((dispose) => {

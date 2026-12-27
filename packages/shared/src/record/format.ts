@@ -1,6 +1,6 @@
+import type * as Model from "@manotes/model";
 import type { RecordRepo } from "../record.repo";
 import { DateTime, Match, String } from "effect";
-import { AttrsSchema } from "../attrs.schema";
 import type { RuleProps } from "../rule-props";
 import { Temporal } from "temporal-polyfill";
 
@@ -27,7 +27,7 @@ export function queryLabel(record: RecordPreview, query = ""): string {
   );
 }
 
-export function propValueLabel(value: AttrsSchema.PropVal): string {
+export function propValueLabel(value: Model.PropValue): string {
   return Match.value(value).pipe(
     Match.tag("bool", ({ val }) => (val ? "True" : "False")),
     Match.tag("number", ({ val }) => val.toString()),
@@ -44,7 +44,7 @@ export function propValueLabel(value: AttrsSchema.PropVal): string {
   );
 }
 
-export function kindLabel(tag: AttrsSchema.RecordTag): string | undefined {
+export function kindLabel(tag: Model.RecordTag): string | undefined {
   return Match.value(tag).pipe(
     Match.when("note", () => undefined),
     Match.when("prop", () => "Property"),
@@ -56,7 +56,7 @@ export function kindLabel(tag: AttrsSchema.RecordTag): string | undefined {
   );
 }
 
-export function propTypeLabel(type: AttrsSchema.PropValTag): string {
+export function propTypeLabel(type: Model.PropType): string {
   return Match.value(type).pipe(
     Match.when("text", () => "Text"),
     Match.when("number", () => "Number"),
@@ -68,7 +68,7 @@ export function propTypeLabel(type: AttrsSchema.PropValTag): string {
   );
 }
 
-export function ruleStorageLabel(storage: AttrsSchema.RuleStorage): string {
+export function ruleStorageLabel(storage: Model.RuleStorage): string {
   return Match.value(storage).pipe(
     Match.tag("top", () => "Top level"),
     Match.tag("group", () => "Group"),
@@ -76,7 +76,7 @@ export function ruleStorageLabel(storage: AttrsSchema.RuleStorage): string {
   );
 }
 
-export function ruleExpectationLabel(expectation: AttrsSchema.RuleExpectation): string {
+export function ruleExpectationLabel(expectation: Model.RuleExpectation): string {
   return Match.value(expectation).pipe(
     Match.tag("required", () => "Required"),
     Match.tag("optional", () => "Optional"),

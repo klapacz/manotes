@@ -1,3 +1,5 @@
+import * as Api from "@manotes/api";
+import * as Model from "@manotes/model";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { Attrs } from "@manotes/shared/attrs.service";
@@ -22,7 +24,6 @@ import { ParentRepo } from "@manotes/shared/oplog/parent.repo";
 import { PropDef } from "@manotes/shared/prop-def.service";
 import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { RecordRepo } from "@manotes/shared/record.repo";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { Array, Context, DateTime, Effect, Fiber, Layer, Option, type Scope, Stream } from "effect";
@@ -39,8 +40,8 @@ describe("operation parents and branch heads", () => {
   const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
 
   it("restores a merged edit and keeps the next client edit open for review", async () => {
-    const clientId = RecordSchema.Id.make("research");
-    const recordId = RecordSchema.Id.make("garden");
+    const clientId = Model.RecordId.make("research");
+    const recordId = Model.RecordId.make("garden");
     const sourceGraphDisplayName = "Balcony";
 
     const file = await runTest(
@@ -118,7 +119,7 @@ describe("operation parents and branch heads", () => {
 
         const events = Array.makeBy(1001, (index) => ({
           id: String(index),
-          recordId: RecordSchema.Id.make("garden"),
+          recordId: Model.RecordId.make("garden"),
           createdAt,
           payload: new Uint8Array([0, 0]),
         }));
@@ -182,7 +183,7 @@ describe("operation parents and branch heads", () => {
 
         const e = yield* graph.edit({
           branchId: draft,
-          recordId: RecordSchema.Id.make("another-note"),
+          recordId: Model.RecordId.make("another-note"),
           payload: encodeParagraph("E"),
           createdAt,
         });
@@ -229,8 +230,8 @@ describe("operation parents and branch heads", () => {
         const records = yield* RecordRepo.Service;
         const materializer = yield* Materializer.Service;
         const checkpoint = yield* MaterializationCheckpointRepo.Service;
-        const recordId = RecordSchema.Id.make("note");
-        const otherId = RecordSchema.Id.make("other");
+        const recordId = Model.RecordId.make("note");
+        const otherId = Model.RecordId.make("other");
 
         const a = yield* graph.append({ op: edit("A", main), parentIds: [] });
         const x = yield* graph.append({ op: edit("X", draft), parentIds: [a.id] });
@@ -302,7 +303,7 @@ describe("operation parents and branch heads", () => {
         const log = yield* OpLog.Service;
         const records = yield* RecordRepo.Service;
         const materializer = yield* Materializer.Service;
-        const recordId = RecordSchema.Id.make("note");
+        const recordId = Model.RecordId.make("note");
 
         const a = yield* graph.append({ op: edit("A", main), parentIds: [] });
         const x = yield* graph.append({ op: edit("X", draft), parentIds: [a.id] });
@@ -387,7 +388,7 @@ describe("operation parents and branch heads", () => {
         const parents = yield* ParentRepo.Service;
 
         const note = {
-          recordId: RecordSchema.Id.make("note"),
+          recordId: Model.RecordId.make("note"),
           payload: encodeParagraph("Note"),
           createdAt,
         };
@@ -401,7 +402,7 @@ describe("operation parents and branch heads", () => {
         const graph = yield* OpGraph.Service;
         yield* graph.append({ op: edit("remote", main), parentIds: [] });
 
-        const next = yield* writer.create({ ...note, recordId: RecordSchema.Id.make("other") });
+        const next = yield* writer.create({ ...note, recordId: Model.RecordId.make("other") });
         expect(yield* parents.find(next.id)).toEqual(["local", "remote"]);
         expect(yield* opRepo.findHeads({ branchId: main })).toEqual([next.id]);
       }),
@@ -594,7 +595,7 @@ describe("operation parents and branch heads", () => {
     return OplogTables.NewEdit.make({
       id: OplogTables.OpId.make(id),
       branchId,
-      recordId: RecordSchema.Id.make("note"),
+      recordId: Model.RecordId.make("note"),
       payload: encodeParagraph(id),
       createdAt,
     });
@@ -646,7 +647,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const db = yield* OplogDB.Service;
         const opRepo = yield* OpRepo.Service;
         const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
-        const recordId = RecordSchema.Id.make("note");
+        const recordId = Model.RecordId.make("note");
 
         const edit = yield* writer.create({
           recordId,
@@ -711,7 +712,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const opRepo = yield* OpRepo.Service;
 
         const edit = {
-          recordId: RecordSchema.Id.make("note"),
+          recordId: Model.RecordId.make("note"),
           createdAt: DateTime.makeUnsafe("2026-05-01T10:00:00.000Z"),
           payload: encodeParagraph("Note"),
         };
@@ -762,7 +763,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const writer = yield* OpLogWriter.Service;
         const materializer = yield* Materializer.Service;
         const clients = yield* ClientRecordRepo.Service;
-        const id = RecordSchema.Id.make("alpha");
+        const id = Model.RecordId.make("alpha");
         const key = new Uint8Array(32).fill(1);
 
         const client = yield* Effect.acquireRelease(Effect.sync(RecordDoc.make), (client) => {
@@ -788,8 +789,8 @@ describe("oplog/projection split and buffered OpLog", () => {
       Effect.gen(function* () {
         const branches = yield* ClientBranch.Service;
         const writer = yield* OpLogWriter.Service;
-        const clientId = RecordSchema.Id.make("alpha");
-        const recordId = RecordSchema.Id.make("existing");
+        const clientId = Model.RecordId.make("alpha");
+        const recordId = Model.RecordId.make("existing");
         const createdAt = yield* DateTime.now;
         const pending = branches.streamPending();
 
@@ -831,7 +832,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         expect(later.after.doc.textContent).toContain("Later");
 
         yield* writer.create({
-          recordId: RecordSchema.Id.make("other"),
+          recordId: Model.RecordId.make("other"),
           createdAt,
           payload: encodeParagraph("Other"),
         });
@@ -852,11 +853,11 @@ describe("oplog/projection split and buffered OpLog", () => {
         const graph = yield* OpGraph.Service;
         const log = yield* OpLog.Service;
         const writer = yield* OpLogWriter.Service;
-        const clientId = RecordSchema.Id.make("alpha");
+        const clientId = Model.RecordId.make("alpha");
         const branchId = ClientBranch.branchIdFor(clientId);
         const createdAt = yield* DateTime.now;
-        const recordId = RecordSchema.Id.make("linked");
-        const mainId = RecordSchema.Id.make("existing");
+        const recordId = Model.RecordId.make("linked");
+        const mainId = Model.RecordId.make("existing");
 
         yield* graph.edit({ branchId, recordId, createdAt, payload: encodeParagraph("Draft") });
         yield* writer.create({ recordId: mainId, createdAt, payload: encodeParagraph("Main") });
@@ -892,16 +893,16 @@ describe("oplog/projection split and buffered OpLog", () => {
       Effect.gen(function* () {
         const branches = yield* ClientBranch.Service;
         const writer = yield* OpLogWriter.Service;
-        const clientId = RecordSchema.Id.make("alpha");
+        const clientId = Model.RecordId.make("alpha");
         const preview = yield* branches.preview(clientId);
 
         yield* writer.create({
-          recordId: RecordSchema.Id.make("note"),
+          recordId: Model.RecordId.make("note"),
           createdAt: yield* DateTime.now,
           payload: encodeParagraph("Main"),
         });
         yield* runDraftScript(
-          yield* branches.fork(RecordSchema.Id.make("beta")),
+          yield* branches.fork(Model.RecordId.make("beta")),
           `
           await api.editRecord("note", [{ kind: "body.append", markdown: "Other client" }]);
         `,
@@ -932,8 +933,8 @@ describe("oplog/projection split and buffered OpLog", () => {
         const branches = yield* ClientBranch.Service;
         const log = yield* OpLog.Service;
         const writer = yield* OpLogWriter.Service;
-        const clientId = RecordSchema.Id.make("alpha");
-        const recordId = RecordSchema.Id.make("garden");
+        const clientId = Model.RecordId.make("alpha");
+        const recordId = Model.RecordId.make("garden");
         const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
 
         yield* writer.create({ recordId, createdAt, payload: encodeParagraph("Garden") });
@@ -971,11 +972,11 @@ describe("oplog/projection split and buffered OpLog", () => {
         const branches = yield* ClientBranch.Service;
         const opRepo = yield* OpRepo.Service;
         const parents = yield* ParentRepo.Service;
-        const clientId = RecordSchema.Id.make("alpha");
+        const clientId = Model.RecordId.make("alpha");
         const branchId = ClientBranch.branchIdFor(clientId);
         const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
 
-        const existingId = RecordSchema.Id.make("existing");
+        const existingId = Model.RecordId.make("existing");
 
         const original = yield* writer.create({
           recordId: existingId,
@@ -987,7 +988,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const draft = yield* branches.fork(clientId);
 
         // Concurrent write to oplog after fork must stay invisible to the branch snapshot.
-        const concurrentId = RecordSchema.Id.make("concurrent");
+        const concurrentId = Model.RecordId.make("concurrent");
 
         yield* writer.create({
           recordId: concurrentId,
@@ -1000,7 +1001,7 @@ describe("oplog/projection split and buffered OpLog", () => {
           const beforeList = yield* Effect.promise(() => api.list());
           expect(beforeList.map((item) => item.id)).toEqual([existingId]);
 
-          const noteInit = ExecuteApi.CreateInit.members[0].make({});
+          const noteInit = Api.CreateInit.members[0].make({});
 
           const createdId = yield* Effect.promise(() => {
             return api.createRecord(noteInit, [{ kind: "body.append", markdown: "Draft body" }]);
@@ -1042,9 +1043,9 @@ describe("oplog/projection split and buffered OpLog", () => {
         const opRepo = yield* OpRepo.Service;
         const parents = yield* ParentRepo.Service;
         const graph = yield* OpGraph.Service;
-        const clientId = RecordSchema.Id.make("alpha");
+        const clientId = Model.RecordId.make("alpha");
         const branchId = ClientBranch.branchIdFor(clientId);
-        const recordId = RecordSchema.Id.make("note");
+        const recordId = Model.RecordId.make("note");
         const createdAt = yield* DateTime.now;
 
         const first = yield* branches.fork(clientId);
@@ -1061,7 +1062,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         expect(firstHeads).toHaveLength(1);
 
         const d = yield* writer.create({ recordId, createdAt, payload: encodeParagraph("Main") });
-        const other = yield* branches.fork(RecordSchema.Id.make("beta"));
+        const other = yield* branches.fork(Model.RecordId.make("beta"));
         const otherMarkdown = yield* readDraft(other);
         expect(otherMarkdown).toContain("Main");
         expect(otherMarkdown).not.toContain("Draft");
@@ -1119,11 +1120,11 @@ describe("oplog/projection split and buffered OpLog", () => {
         const writer = yield* OpLogWriter.Service;
         const opRepo = yield* OpRepo.Service;
         const parents = yield* ParentRepo.Service;
-        const recordId = RecordSchema.Id.make("note");
+        const recordId = Model.RecordId.make("note");
         const createdAt = yield* DateTime.now;
         const payload = encodeParagraph("Main");
         const original = yield* writer.create({ recordId, createdAt, payload });
-        const draft = yield* branches.fork(RecordSchema.Id.make("alpha"));
+        const draft = yield* branches.fork(Model.RecordId.make("alpha"));
         yield* Effect.gen(function* () {
           const writer = yield* OpLogWriter.Service;
           yield* writer.create({
@@ -1150,7 +1151,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const scope = yield* Effect.scope;
 
         const open = Effect.fnUntraced(function* (clientId: string) {
-          const fork = yield* branches.fork(RecordSchema.Id.make(clientId));
+          const fork = yield* branches.fork(Model.RecordId.make(clientId));
           const context = yield* Layer.buildWithMemoMap(fork.layer, memoMap, scope);
 
           return {
@@ -1163,7 +1164,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const beta = yield* open("beta");
 
         const edit = yield* alpha.writer.create({
-          recordId: RecordSchema.Id.make("note"),
+          recordId: Model.RecordId.make("note"),
           createdAt: yield* DateTime.now,
           payload: encodeParagraph("Alpha"),
         });
@@ -1180,8 +1181,8 @@ describe("oplog/projection split and buffered OpLog", () => {
         const log = yield* OpLog.Service;
         const writer = yield* OpLogWriter.Service;
         const graph = yield* OpGraph.Service;
-        const branchId = ClientBranch.branchIdFor(RecordSchema.Id.make("alpha"));
-        const recordId = RecordSchema.Id.make("streamed");
+        const branchId = ClientBranch.branchIdFor(Model.RecordId.make("alpha"));
+        const recordId = Model.RecordId.make("streamed");
         const createdAt = yield* DateTime.now;
 
         const previous = yield* graph.edit({

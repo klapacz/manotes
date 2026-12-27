@@ -1,11 +1,11 @@
+import type * as Model from "@manotes/model";
 import { Context, type Effect } from "effect";
 import type { EffectDB } from "./effect-db";
 import type { OpGraph } from "./op-graph";
 import type { OplogTables } from "./oplog.tables";
-import type { RecordSchema } from "./record.schema";
 
 export type Range = {
-  readonly recordId?: RecordSchema.Id;
+  readonly recordId?: Model.RecordId;
   readonly afterLocalSeq: number;
   readonly upToLocalSeq: number;
 };

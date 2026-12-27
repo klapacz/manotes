@@ -1,18 +1,18 @@
+import * as Model from "@manotes/model";
 import { describe, expect, it } from "vite-plus/test";
-import { AttrsSchema } from "./attrs.schema";
 import { RuleExpect } from "./rule-expect";
 
-const priority = AttrsSchema.RecordId.make("prop_id:priority");
+const priority = Model.RecordId.make("prop_id:priority");
 
-const cycle = AttrsSchema.RecordId.make("prop_id:cycle");
+const cycle = Model.RecordId.make("prop_id:cycle");
 
-const task = AttrsSchema.RecordId.make("rule_id:task");
+const task = Model.RecordId.make("rule_id:task");
 
-const important = AttrsSchema.RecordId.make("rule_id:important");
+const important = Model.RecordId.make("rule_id:important");
 
-const required = AttrsSchema.RuleExpectation.cases.required.make({});
+const required = Model.RuleExpectation.cases.required.make({});
 
-const optional = AttrsSchema.RuleExpectation.cases.optional.make({});
+const optional = Model.RuleExpectation.cases.optional.make({});
 
 describe("rule expectation reduction", () => {
   it("returns no expectations for an empty input", () => {

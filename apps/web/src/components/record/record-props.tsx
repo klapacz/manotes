@@ -1,9 +1,8 @@
+import type * as Model from "@manotes/model";
 import { RecordFormat } from "@manotes/shared/record/format";
 import { useAtom } from "../../lib/atom-solid";
-import type { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { RuleProps } from "@manotes/shared/rule-props";
 import { Array, Data, Effect, Exit, Option, Record } from "effect";
 import { Stream } from "effect";
@@ -24,7 +23,7 @@ export type Action = Data.TaggedEnum<{
   OpenProperty: { readonly selection: RecordPropsEntries.Selection };
   SetProperty: {
     readonly selection: RecordPropsEntries.Selection;
-    readonly propVal: AttrsSchema.PropVal;
+    readonly propVal: Model.PropValue;
   };
 }>;
 
@@ -41,11 +40,11 @@ export function query<E, R>(opts: {
 }
 
 export function Menu(props: {
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly doc: Y.Doc;
   readonly selection: RecordPropsEntries.Selection;
   readonly onBack: () => void;
-  readonly onOpenRecord: (id: RecordSchema.Id) => void;
+  readonly onOpenRecord: (id: Model.RecordId) => void;
 }) {
   const state = createAtomResultStore(() => {
     return RecordPropsEntries.byRecord()(props.recordId);
@@ -120,15 +119,15 @@ export function EntryValue(props: { readonly entry: RecordPropsEntries.Entry }) 
 
 export function ValueMenu(props: {
   readonly entry: RecordPropsEntries.Entry;
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
   readonly doc: Y.Doc;
   readonly onBack: () => void;
-  readonly onOpenRecord: (id: RecordSchema.Id) => void;
-  readonly onChanged: (value: AttrsSchema.PropVal | undefined) => void;
+  readonly onOpenRecord: (id: Model.RecordId) => void;
+  readonly onChanged: (value: Model.PropValue | undefined) => void;
 }) {
   const [mutation, edit] = useAtom(Edit, { mode: "promiseExit" });
 
-  const change = async (value: AttrsSchema.PropVal | undefined) => {
+  const change = async (value: Model.PropValue | undefined) => {
     const exit = await edit({
       doc: props.doc,
       recordId: props.recordId,
@@ -207,9 +206,9 @@ export const Edit = BranchRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordRecordProps.edit")(function* (opts: {
       readonly doc: Y.Doc;
-      readonly recordId: RecordSchema.Id;
+      readonly recordId: Model.RecordId;
       readonly selection: RecordPropsEntries.Selection;
-      readonly value: AttrsSchema.PropVal | undefined;
+      readonly value: Model.PropValue | undefined;
     }) {
       const attrs = yield* Attrs.Service;
       const prop = { doc: opts.doc, propId: opts.selection.propId };

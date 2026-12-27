@@ -1,6 +1,5 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import * as Model from "@manotes/model";
 import { Attrs } from "@manotes/shared/attrs.service";
-import { PropRecordRepo } from "@manotes/shared/prop-record.repo";
 import { RuleProps } from "@manotes/shared/rule-props";
 import { Effect, Layer, Option, Stream, SubscriptionRef } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
@@ -30,11 +29,11 @@ vi.mock("@manotes/shared/rule-props", async (importOriginal) => {
   };
 });
 
-const recordId = AttrsSchema.RecordId.make("record_id:shared");
+const recordId = Model.RecordId.make("record_id:shared");
 
-const propId = AttrsSchema.RecordId.make("prop_id:priority");
+const propId = Model.RecordId.make("prop_id:priority");
 
-const def = PropRecordRepo.Defs.number.make({
+const def = Model.PropDefs.number.make({
   id: propId,
   title: "Priority",
   prop_type: "number",
@@ -51,7 +50,7 @@ function snapshot(value: number) {
             def: Option.some(def),
             expectation: Option.none(),
             value: Attrs.ValueState.Valid({
-              value: AttrsSchema.PropVal.cases.number.make({ val: value }),
+              value: Model.PropValue.cases.number.make({ val: value }),
             }),
           },
         },

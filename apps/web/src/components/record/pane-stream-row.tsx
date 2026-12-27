@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import type { RecordRepo } from "@manotes/shared/record.repo";
 import { useAtomValue } from "../../lib/atom-solid";
 import { AsyncResult } from "effect/reactivity";
@@ -7,7 +8,6 @@ import {
   MatchAsyncResult,
   MatchTag,
   RecordCache,
-  RecordSchema,
   BranchRt,
   createAtomStore,
   createSyncedAtom,
@@ -22,7 +22,7 @@ import { VirtualList } from "../../lib/virtual-list";
 
 export type Row = RecordStream.ListItem;
 
-export function Root(props: { row: Row; onClearDraft: (id: RecordSchema.Id) => void }) {
+export function Root(props: { row: Row; onClearDraft: (id: Model.RecordId) => void }) {
   return (
     <MatchTag
       when={props.row}

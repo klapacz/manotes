@@ -1,5 +1,5 @@
+import type * as Model from "@manotes/model";
 import type { JSX } from "@solidjs/web";
-import type { AttrsSchema } from "@manotes/shared/attrs.schema";
 import type {
   FieldChange,
   FieldLabel,
@@ -166,7 +166,7 @@ function DiffRowLayout(props: { change: FieldChange }): JSX.Element {
   );
 }
 
-function FilterLabel(props: { filter: AttrsSchema.Filter }): JSX.Element {
+function FilterLabel(props: { filter: Model.Filter }): JSX.Element {
   const label = createStreamRefLabel(() => ({
     ...StreamSettings.defaultDisplay,
     filter: props.filter,

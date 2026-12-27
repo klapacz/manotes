@@ -1,6 +1,5 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import type * as Model from "@manotes/model";
 import { Attrs } from "@manotes/shared/attrs.service";
-import type { RecordSchema } from "@manotes/shared/record.schema";
 import { RuleProps } from "@manotes/shared/rule-props";
 import { Data, Option, Record, pipe } from "effect";
 import { Atom, AsyncResult } from "effect/reactivity";
@@ -8,8 +7,8 @@ import { BranchRt } from "../../lib/branch-rt";
 import { LivePropsAtom } from "../../lib/live-props.atom";
 
 export type Selection = Data.TaggedEnum<{
-  Top: { readonly propId: RecordSchema.Id };
-  Rule: { readonly ruleId: RecordSchema.Id; readonly propId: RecordSchema.Id };
+  Top: { readonly propId: Model.RecordId };
+  Rule: { readonly ruleId: Model.RecordId; readonly propId: Model.RecordId };
 }>;
 
 export const Selection = Data.taggedEnum<Selection>();
@@ -19,7 +18,7 @@ export type Entry = RuleProps.Prop & {
 };
 
 export const byRecord = BranchRt.bind(() => {
-  return Atom.family((recordId: RecordSchema.Id) => {
+  return Atom.family((recordId: Model.RecordId) => {
     return Atom.map(LivePropsAtom.byRecord()(recordId), (result) => {
       return AsyncResult.map(result, ({ groups, defs }) => {
         return includeUnusedDefs({ groups, defs, recordId });
@@ -31,7 +30,7 @@ export const byRecord = BranchRt.bind(() => {
 export function includeUnusedDefs(opts: {
   readonly groups: RuleProps.EditorGroups;
   readonly defs: Attrs.Defs;
-  readonly recordId: RecordSchema.Id;
+  readonly recordId: Model.RecordId;
 }) {
   const additional = pipe(
     opts.defs,
@@ -43,7 +42,7 @@ export function includeUnusedDefs(opts: {
       return {
         propId: def.id,
         def: Option.some(def),
-        expectation: Option.none<AttrsSchema.RuleExpectation>(),
+        expectation: Option.none<Model.RuleExpectation>(),
         value: Attrs.ValueState.Unset(),
       };
     }),

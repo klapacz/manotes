@@ -1,5 +1,5 @@
+import * as Model from "@manotes/model";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { DB } from "@manotes/shared/db.service";
@@ -30,15 +30,15 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import * as Y from "yjs";
 import { NodeTestRuntime } from "./node-runtime";
 
-const priority = AttrsSchema.RecordId.make("prop_id:priority");
+const priority = Model.RecordId.make("prop_id:priority");
 
-const cycle = AttrsSchema.RecordId.make("prop_id:cycle");
+const cycle = Model.RecordId.make("prop_id:cycle");
 
-const task = AttrsSchema.RecordId.make("rule_id:task");
+const task = Model.RecordId.make("rule_id:task");
 
-const recordId = AttrsSchema.RecordId.make("record_id:issue");
+const recordId = Model.RecordId.make("record_id:issue");
 
-const required = AttrsSchema.RuleExpectation.cases.required.make({});
+const required = Model.RuleExpectation.cases.required.make({});
 
 describe("reactive rule props pipeline", () => {
   it("loads rule expectations and the limited list with matches in two queries", async () => {
@@ -48,8 +48,8 @@ describe("reactive rule props pipeline", () => {
         const records = yield* RecordRepo.Service;
         const ruleRecords = yield* RuleRecord.Service;
         const sql = yield* SqlClient.SqlClient;
-        const otherId = AttrsSchema.RecordId.make("record_id:other");
-        const otherRuleId = AttrsSchema.RecordId.make("rule_id:other");
+        const otherId = Model.RecordId.make("record_id:other");
+        const otherRuleId = Model.RecordId.make("rule_id:other");
 
         yield* save(yield* makeDoc(), recordId);
         yield* save(yield* makeDoc(), otherId);
@@ -57,7 +57,7 @@ describe("reactive rule props pipeline", () => {
         const rule = yield* makeDoc();
         yield* attrs.initializeRule({
           doc: rule,
-          targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", recordId] })],
+          targets: [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", recordId] })],
         });
         yield* attrs.setRuleExpectation({ doc: rule, propId: priority, value: required });
         yield* save(rule, task);
@@ -65,7 +65,7 @@ describe("reactive rule props pipeline", () => {
         const other = yield* makeDoc();
         yield* attrs.initializeRule({
           doc: other,
-          targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", otherId] })],
+          targets: [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", otherId] })],
         });
         yield* save(other, otherRuleId);
 
@@ -84,9 +84,9 @@ describe("reactive rule props pipeline", () => {
         ]);
 
         const manyRules = Array.from({ length: 1001 }, (_, index) => ({
-          id: AttrsSchema.RecordId.make(`unused-rule:${index}`),
+          id: Model.RecordId.make(`unused-rule:${index}`),
           title: null,
-          rule_storage: AttrsSchema.RuleStorage.cases.top.make({}),
+          rule_storage: Model.RuleStorage.cases.top.make({}),
           rule_targets: [],
           expects: {},
         }));
@@ -105,15 +105,15 @@ describe("reactive rule props pipeline", () => {
     await runIntegration(
       Effect.gen(function* () {
         const attrs = yield* Attrs.Service;
-        const outside = AttrsSchema.RecordId.make("record_id:aaa-outside");
-        const complete = AttrsSchema.RecordId.make("record_id:complete");
-        const value = AttrsSchema.PropVal.cases.number.make({ val: 1 });
+        const outside = Model.RecordId.make("record_id:aaa-outside");
+        const complete = Model.RecordId.make("record_id:complete");
+        const value = Model.PropValue.cases.number.make({ val: 1 });
         const definition = yield* makeDoc();
         yield* attrs.initializeProp({ doc: definition, defaultValue: value });
         yield* save(definition, priority);
 
         const rule = yield* makeDoc();
-        const target = AttrsSchema.makeTargetFilterExpr;
+        const target = Model.makeTargetFilterExpr;
         yield* attrs.initializeRule({
           doc: rule,
           targets: [
@@ -127,13 +127,13 @@ describe("reactive rule props pipeline", () => {
         });
         yield* attrs.setRuleStorage({
           doc: rule,
-          storage: AttrsSchema.RuleStorage.cases.group.make({}),
+          storage: Model.RuleStorage.cases.group.make({}),
         });
         yield* attrs.setRuleExpectation({ doc: rule, propId: priority, value: required });
         yield* attrs.setRuleExpectation({
           doc: rule,
           propId: cycle,
-          value: AttrsSchema.RuleExpectation.cases.optional.make({}),
+          value: Model.RuleExpectation.cases.optional.make({}),
         });
         yield* save(rule, task);
         yield* save(yield* makeNote(), outside);
@@ -151,9 +151,9 @@ describe("reactive rule props pipeline", () => {
         const doc = yield* makeNote();
         yield* save(doc, recordId);
 
-        const expr = AttrsSchema.makeFilterExpr;
+        const expr = Model.makeFilterExpr;
 
-        const listInvalid = (ruleId: AttrsSchema.RecordId) => {
+        const listInvalid = (ruleId: Model.RecordId) => {
           return CliList.list({
             filter: [
               expr.and({
@@ -172,7 +172,7 @@ describe("reactive rule props pipeline", () => {
 
         yield* attrs.setRuleStorage({
           doc: rule,
-          storage: AttrsSchema.RuleStorage.cases.top.make({}),
+          storage: Model.RuleStorage.cases.top.make({}),
         });
         yield* save(rule, task);
         expect(yield* listInvalid(task)).toEqual([complete]);
@@ -185,9 +185,9 @@ describe("reactive rule props pipeline", () => {
     await runIntegration(
       Effect.gen(function* () {
         const attrs = yield* Attrs.Service;
-        const otherRecord = AttrsSchema.RecordId.make("record_id:other");
-        const otherRule = AttrsSchema.RecordId.make("rule_id:other");
-        const filter = [AttrsSchema.makeFilterExpr.cmp({ val: ["rules", "violation", true] })];
+        const otherRecord = Model.RecordId.make("record_id:other");
+        const otherRule = Model.RecordId.make("rule_id:other");
+        const filter = [Model.makeFilterExpr.cmp({ val: ["rules", "violation", true] })];
 
         const listViolations = () => {
           return CliList.list({ filter }).pipe(Effect.map((rows) => rows.map((row) => row.id)));
@@ -206,7 +206,7 @@ describe("reactive rule props pipeline", () => {
               const doc = yield* makeDoc();
               yield* attrs.initializeRule({
                 doc,
-                targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", targetId] })],
+                targets: [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", targetId] })],
               });
               yield* attrs.setRuleExpectation({ doc, propId: priority, value: required });
               yield* save(doc, ruleId);
@@ -223,7 +223,7 @@ describe("reactive rule props pipeline", () => {
             doc,
             recordId: ruleId,
             propId: BuiltinAttrs.archivedId,
-            value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+            value: Model.PropValue.cases.bool.make({ val: true }),
           });
           yield* save(doc, ruleId);
           expect(yield* listViolations()).not.toContain(targetId);
@@ -242,16 +242,16 @@ describe("reactive rule props pipeline", () => {
         const definition = yield* makeDoc();
         yield* attrs.initializeProp({
           doc: definition,
-          defaultValue: AttrsSchema.PropVal.cases.number.make({ val: 0 }),
+          defaultValue: Model.PropValue.cases.number.make({ val: 0 }),
         });
         yield* save(definition, priority);
 
-        const valid = AttrsSchema.RecordId.make("record_id:aaa-valid");
-        const missing = AttrsSchema.RecordId.make("record_id:bbb-unset");
-        const grouped = AttrsSchema.RecordId.make("record_id:zzz-grouped");
-        const unavailable = AttrsSchema.RecordId.make("prop_id:unavailable");
-        const zero = AttrsSchema.PropVal.cases.number.make({ val: 0 });
-        const wrong = AttrsSchema.PropVal.cases.text.make({ val: "old type" });
+        const valid = Model.RecordId.make("record_id:aaa-valid");
+        const missing = Model.RecordId.make("record_id:bbb-unset");
+        const grouped = Model.RecordId.make("record_id:zzz-grouped");
+        const unavailable = Model.RecordId.make("prop_id:unavailable");
+        const zero = Model.PropValue.cases.number.make({ val: 0 });
+        const wrong = Model.PropValue.cases.text.make({ val: "old type" });
         const validDoc = yield* makeNote();
         yield* attrs.setProp({ doc: validDoc, recordId: valid, propId: priority, value: zero });
         yield* save(validDoc, valid);
@@ -277,9 +277,9 @@ describe("reactive rule props pipeline", () => {
         });
         yield* save(group, grouped);
 
-        const expr = AttrsSchema.makeFilterExpr;
+        const expr = Model.makeFilterExpr;
 
-        const invalid = (propId: AttrsSchema.RecordId) => {
+        const invalid = (propId: Model.RecordId) => {
           return expr.cmp({ val: [["prop", propId], "violation", true] });
         };
 
@@ -316,7 +316,7 @@ describe("reactive rule props pipeline", () => {
           doc: definition,
           recordId: priority,
           propId: BuiltinAttrs.archivedId,
-          value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+          value: Model.PropValue.cases.bool.make({ val: true }),
         });
         yield* save(definition, priority);
 
@@ -332,19 +332,19 @@ describe("reactive rule props pipeline", () => {
     await runIntegration(
       Effect.gen(function* () {
         const attrs = yield* Attrs.Service;
-        const assignee = AttrsSchema.RecordId.make("prop_id:assignee");
-        const status = AttrsSchema.RecordId.make("prop_id:status");
-        const target = AttrsSchema.RecordId.make("record_id:person");
-        const active = AttrsSchema.RecordId.make("option_id:active");
-        const archived = AttrsSchema.RecordId.make("option_id:archived");
-        const foreign = AttrsSchema.RecordId.make("option_id:foreign");
-        const absent = AttrsSchema.RecordId.make("record_id:absent");
+        const assignee = Model.RecordId.make("prop_id:assignee");
+        const status = Model.RecordId.make("prop_id:status");
+        const target = Model.RecordId.make("record_id:person");
+        const active = Model.RecordId.make("option_id:active");
+        const archived = Model.RecordId.make("option_id:archived");
+        const foreign = Model.RecordId.make("option_id:foreign");
+        const absent = Model.RecordId.make("record_id:absent");
         const link = yield* makeDoc();
         yield* attrs.initializeProp({ doc: link });
         yield* attrs.setPropType({ doc: link, type: "link" });
         yield* attrs.setPropTargets({
           doc: link,
-          targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", target] })],
+          targets: [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", target] })],
         });
         yield* save(link, assignee);
         const enumeration = yield* makeDoc();
@@ -366,7 +366,7 @@ describe("reactive rule props pipeline", () => {
               doc,
               recordId: id,
               propId: BuiltinAttrs.archivedId,
-              value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              value: Model.PropValue.cases.bool.make({ val: true }),
             });
           }
 
@@ -382,28 +382,26 @@ describe("reactive rule props pipeline", () => {
         ];
 
         for (const input of assignments) {
-          const id = AttrsSchema.RecordId.make(input.name);
+          const id = Model.RecordId.make(input.name);
           const doc = yield* makeNote();
           yield* attrs.setProp({
             doc,
             recordId: id,
             propId: assignee,
-            value: AttrsSchema.PropVal.cases.link.make({ val: input.link }),
+            value: Model.PropValue.cases.link.make({ val: input.link }),
           });
           yield* attrs.setProp({
             doc,
             recordId: id,
             propId: status,
-            value: AttrsSchema.PropVal.cases.enum.make({ val: input.option }),
+            value: Model.PropValue.cases.enum.make({ val: input.option }),
           });
           yield* save(doc, id);
         }
 
-        const listInvalid = (propId: AttrsSchema.RecordId) => {
+        const listInvalid = (propId: Model.RecordId) => {
           return CliList.list({
-            filter: [
-              AttrsSchema.makeFilterExpr.cmp({ val: [["prop", propId], "violation", true] }),
-            ],
+            filter: [Model.makeFilterExpr.cmp({ val: [["prop", propId], "violation", true] })],
           }).pipe(Effect.map((rows) => rows.map((row) => row.id)));
         };
 
@@ -430,18 +428,18 @@ describe("reactive rule props pipeline", () => {
         const rule = yield* makeDoc();
         yield* attrs.initializeRule({
           doc: rule,
-          targets: [AttrsSchema.makeTargetFilterExpr.cmp({ val: ["id", "=", recordId] })],
+          targets: [Model.makeTargetFilterExpr.cmp({ val: ["id", "=", recordId] })],
         });
         yield* attrs.setRuleExpectation({ doc: rule, propId: priority, value: required });
         yield* save(rule, task);
         yield* save(yield* makeNote(), recordId);
 
         const query: RecordRepo.StreamListQuery = {
-          filter: [AttrsSchema.makeFilterExpr.cmp({ val: [["rule", task], "violation", true] })],
+          filter: [Model.makeFilterExpr.cmp({ val: [["rule", task], "violation", true] })],
           sort: "updated",
         };
 
-        const latest = yield* SubscriptionRef.make<readonly AttrsSchema.RecordId[] | undefined>(
+        const latest = yield* SubscriptionRef.make<readonly Model.RecordId[] | undefined>(
           undefined,
         );
 
@@ -454,7 +452,7 @@ describe("reactive rule props pipeline", () => {
           Effect.forkChild,
         );
 
-        const expectIds = (ids: readonly AttrsSchema.RecordId[]) => {
+        const expectIds = (ids: readonly Model.RecordId[]) => {
           return Effect.gen(function* () {
             yield* SubscriptionRef.changes(latest).pipe(
               Stream.filter(Equal.equals(ids)),
@@ -472,7 +470,7 @@ describe("reactive rule props pipeline", () => {
           doc: rule,
           recordId: task,
           propId: BuiltinAttrs.archivedId,
-          value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+          value: Model.PropValue.cases.bool.make({ val: true }),
         });
         yield* save(rule, task);
         yield* expectIds([]);
@@ -499,7 +497,7 @@ describe("reactive rule props pipeline", () => {
         const definition = yield* makeDoc();
         yield* attrs.initializeProp({
           doc: definition,
-          defaultValue: AttrsSchema.PropVal.cases.number.make({ val: 0 }),
+          defaultValue: Model.PropValue.cases.number.make({ val: 0 }),
         });
         yield* save(definition, priority);
 
@@ -507,7 +505,7 @@ describe("reactive rule props pipeline", () => {
         yield* attrs.initializeRule({ doc: rule, targets: recordsFilter() });
         yield* attrs.setRuleStorage({
           doc: rule,
-          storage: AttrsSchema.RuleStorage.cases.group.make({}),
+          storage: Model.RuleStorage.cases.group.make({}),
         });
         yield* attrs.setRuleExpectation({ doc: rule, propId: priority, value: required });
         yield* save(rule, task);
@@ -518,9 +516,9 @@ describe("reactive rule props pipeline", () => {
         group.set("_tag", "group");
         const values = new Y.Map<unknown>();
         group.set("props", values);
-        values.set(priority, AttrsSchema.PropVal.cases.number.make({ val: 1 }));
+        values.set(priority, Model.PropValue.cases.number.make({ val: 1 }));
         props.set(task, group);
-        props.set("prop_id:custom", AttrsSchema.PropVal.cases.bool.make({ val: true }));
+        props.set("prop_id:custom", Model.PropValue.cases.bool.make({ val: true }));
         yield* save(doc, recordId);
 
         const before = Y.encodeStateAsUpdate(doc);
@@ -534,29 +532,29 @@ describe("reactive rule props pipeline", () => {
         });
 
         expect(Record.keys(initial.groups)).toEqual([task]);
-        expect(initial.top.props[AttrsSchema.RecordId.make("prop_id:custom")]).toMatchObject({
+        expect(initial.top.props[Model.RecordId.make("prop_id:custom")]).toMatchObject({
           expectation: Option.none(),
           value: Attrs.ValueState.Invalid({
-            value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+            value: Model.PropValue.cases.bool.make({ val: true }),
           }),
         });
         expect(Y.encodeStateAsUpdate(doc)).toEqual(before);
 
         // A supported value of the wrong type remains visible as Invalid.
-        const wrongType = AttrsSchema.PropVal.cases.bool.make({ val: true });
+        const wrongType = Model.PropValue.cases.bool.make({ val: true });
         values.set(priority, wrongType);
         yield* waitFor(latest, (groups) => hasPropValueState(groups, task, priority, "Invalid"));
         expect(values.get(priority)).toEqual(wrongType);
 
-        values.set(priority, AttrsSchema.PropVal.cases.number.make({ val: 2 }));
+        values.set(priority, Model.PropValue.cases.number.make({ val: 2 }));
         yield* waitFor(latest, (groups) => hasPropValueState(groups, task, priority, "Valid"));
 
         // Target changes stop expectations but retain the saved group's values.
         yield* attrs.setRuleTargets({
           doc: rule,
           targets: [
-            AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-            AttrsSchema.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] }),
+            Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+            Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] }),
           ],
         });
         yield* save(rule, task);
@@ -587,7 +585,7 @@ describe("reactive rule props pipeline", () => {
         rule.getMap("attrs").set("_tag", "note");
         yield* save(rule, task);
         yield* waitFor(latest, (groups) => hasGroupStatus(groups, task, "Unavailable"));
-        expect(values.get(priority)).toEqual(AttrsSchema.PropVal.cases.number.make({ val: 2 }));
+        expect(values.get(priority)).toEqual(Model.PropValue.cases.number.make({ val: 2 }));
       }),
     );
 
@@ -599,8 +597,8 @@ describe("reactive rule props pipeline", () => {
     await runIntegration(
       Effect.gen(function* () {
         const attrs = yield* Attrs.Service;
-        const person = AttrsSchema.RecordId.make("record_id:person");
-        const assignee = AttrsSchema.RecordId.make("prop_id:assignee");
+        const person = Model.RecordId.make("record_id:person");
+        const assignee = Model.RecordId.make("prop_id:assignee");
         const target = yield* makeDoc();
         yield* save(target, person);
 
@@ -614,7 +612,7 @@ describe("reactive rule props pipeline", () => {
           doc,
           recordId,
           propId: assignee,
-          value: AttrsSchema.PropVal.cases.link.make({ val: person }),
+          value: Model.PropValue.cases.link.make({ val: person }),
         });
         yield* save(doc, recordId);
         const latest = yield* startWatching(doc);
@@ -651,17 +649,17 @@ describe("reactive rule props pipeline", () => {
         yield* waitFor(latest, (groups) => hasPropValueState(groups, undefined, assignee, "Valid"));
 
         expect(doc.getMap("attrs").toJSON().props[assignee]).toEqual(
-          AttrsSchema.PropVal.cases.link.make({ val: person }),
+          Model.PropValue.cases.link.make({ val: person }),
         );
       }),
     );
   });
 });
 
-function recordsFilter(): AttrsSchema.TargetFilter {
+function recordsFilter(): Model.TargetFilter {
   return [
-    AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-    AttrsSchema.makeTargetFilterExpr.cmp({ val: ["title", "exists", false] }),
+    Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+    Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", false] }),
   ];
 }
 
@@ -682,7 +680,7 @@ function makeNote() {
   );
 }
 
-function save(doc: Y.Doc, recordId: AttrsSchema.RecordId) {
+function save(doc: Y.Doc, recordId: Model.RecordId) {
   return Effect.gen(function* () {
     const writer = yield* OpLogWriter.Service;
     yield* writer.create({
@@ -723,7 +721,7 @@ function waitFor(
 
 function hasGroupStatus(
   groups: RuleProps.EditorGroups,
-  ruleId: AttrsSchema.RecordId,
+  ruleId: Model.RecordId,
   status: RuleProps.GroupStatus["_tag"],
 ) {
   return groups.groups[ruleId]?.status._tag === status;
@@ -731,8 +729,8 @@ function hasGroupStatus(
 
 function hasPropValueState(
   groups: RuleProps.EditorGroups,
-  ruleId: AttrsSchema.RecordId | undefined,
-  propId: AttrsSchema.RecordId,
+  ruleId: Model.RecordId | undefined,
+  propId: Model.RecordId,
   state: RuleProps.Prop["value"]["_tag"],
 ) {
   const group = Option.fromNullishOr(ruleId).pipe(

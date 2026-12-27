@@ -1,9 +1,8 @@
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
+import * as Model from "@manotes/model";
 import type { PresetRecordRepo } from "@manotes/shared/preset-record.repo";
 import { Filters } from "@manotes/shared/record/filters";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { Schema } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { StreamSwitch } from "./stream-switch";
@@ -12,22 +11,22 @@ const decodePane = Schema.decodeUnknownSync(PaneSchema.Pane);
 
 const decodeStreamPane = Schema.decodeUnknownSync(PaneSchema.Pane.cases.stream);
 
-const cmp = AttrsSchema.makeFilterExpr.cmp;
+const cmp = Model.makeFilterExpr.cmp;
 
-const notesFilter: AttrsSchema.Filter = [
+const notesFilter: Model.Filter = [
   cmp({ val: ["_tag", "=", "note"] }),
   Filters.aliases.unarchived.make(),
 ];
 
 const notesPreset: PresetRecordRepo.Def = {
-  id: RecordSchema.Id.make("preset-notes"),
+  id: Model.RecordId.make("preset-notes"),
   title: "Notes",
   preset_filter: notesFilter,
   preset_default: true,
 };
 
 const untitledPreset: PresetRecordRepo.Def = {
-  id: RecordSchema.Id.make("preset-untitled"),
+  id: Model.RecordId.make("preset-untitled"),
   title: null,
   preset_filter: [cmp({ val: ["title", "exists", true] })],
   preset_default: false,
@@ -87,7 +86,7 @@ describe("StreamSwitch.switchStream", () => {
 
   it("switches to Branches and back to a preset in the same pane", () => {
     const current = makeStreamPane({ filter: notesFilter, sort: "updated", view: "snippets" });
-    const trailing = decodePane(PaneSchema.make.record({ id: RecordSchema.Id.make("rec-1") }));
+    const trailing = decodePane(PaneSchema.make.record({ id: Model.RecordId.make("rec-1") }));
     const switchToBranches = StreamSwitch.switchStream(current, StreamSwitch.branches, false);
     const branches = PaneSchema.make.branches({ paneId: current.paneId });
 
@@ -129,7 +128,7 @@ describe("StreamSwitch.switchStream", () => {
       source: PaneSchema.Source.cases.preset.make({ id: notesPreset.id }),
     });
 
-    const trailing = decodePane(PaneSchema.make.record({ id: RecordSchema.Id.make("rec-1") }));
+    const trailing = decodePane(PaneSchema.make.record({ id: Model.RecordId.make("rec-1") }));
 
     const result = StreamSwitch.switchStream(
       current,

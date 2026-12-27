@@ -1,8 +1,7 @@
+import * as Model from "@manotes/model";
 import type { ProseMirrorNode } from "prosekit/pm/model";
 import { describe, expect, it } from "vite-plus/test";
-import { AttrsSchema } from "../attrs.schema";
 import { RECORD_SCHEMA } from "../prosemirror/app-schema";
-import { RecordSchema } from "../record.schema";
 import {
   makeBodyDiffSegment,
   RecordDiffEngine,
@@ -121,8 +120,8 @@ describe("RecordDiffEngine.diffDocs", () => {
   });
 
   it("tracks inline backlink additions, deletions, and target id changes", () => {
-    const idA = RecordSchema.Id.make("rec-a");
-    const idB = RecordSchema.Id.make("rec-b");
+    const idA = Model.RecordId.make("rec-a");
+    const idB = Model.RecordId.make("rec-b");
     const blA = schema.node("backlink", { id: idA });
     const blB = schema.node("backlink", { id: idB });
 
@@ -223,16 +222,16 @@ describe("RecordDiffEngine.diffDocs", () => {
 
 describe("RecordDiffEngine.diffFields", () => {
   it("hides implicit note type on creation and reports changed fields", () => {
-    const propId = RecordSchema.Id.make("prop-status");
-    const ruleId = RecordSchema.Id.make("rule-project");
+    const propId = Model.RecordId.make("prop-status");
+    const ruleId = Model.RecordId.make("rule-project");
     const doc = makeDoc(p(text("Body")));
 
     const before = makeSnapshot(doc, {
       date: "2026-11-26",
       attrs: {
         tag: "note",
-        props: [{ path: [], propId, value: AttrsSchema.PropVal.cases.text.make({ val: "draft" }) }],
-        rule_expects: [{ propId, value: AttrsSchema.RuleExpectation.cases.optional.make({}) }],
+        props: [{ path: [], propId, value: Model.PropValue.cases.text.make({ val: "draft" }) }],
+        rule_expects: [{ propId, value: Model.RuleExpectation.cases.optional.make({}) }],
       },
     });
 
@@ -247,10 +246,10 @@ describe("RecordDiffEngine.diffFields", () => {
       attrs: {
         tag: "rule",
         props: [
-          { path: [], propId, value: AttrsSchema.PropVal.cases.text.make({ val: "published" }) },
-          { path: [ruleId], propId, value: AttrsSchema.PropVal.cases.bool.make({ val: true }) },
+          { path: [], propId, value: Model.PropValue.cases.text.make({ val: "published" }) },
+          { path: [ruleId], propId, value: Model.PropValue.cases.bool.make({ val: true }) },
         ],
-        rule_expects: [{ propId, value: AttrsSchema.RuleExpectation.cases.required.make({}) }],
+        rule_expects: [{ propId, value: Model.RuleExpectation.cases.required.make({}) }],
       },
     });
 

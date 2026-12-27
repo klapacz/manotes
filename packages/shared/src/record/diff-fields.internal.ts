@@ -1,33 +1,32 @@
+import * as Model from "@manotes/model";
 import { Array, Data, pipe, Record, Schema } from "effect";
 import type { ProseMirrorNode } from "prosekit/pm/model";
-import { AttrsSchema } from "../attrs.schema";
 import { BuiltinAttrs } from "../builtin-attrs";
-import { RecordSchema } from "../record.schema";
 import { RecordFormat } from "./format";
 
 export type ProjectedProp = {
-  readonly path: readonly RecordSchema.Id[];
-  readonly propId: RecordSchema.Id;
-  readonly value: AttrsSchema.PropVal;
+  readonly path: readonly Model.RecordId[];
+  readonly propId: Model.RecordId;
+  readonly value: Model.PropValue;
 };
 
 export type ProjectedExpect = {
-  readonly propId: RecordSchema.Id;
-  readonly value: AttrsSchema.RuleExpectation;
+  readonly propId: Model.RecordId;
+  readonly value: Model.RuleExpectation;
 };
 
 export type RecordSnapshotAttrs = {
-  readonly tag: AttrsSchema.RecordTag;
+  readonly tag: Model.RecordTag;
   readonly props: readonly ProjectedProp[];
-  readonly prop_type: AttrsSchema.PropValTag | null;
-  readonly prop_default: AttrsSchema.PropVal | null;
-  readonly prop_targets: AttrsSchema.TargetFilter | null;
+  readonly prop_type: Model.PropType | null;
+  readonly prop_default: Model.PropValue | null;
+  readonly prop_targets: Model.TargetFilter | null;
   readonly owned_type: "enum_option" | null;
-  readonly owned_parent: RecordSchema.Id | null;
-  readonly rule_storage: AttrsSchema.RuleStorage | null;
-  readonly rule_targets: AttrsSchema.TargetFilter | null;
+  readonly owned_parent: Model.RecordId | null;
+  readonly rule_storage: Model.RuleStorage | null;
+  readonly rule_targets: Model.TargetFilter | null;
   readonly rule_expects: readonly ProjectedExpect[];
-  readonly preset_filter: AttrsSchema.Filter | null;
+  readonly preset_filter: Model.Filter | null;
   readonly preset_default: boolean;
 };
 
@@ -39,8 +38,8 @@ export type RecordSnapshot = {
 
 export type FieldLabel = Data.TaggedEnum<{
   text: { readonly text: string };
-  prop: { readonly path: readonly RecordSchema.Id[]; readonly propId: RecordSchema.Id };
-  ruleExpect: { readonly propId: RecordSchema.Id };
+  prop: { readonly path: readonly Model.RecordId[]; readonly propId: Model.RecordId };
+  ruleExpect: { readonly propId: Model.RecordId };
 }>;
 
 export const makeFieldLabel = Data.taggedEnum<FieldLabel>();
@@ -48,9 +47,9 @@ export const makeFieldLabel = Data.taggedEnum<FieldLabel>();
 export const FieldValue = Schema.TaggedUnion({
   text: { text: Schema.String },
   date: { date: Schema.String },
-  propVal: { value: AttrsSchema.PropVal },
-  filter: { filter: AttrsSchema.Filter },
-  record: { id: RecordSchema.Id },
+  propVal: { value: Model.PropValue },
+  filter: { filter: Model.Filter },
+  record: { id: Model.RecordId },
 });
 
 export type FieldValue = typeof FieldValue.Type;

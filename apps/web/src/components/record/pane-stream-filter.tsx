@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { NestedStreamFilterEditor } from "./nested-stream-filter";
@@ -39,7 +40,7 @@ export function PaneStreamFilter(props: {
   const showSwitcher = () => pane().source?._tag !== "prop" && pane().source?._tag !== "rule";
   const matchedStream = createMemo(() => StreamSwitch.matchStream(pane().filter, presets()));
 
-  const changeFilter = (filter: StreamSettings.Filter) => {
+  const changeFilter = (filter: Model.Filter) => {
     void navigate({
       ...PaneCtx.linkOptions(
         ctx,

@@ -1,6 +1,6 @@
+import * as Model from "@manotes/model";
 import { Query } from "effect-qb";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { PropDef } from "@manotes/shared/prop-def.service";
 import { PropRecordRepo } from "@manotes/shared/prop-record.repo";
@@ -15,7 +15,6 @@ import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/servi
 import { GraphSyncOpLog } from "@manotes/shared/graph-sync/op-log.service";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { RecordRepo } from "@manotes/shared/record.repo";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { Filters } from "@manotes/shared/record/filters";
@@ -51,13 +50,13 @@ describe("Archived builtin", () => {
           const materializer = yield* Materializer.Service;
           const options = yield* EnumOptionRepo.Service;
           const records = yield* RecordRepo.Service;
-          const parent = RecordSchema.Id.make("priority");
+          const parent = Model.RecordId.make("priority");
 
           for (const input of [
             { id: "high", parent, archived: false },
             { id: "untitled", parent, archived: false },
             { id: "old", parent, archived: true },
-            { id: "other", parent: RecordSchema.Id.make("status"), archived: false },
+            { id: "other", parent: Model.RecordId.make("status"), archived: false },
           ]) {
             const { doc } = yield* Effect.acquireRelease(
               Effect.sync(() => RecordDoc.make()),
@@ -82,24 +81,24 @@ describe("Archived builtin", () => {
             if (input.archived) {
               yield* attrs.setProp({
                 doc,
-                recordId: RecordSchema.Id.make(input.id),
+                recordId: Model.RecordId.make(input.id),
                 propId: BuiltinAttrs.archivedId,
-                value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+                value: Model.PropValue.cases.bool.make({ val: true }),
               });
             }
 
             for (const ruleId of ["first", "second"]) {
               yield* attrs.setGroupProp({
                 doc,
-                recordId: RecordSchema.Id.make(input.id),
-                ruleId: RecordSchema.Id.make(ruleId),
+                recordId: Model.RecordId.make(input.id),
+                ruleId: Model.RecordId.make(ruleId),
                 propId: BuiltinAttrs.archivedId,
-                value: AttrsSchema.PropVal.cases.bool.make({ val: input.archived }),
+                value: Model.PropValue.cases.bool.make({ val: input.archived }),
               });
             }
 
             yield* writer.create({
-              recordId: RecordSchema.Id.make(input.id),
+              recordId: Model.RecordId.make(input.id),
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
             });
@@ -113,7 +112,7 @@ describe("Archived builtin", () => {
 
           const type = Filters.enumOptions.make(parent);
 
-          const list = (props: Readonly<Record<string, AttrsSchema.PropVal>>) => {
+          const list = (props: Readonly<Record<string, Model.PropValue>>) => {
             return records
               .listStreamRecords({
                 filter: [type, ...propertyComparisons(props)],
@@ -153,20 +152,20 @@ describe("Archived builtin", () => {
 
           yield* attrs.initializeProp({
             doc,
-            defaultValue: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+            defaultValue: Model.PropValue.cases.bool.make({ val: false }),
           });
           ProsemirrorEncode.initializeDocument({ doc, content: [{ type: "paragraph" }] });
           yield* writer.create({
-            recordId: RecordSchema.Id.make("untitled-prop"),
+            recordId: Model.RecordId.make("untitled-prop"),
             createdAt,
             payload: Y.encodeStateAsUpdate(doc),
           });
           yield* materializer.catchUp();
 
-          expect((yield* records.getById(RecordSchema.Id.make("untitled-prop"))).title).toBeNull();
+          expect((yield* records.getById(Model.RecordId.make("untitled-prop"))).title).toBeNull();
 
           const properties = yield* records.listStreamRecords({
-            filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
+            filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
             sort: "updated",
           }).exec;
 
@@ -176,8 +175,8 @@ describe("Archived builtin", () => {
             expect(
               yield* records.listStreamRecords({
                 filter: [
-                  AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-                  AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", titleExists] }),
+                  Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+                  Model.makeFilterExpr.cmp({ val: ["title", "exists", titleExists] }),
                 ],
                 sort: "date",
               }).exec,
@@ -206,7 +205,7 @@ describe("Archived builtin", () => {
             );
           };
 
-          const save = (id: AttrsSchema.RecordId, doc: Y.Doc) => {
+          const save = (id: Model.RecordId, doc: Y.Doc) => {
             return writer
               .create({
                 recordId: id,
@@ -216,21 +215,21 @@ describe("Archived builtin", () => {
               .pipe(Effect.andThen(materializer.catchUp()));
           };
 
-          const propId = AttrsSchema.RecordId.make("hours");
+          const propId = Model.RecordId.make("hours");
           const prop = yield* makeDoc();
           yield* attrs.initializeProp({
             doc: prop.doc,
-            defaultValue: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+            defaultValue: Model.PropValue.cases.bool.make({ val: false }),
           });
           yield* save(propId, prop.doc);
 
           for (const [id, value] of [
             ["unset", undefined],
-            ["old-value", AttrsSchema.PropVal.cases.bool.make({ val: false })],
-            ["number", AttrsSchema.PropVal.cases.number.make({ val: 7.5 })],
+            ["old-value", Model.PropValue.cases.bool.make({ val: false })],
+            ["number", Model.PropValue.cases.number.make({ val: 7.5 })],
           ] as const) {
             const record = yield* makeDoc();
-            const recordId = AttrsSchema.RecordId.make(id);
+            const recordId = Model.RecordId.make(id);
 
             if (value !== undefined) {
               yield* attrs.setProp({ doc: record.doc, recordId, propId, value });
@@ -248,14 +247,14 @@ describe("Archived builtin", () => {
           )).find((row) => row.id === propId);
 
           expect(stored?.attrs_valid).toBe(false);
-          expect(stored?.prop_default).toEqual(AttrsSchema.PropVal.cases.bool.make({ val: false }));
+          expect(stored?.prop_default).toEqual(Model.PropValue.cases.bool.make({ val: false }));
 
           const defs = yield* definitions.listDefs().exec;
 
           expect(defs).toEqual([]);
 
           const properties = yield* records.listStreamRecords({
-            filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
+            filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
             sort: "updated",
           }).exec;
 
@@ -265,10 +264,10 @@ describe("Archived builtin", () => {
             return Effect.gen(function* () {
               const rows = yield* records.listStreamRecords({
                 filter: [
-                  AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-                  AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+                  Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+                  Model.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
                   ...propertyComparisons({
-                    [propId]: AttrsSchema.PropVal.cases.number.make({ val }),
+                    [propId]: Model.PropValue.cases.number.make({ val }),
                   }),
                 ],
                 sort: "date",
@@ -282,14 +281,14 @@ describe("Archived builtin", () => {
           expect(yield* ids(7.5)).toEqual([]);
           yield* attrs.setPropDefault({
             doc: prop.doc,
-            value: AttrsSchema.PropVal.cases.number.make({ val: 7.5 }),
+            value: Model.PropValue.cases.number.make({ val: 7.5 }),
           });
           yield* save(propId, prop.doc);
           expect(yield* definitions.listDefs().exec).toMatchObject([
             {
               id: propId,
               prop_type: "number",
-              prop_default: AttrsSchema.PropVal.cases.number.make({ val: 7.5 }),
+              prop_default: Model.PropValue.cases.number.make({ val: 7.5 }),
             },
           ]);
           expect(yield* ids(0)).toEqual([]);
@@ -297,11 +296,11 @@ describe("Archived builtin", () => {
 
           const rows = yield* records.listStreamRecords({
             filter: [
-              AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-              AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+              Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+              Model.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
               ...propertyComparisons({
-                [propId]: AttrsSchema.PropVal.cases.number.make({ val: 7.5 }),
-                [AttrsSchema.RecordId.make("missing")]: AttrsSchema.PropVal.cases.bool.make({
+                [propId]: Model.PropValue.cases.number.make({ val: 7.5 }),
+                [Model.RecordId.make("missing")]: Model.PropValue.cases.bool.make({
                   val: true,
                 }),
               }),
@@ -336,7 +335,7 @@ describe("Archived builtin", () => {
             );
           };
 
-          const save = (id: AttrsSchema.RecordId, doc: Y.Doc) => {
+          const save = (id: Model.RecordId, doc: Y.Doc) => {
             return writer
               .create({
                 recordId: id,
@@ -346,22 +345,22 @@ describe("Archived builtin", () => {
               .pipe(Effect.andThen(materializer.catchUp()));
           };
 
-          const flagId = AttrsSchema.RecordId.make("flag");
+          const flagId = Model.RecordId.make("flag");
           const flag = yield* makeDoc();
           yield* attrs.initializeProp({
             doc: flag.doc,
-            defaultValue: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+            defaultValue: Model.PropValue.cases.bool.make({ val: true }),
           });
           yield* save(flagId, flag.doc);
 
           for (const [id, value] of [
             ["unset", undefined],
-            ["false", AttrsSchema.PropVal.cases.bool.make({ val: false })],
-            ["true", AttrsSchema.PropVal.cases.bool.make({ val: true })],
-            ["wrong-kind", AttrsSchema.PropVal.cases.text.make({ val: "false" })],
+            ["false", Model.PropValue.cases.bool.make({ val: false })],
+            ["true", Model.PropValue.cases.bool.make({ val: true })],
+            ["wrong-kind", Model.PropValue.cases.text.make({ val: "false" })],
           ] as const) {
             const record = yield* makeDoc();
-            const recordId = AttrsSchema.RecordId.make(id);
+            const recordId = Model.RecordId.make(id);
 
             if (value !== undefined) {
               yield* attrs.setProp({
@@ -375,12 +374,12 @@ describe("Archived builtin", () => {
             yield* save(recordId, record.doc);
           }
 
-          const ids = (props: Readonly<Record<string, AttrsSchema.PropVal>>) => {
+          const ids = (props: Readonly<Record<string, Model.PropValue>>) => {
             return Effect.gen(function* () {
               const rows = yield* records.listStreamRecords({
                 filter: [
-                  AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-                  AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+                  Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+                  Model.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
                   ...propertyComparisons(props),
                 ],
                 sort: "date",
@@ -394,20 +393,20 @@ describe("Archived builtin", () => {
           expect(yield* ids(defaultProps)).toEqual(["false", "unset"]);
           expect(
             yield* ids({
-              [BuiltinAttrs.archivedId]: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              [BuiltinAttrs.archivedId]: Model.PropValue.cases.bool.make({ val: true }),
             }),
           ).toEqual(["true"]);
           expect(yield* ids({})).toEqual(["false", "true", "unset", "wrong-kind"]);
           expect(
             yield* ids({
               ...defaultProps,
-              [flagId]: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              [flagId]: Model.PropValue.cases.bool.make({ val: true }),
             }),
           ).toEqual(["false", "unset"]);
           expect(
             yield* ids({
               ...defaultProps,
-              [flagId]: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              [flagId]: Model.PropValue.cases.bool.make({ val: false }),
             }),
           ).toEqual([]);
 
@@ -415,8 +414,8 @@ describe("Archived builtin", () => {
             records
               .listStreamRecords({
                 filter: [
-                  AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-                  AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+                  Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+                  Model.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
                   ...propertyComparisons(defaultProps),
                 ],
                 sort: "date",
@@ -427,12 +426,12 @@ describe("Archived builtin", () => {
           expect((yield* pull)[0]?.map(({ id }) => id).toSorted()).toEqual(["false", "unset"]);
 
           const changing = yield* makeDoc();
-          const recordId = AttrsSchema.RecordId.make("unset");
+          const recordId = Model.RecordId.make("unset");
           yield* attrs.setProp({
             doc: changing.doc,
             recordId,
             propId: BuiltinAttrs.archivedId,
-            value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+            value: Model.PropValue.cases.bool.make({ val: true }),
           });
           yield* save(recordId, changing.doc);
           expect((yield* pull)[0]?.map(({ id }) => id)).toEqual(["false"]);
@@ -445,29 +444,29 @@ describe("Archived builtin", () => {
           const flagProp = yield* prop.pipe(YSchema.set("prop_type", "bool"));
 
           yield* flagProp.pipe(
-            YSchema.set("prop_default", AttrsSchema.PropVal.cases.bool.make({ val: false })),
+            YSchema.set("prop_default", Model.PropValue.cases.bool.make({ val: false })),
           );
           yield* save(flagId, flag.doc);
           expect(
             yield* ids({
               ...defaultProps,
-              [flagId]: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              [flagId]: Model.PropValue.cases.bool.make({ val: true }),
             }),
           ).toEqual([]);
           expect(
             yield* ids({
               ...defaultProps,
-              [flagId]: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              [flagId]: Model.PropValue.cases.bool.make({ val: false }),
             }),
           ).toEqual(["false", "unset"]);
 
           for (const value of [
-            AttrsSchema.PropVal.cases.text.make({ val: "planned" }),
-            AttrsSchema.PropVal.cases.number.make({ val: 7 }),
-            AttrsSchema.PropVal.cases.enum.make({ val: AttrsSchema.RecordId.make("choice") }),
-            AttrsSchema.PropVal.cases.link.make({ val: AttrsSchema.RecordId.make("person") }),
+            Model.PropValue.cases.text.make({ val: "planned" }),
+            Model.PropValue.cases.number.make({ val: 7 }),
+            Model.PropValue.cases.enum.make({ val: Model.RecordId.make("choice") }),
+            Model.PropValue.cases.link.make({ val: Model.RecordId.make("person") }),
           ]) {
-            const propId = AttrsSchema.RecordId.make(value._tag);
+            const propId = Model.RecordId.make(value._tag);
             const def = yield* makeDoc();
             yield* attrs.initializeProp({ doc: def.doc, defaultValue: value });
             yield* save(propId, def.doc);
@@ -481,21 +480,21 @@ describe("Archived builtin", () => {
             const record = yield* makeDoc();
 
             const snapshot = Option.getOrThrow(
-              yield* records.findById(RecordSchema.Id.make("false")),
+              yield* records.findById(Model.RecordId.make("false")),
             );
 
             if (snapshot.materializedYUpdate === null) throw new Error("Missing snapshot");
             Y.applyUpdate(record.doc, snapshot.materializedYUpdate);
             yield* attrs.setProp({
               doc: record.doc,
-              recordId: AttrsSchema.RecordId.make("false"),
+              recordId: Model.RecordId.make("false"),
               propId,
-              value: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              value: Model.PropValue.cases.bool.make({ val: false }),
             });
-            yield* save(AttrsSchema.RecordId.make("false"), record.doc);
+            yield* save(Model.RecordId.make("false"), record.doc);
             expect(yield* ids({ [propId]: value })).toEqual(["true", "unset", "wrong-kind"]);
             expect(
-              yield* ids({ [propId]: AttrsSchema.PropVal.cases.bool.make({ val: false }) }),
+              yield* ids({ [propId]: Model.PropValue.cases.bool.make({ val: false }) }),
             ).toEqual([]);
           }
         }).pipe(Effect.provide(Attrs.Service.layer), Effect.provideContext(device));
@@ -512,15 +511,15 @@ describe("Archived builtin", () => {
           const writer = yield* OpLogWriter.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
-          const first = RecordSchema.Id.make("rule:first");
-          const second = RecordSchema.Id.make("rule:second");
+          const first = Model.RecordId.make("rule:first");
+          const second = Model.RecordId.make("rule:second");
 
           const definitions = [
-            AttrsSchema.PropVal.cases.bool.make({ val: true }),
-            AttrsSchema.PropVal.cases.text.make({ val: "high" }),
-            AttrsSchema.PropVal.cases.number.make({ val: 7 }),
-            AttrsSchema.PropVal.cases.enum.make({ val: RecordSchema.Id.make("high") }),
-            AttrsSchema.PropVal.cases.link.make({ val: RecordSchema.Id.make("person") }),
+            Model.PropValue.cases.bool.make({ val: true }),
+            Model.PropValue.cases.text.make({ val: "high" }),
+            Model.PropValue.cases.number.make({ val: 7 }),
+            Model.PropValue.cases.enum.make({ val: Model.RecordId.make("high") }),
+            Model.PropValue.cases.link.make({ val: Model.RecordId.make("person") }),
           ];
 
           const createDoc = () => {
@@ -530,7 +529,7 @@ describe("Archived builtin", () => {
             );
           };
 
-          const save = (id: RecordSchema.Id, doc: Y.Doc) => {
+          const save = (id: Model.RecordId, doc: Y.Doc) => {
             return writer.create({
               recordId: id,
               createdAt,
@@ -541,11 +540,11 @@ describe("Archived builtin", () => {
           for (const value of definitions) {
             const definition = yield* createDoc();
             yield* attrs.initializeProp({ doc: definition.doc, defaultValue: value });
-            yield* save(RecordSchema.Id.make(`prop:${value._tag}`), definition.doc);
+            yield* save(Model.RecordId.make(`prop:${value._tag}`), definition.doc);
           }
 
           for (const id of ["unset", "grouped", "repeated", "wrong-kind", "different"]) {
-            const recordId = RecordSchema.Id.make(id);
+            const recordId = Model.RecordId.make(id);
             const { doc } = yield* createDoc();
             ProsemirrorEncode.initializeDocument({
               doc,
@@ -553,22 +552,22 @@ describe("Archived builtin", () => {
             });
 
             for (const value of definitions) {
-              const propId = RecordSchema.Id.make(`prop:${value._tag}`);
+              const propId = Model.RecordId.make(`prop:${value._tag}`);
 
               const wrong = Predicate.isTagged(value, "bool")
-                ? AttrsSchema.PropVal.cases.number.make({ val: 1 })
-                : AttrsSchema.PropVal.cases.bool.make({ val: true });
+                ? Model.PropValue.cases.number.make({ val: 1 })
+                : Model.PropValue.cases.bool.make({ val: true });
 
               const different = Match.value(value).pipe(
-                Match.tag("bool", () => AttrsSchema.PropVal.cases.bool.make({ val: false })),
-                Match.tag("text", () => AttrsSchema.PropVal.cases.text.make({ val: "low" })),
-                Match.tag("number", () => AttrsSchema.PropVal.cases.number.make({ val: 8 })),
+                Match.tag("bool", () => Model.PropValue.cases.bool.make({ val: false })),
+                Match.tag("text", () => Model.PropValue.cases.text.make({ val: "low" })),
+                Match.tag("number", () => Model.PropValue.cases.number.make({ val: 8 })),
                 Match.tag("enum", () => {
-                  return AttrsSchema.PropVal.cases.enum.make({ val: RecordSchema.Id.make("low") });
+                  return Model.PropValue.cases.enum.make({ val: Model.RecordId.make("low") });
                 }),
                 Match.tag("link", () => {
-                  return AttrsSchema.PropVal.cases.link.make({
-                    val: RecordSchema.Id.make("other"),
+                  return Model.PropValue.cases.link.make({
+                    val: Model.RecordId.make("other"),
                   });
                 }),
                 Match.exhaustive,
@@ -608,8 +607,8 @@ describe("Archived builtin", () => {
             props,
           ]) {
             const filter = [
-              AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-              AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+              Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+              Model.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
               ...propertyComparisons(filters),
             ];
 
@@ -621,7 +620,7 @@ describe("Archived builtin", () => {
             ).toEqual(["grouped", "repeated", "unset"]);
 
             const found = yield* records.findPreview([
-              AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", RecordSchema.Id.make("grouped")] }),
+              Model.makeFilterExpr.cmp({ val: ["id", "=", Model.RecordId.make("grouped")] }),
               ...filter,
             ]).exec;
 
@@ -642,7 +641,7 @@ describe("Archived builtin", () => {
           const materializer = yield* Materializer.Service;
           const defsRepo = yield* PropDef.Service;
           const db = yield* DB.Service;
-          const recordId = AttrsSchema.RecordId.make("editable-record");
+          const recordId = Model.RecordId.make("editable-record");
 
           const { doc } = yield* Effect.acquireRelease(
             Effect.sync(() => RecordDoc.make()),
@@ -663,7 +662,7 @@ describe("Archived builtin", () => {
             doc,
             recordId,
             propId: BuiltinAttrs.archivedId,
-            value: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+            value: Model.PropValue.cases.bool.make({ val: false }),
           });
           yield* save();
 
@@ -675,7 +674,7 @@ describe("Archived builtin", () => {
               title: "Archived",
 
               prop_type: "bool",
-              prop_default: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              prop_default: Model.PropValue.cases.bool.make({ val: false }),
             },
             BuiltinAttrs.date,
           ]);
@@ -689,7 +688,7 @@ describe("Archived builtin", () => {
               recordId,
               path: [],
               propId: BuiltinAttrs.archivedId,
-              value: AttrsSchema.PropVal.cases.bool.make({ val: false }),
+              value: Model.PropValue.cases.bool.make({ val: false }),
             },
           ]);
 
@@ -697,7 +696,7 @@ describe("Archived builtin", () => {
             doc,
             recordId,
             propId: BuiltinAttrs.archivedId,
-            value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+            value: Model.PropValue.cases.bool.make({ val: true }),
           });
           yield* save();
           expect(yield* values).toEqual([
@@ -705,7 +704,7 @@ describe("Archived builtin", () => {
               recordId,
               path: [],
               propId: BuiltinAttrs.archivedId,
-              value: AttrsSchema.PropVal.cases.bool.make({ val: true }),
+              value: Model.PropValue.cases.bool.make({ val: true }),
             },
           ]);
 
@@ -733,16 +732,16 @@ describe("Archived builtin", () => {
           const records = yield* RecordRepo.Service;
 
           const values = [
-            AttrsSchema.PropVal.cases.text.make({ val: "hello" }),
-            AttrsSchema.PropVal.cases.number.make({ val: 7 }),
-            AttrsSchema.PropVal.cases.bool.make({ val: false }),
-            AttrsSchema.PropVal.cases.enum.make({ val: AttrsSchema.RecordId.make("option") }),
-            AttrsSchema.PropVal.cases.link.make({ val: AttrsSchema.RecordId.make("target") }),
+            Model.PropValue.cases.text.make({ val: "hello" }),
+            Model.PropValue.cases.number.make({ val: 7 }),
+            Model.PropValue.cases.bool.make({ val: false }),
+            Model.PropValue.cases.enum.make({ val: Model.RecordId.make("option") }),
+            Model.PropValue.cases.link.make({ val: Model.RecordId.make("target") }),
           ];
 
-          const targets: AttrsSchema.TargetFilter = [
-            AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-            AttrsSchema.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] }),
+          const targets: Model.TargetFilter = [
+            Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+            Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] }),
             Filters.aliases.unarchived.make(),
           ];
 
@@ -756,13 +755,13 @@ describe("Archived builtin", () => {
             yield* prop.pipe(YSchema.set("prop_type", value._tag));
             yield* prop.pipe(YSchema.set("prop_default", value));
 
-            if (AttrsSchema.PropVal.guards.link(value)) {
+            if (Model.PropValue.guards.link(value)) {
               const link = yield* prop.pipe(YSchema.set("prop_type", "link"));
               yield* link.pipe(YSchema.set("prop_targets", targets));
             }
 
             yield* writer.create({
-              recordId: AttrsSchema.RecordId.make(value._tag),
+              recordId: Model.RecordId.make(value._tag),
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
             });
@@ -779,9 +778,9 @@ describe("Archived builtin", () => {
               prop_default: value,
             });
 
-            const filter = Schema.decodeUnknownSync(AttrsSchema.TargetFilter)([
-              AttrsSchema.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "prop"] }),
-              AttrsSchema.makeTargetFilterExpr.cmp({
+            const filter = Schema.decodeUnknownSync(Model.TargetFilter)([
+              Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "prop"] }),
+              Model.makeTargetFilterExpr.cmp({
                 val: ["prop_type", "=", value._tag],
               }),
             ]);
@@ -827,7 +826,7 @@ describe("Archived builtin", () => {
           const writer = yield* OpLogWriter.Service;
           const materializer = yield* Materializer.Service;
           const records = yield* RecordRepo.Service;
-          const recordId = RecordSchema.Id.make("dated-note");
+          const recordId = Model.RecordId.make("dated-note");
 
           const { doc } = yield* Effect.acquireRelease(
             Effect.sync(() => RecordDoc.make()),
@@ -859,9 +858,9 @@ describe("Archived builtin", () => {
           yield* attrs.setGroupProp({
             doc,
             recordId,
-            ruleId: RecordSchema.Id.make("rule-1"),
+            ruleId: Model.RecordId.make("rule-1"),
             propId: BuiltinAttrs.dateId,
-            value: AttrsSchema.PropVal.cases.date.make({ val: "2020-01-01" }),
+            value: Model.PropValue.cases.date.make({ val: "2020-01-01" }),
           });
           yield* save();
           expect((yield* records.getById(recordId)).date).toBe(initialDate);
@@ -871,7 +870,7 @@ describe("Archived builtin", () => {
             doc,
             recordId,
             propId: BuiltinAttrs.dateId,
-            value: AttrsSchema.PropVal.cases.date.make({ val: "2024-02-29" }),
+            value: Model.PropValue.cases.date.make({ val: "2024-02-29" }),
           });
           yield* save();
           expect((yield* records.getById(recordId)).date).toBe("2024-02-29");
@@ -902,8 +901,8 @@ describe("Archived builtin", () => {
           for (const recordId of [
             BuiltinAttrs.archivedId,
             BuiltinAttrs.dateId,
-            RecordSchema.Id.make("builtin:anything"),
-            RecordSchema.Id.make("builtin:"),
+            Model.RecordId.make("builtin:anything"),
+            Model.RecordId.make("builtin:"),
           ]) {
             const edit = {
               recordId,
@@ -920,7 +919,7 @@ describe("Archived builtin", () => {
           expect(yield* records.findAllNotes().exec).toEqual([]);
 
           yield* writer.create({
-            recordId: RecordSchema.Id.make("ordinary"),
+            recordId: Model.RecordId.make("ordinary"),
             createdAt,
             payload: new Uint8Array([0, 0]),
           });
@@ -940,7 +939,7 @@ describe("Archived builtin", () => {
             ),
           ).toEqual([{ lastAppliedLocalSeq: yield* log.getMaxLocalSeq().exec }]);
           expect(yield* records.findById(BuiltinAttrs.archivedId)).toEqual(Option.none());
-          expect(yield* records.findById(RecordSchema.Id.make("ordinary"))).not.toEqual(
+          expect(yield* records.findById(Model.RecordId.make("ordinary"))).not.toEqual(
             Option.none(),
           );
         }).pipe(Effect.provideContext(device));
@@ -980,11 +979,11 @@ function run(program: Effect.Effect<void, unknown, Scope.Scope>) {
 }
 
 function propertyComparisons(
-  values: Readonly<Record<string, AttrsSchema.PropVal>>,
-): AttrsSchema.TargetFilter {
+  values: Readonly<Record<string, Model.PropValue>>,
+): Model.TargetFilter {
   return Record.toEntries(values).map(([id, value]) => {
-    return AttrsSchema.makeTargetFilterExpr.cmp({
-      val: [["prop", AttrsSchema.RecordId.make(id)], "=", value],
+    return Model.makeTargetFilterExpr.cmp({
+      val: [["prop", Model.RecordId.make(id)], "=", value],
     });
   });
 }

@@ -1,5 +1,5 @@
+import type * as Model from "@manotes/model";
 import type { JSX } from "@solidjs/web";
-import { RecordSchema } from "@manotes/shared/record.schema";
 import { Data, Stream, Option } from "effect";
 import { defineClipboardSerializer, definePlugin, union } from "prosekit/core";
 import type { ProseMirrorNode } from "prosekit/pm/model";
@@ -23,7 +23,7 @@ type BacklinkLabelEntry = Data.TaggedEnum<{
 
 const BacklinkLabelEntry = Data.taggedEnum<BacklinkLabelEntry>();
 
-function createBacklinkView(labelSnapshot: Map<RecordSchema.Id, string>) {
+function createBacklinkView(labelSnapshot: Map<Model.RecordId, string>) {
   return function BacklinkView(props: SolidNodeViewProps): JSX.Element {
     const attrs = createMemo(() => BacklinkSpec.decodeAttrs(props.node.attrs));
     const recordId = () => attrs().id;
@@ -92,7 +92,7 @@ function createBacklinkView(labelSnapshot: Map<RecordSchema.Id, string>) {
 
 function clipboardLeafText(
   node: ProseMirrorNode,
-  labelSnapshot: ReadonlyMap<RecordSchema.Id, string>,
+  labelSnapshot: ReadonlyMap<Model.RecordId, string>,
 ): string {
   if (node.type.name === "backlink") {
     const { id } = BacklinkSpec.decodeAttrs(node.attrs);
@@ -108,7 +108,7 @@ function clipboardLeafText(
 // ---------------------------------------------------------------------------
 
 export function defineBacklinkRuntime() {
-  const labelSnapshot = new Map<RecordSchema.Id, string>();
+  const labelSnapshot = new Map<Model.RecordId, string>();
   const BacklinkView = createBacklinkView(labelSnapshot);
 
   return union(

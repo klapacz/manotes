@@ -1,4 +1,4 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
+import type * as Model from "@manotes/model";
 import { Filters } from "@manotes/shared/record/filters";
 import { Link } from "@tanstack/solid-router";
 import { Option, Stream } from "effect";
@@ -59,7 +59,7 @@ function StreamRefView(props: SolidNodeViewProps) {
   );
 }
 
-export function createRecordLabel(id: () => RecordSchema.Id | undefined) {
+export function createRecordLabel(id: () => Model.RecordId | undefined) {
   return BranchRt.useStream(() => {
     const recordId = id();
 

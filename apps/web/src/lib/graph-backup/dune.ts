@@ -1,10 +1,9 @@
+import * as Model from "@manotes/model";
 import { Array, Effect, Equal, Match, Record, Schema, Struct } from "effect";
 import * as Y from "yjs";
-import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { GraphBackupSchema } from "@manotes/shared/graph-backup/schema";
-import { TemporalSchema } from "@manotes/shared/temporal.schema";
 import { GraphBackupSand } from "./sand";
 
 // Dune and early Dust both wrote v2. Only Dune tagged each event.
@@ -81,7 +80,7 @@ const convertRecord = Effect.fnUntraced(function* (
       doc: source,
       recordId: event.recordId,
       propId: BuiltinAttrs.dateId,
-      value: AttrsSchema.PropVal.cases.date.make({ val: date }),
+      value: Model.PropValue.cases.date.make({ val: date }),
     });
     replacements.set(event.id, Y.mergeUpdates(patches.splice(0)));
   }
@@ -90,12 +89,10 @@ const convertRecord = Effect.fnUntraced(function* (
 const DateComparison = Schema.Tuple([
   Schema.Literal("date"),
   Schema.Literal("="),
-  TemporalSchema.PlainDateString,
+  Model.PlainDateString,
 ]);
 
-const Expression = AttrsSchema.filterExpr(
-  Schema.Union([DateComparison, ...AttrsSchema.FilterCmp.members]),
-);
+const Expression = Model.filterExpr(Schema.Union([DateComparison, ...Model.FilterCmp.members]));
 
 type Expression = typeof Expression.Type;
 
@@ -110,18 +107,18 @@ const decodeStreamFilter = Schema.decodeUnknownSync(Schema.UndefinedOr(StreamFil
 
 type StreamReference = Y.XmlElement<{ filter: typeof StreamFilter.Encoded }>;
 
-function convertExpression(expression: Expression): AttrsSchema.FilterExpr {
+function convertExpression(expression: Expression): Model.FilterExpr {
   return Match.value(expression).pipe(
     Match.tagsExhaustive({
       and: (expr) => {
-        return AttrsSchema.makeFilterExpr.and({ val: Array.map(expr.val, convertExpression) });
+        return Model.makeFilterExpr.and({ val: Array.map(expr.val, convertExpression) });
       },
-      or: (expr) => AttrsSchema.makeFilterExpr.or({ val: Array.map(expr.val, convertExpression) }),
+      or: (expr) => Model.makeFilterExpr.or({ val: Array.map(expr.val, convertExpression) }),
       cmp: (expr) => {
-        if (expr.val[0] !== "date") return AttrsSchema.makeFilterExpr.cmp({ val: expr.val });
-        const date = AttrsSchema.PropVal.cases.date.make({ val: expr.val[2] });
+        if (expr.val[0] !== "date") return Model.makeFilterExpr.cmp({ val: expr.val });
+        const date = Model.PropValue.cases.date.make({ val: expr.val[2] });
 
-        return AttrsSchema.makeFilterExpr.cmp({ val: [["prop", BuiltinAttrs.dateId], "=", date] });
+        return Model.makeFilterExpr.cmp({ val: [["prop", BuiltinAttrs.dateId], "=", date] });
       },
     }),
   );

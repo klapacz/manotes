@@ -1,4 +1,4 @@
-import { RecordSchema } from "@manotes/shared/record.schema";
+import type * as Model from "@manotes/model";
 import { Chunk, Data, Deferred, Effect, Layer, pipe, Queue, Context, Stream } from "effect";
 import * as Y from "yjs";
 import { ySyncPluginKey } from "y-prosemirror";
@@ -23,7 +23,7 @@ class OutcomingUpdateCtx extends Data.Class<{
   origin: EditorUpdateOrigin;
 }> {}
 
-export type SetupInput = { recordId: RecordSchema.Id };
+export type SetupInput = { recordId: Model.RecordId };
 
 export class Service extends Context.Service<Service>()("EditorSyncService.Service", {
   make: Effect.gen(function* () {
@@ -43,7 +43,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
 
     const applyIncomingUpdates = Effect.fn("applyIncomingUpdates")(function* (
       doc: Y.Doc,
-      recordId: RecordSchema.Id,
+      recordId: Model.RecordId,
       initialLastKnownLocalSeq: number,
     ) {
       const updates = log.streamUpdatesForRecord({
@@ -61,7 +61,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
 
     const persistChunk = Effect.fn("persistChunk")(function* (
       writer: OpLogWriter.Writer,
-      recordId: RecordSchema.Id,
+      recordId: Model.RecordId,
       chunk: Chunk.NonEmptyChunk<OutcomingUpdateCtx>,
     ) {
       const allUpdateCtxs = Chunk.toArray(chunk);
@@ -84,7 +84,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
 
     const saveOutcomingUpdates = Effect.fn("saveOutcomingUpdates")(function* (
       doc: Y.Doc,
-      recordId: RecordSchema.Id,
+      recordId: Model.RecordId,
     ) {
       if (Option.isNone(writer)) return;
 

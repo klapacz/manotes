@@ -1,16 +1,16 @@
+import * as Model from "@manotes/model";
 import { Option, Predicate, Result } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { AttrsSchema } from "../../attrs.schema";
 import { BuiltinAttrs } from "../../builtin-attrs";
 import { Filters } from "../../record/filters";
 import { StreamSettings } from "../../record/stream-settings";
 import { StreamRefSpec } from "./spec";
 
-const expr = AttrsSchema.makeFilterExpr;
+const expr = Model.makeFilterExpr;
 
-const project = AttrsSchema.RecordId.make("project");
+const project = Model.RecordId.make("project");
 
-function label(filter: AttrsSchema.Filter) {
+function label(filter: Model.Filter) {
   return StreamRefSpec.renderLabels(
     StreamRefSpec.labels({ ...StreamSettings.defaultDisplay, filter }),
     () => "Project",
@@ -64,7 +64,7 @@ describe("simple stream-ref labels", () => {
           val: [
             ["prop", BuiltinAttrs.dateId],
             "=",
-            AttrsSchema.PropVal.cases.date.make({ val: "2026-10-15" }),
+            Model.PropValue.cases.date.make({ val: "2026-10-15" }),
           ],
         }),
       ]),
@@ -142,8 +142,8 @@ describe("simple stream-ref labels", () => {
   });
 
   it("uses generated property labels and both record names at runtime", () => {
-    const status = AttrsSchema.RecordId.make("status");
-    const done = AttrsSchema.RecordId.make("done");
+    const status = Model.RecordId.make("status");
+    const done = Model.RecordId.make("done");
 
     const registry = Filters.fromDefinitions([
       { id: status, title: "Status", prop_type: "enum", prop_default: null },
