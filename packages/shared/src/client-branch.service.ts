@@ -52,7 +52,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
     const ops = yield* OpRepo.Service;
     const graph = yield* OpGraph.Service;
 
-    const snapshot = Effect.fn("ClientBranch.snapshot")(function* (branchId: OplogTables.BranchId) {
+    const readBase = Effect.fnUntraced(function* (branchId: OplogTables.BranchId) {
       const baseLocalSeq = yield* log.getMaxLocalSeq().exec;
       const mainHeads = yield* ops.findHeads({ branchId: OpGraph.mainBranchId });
       const clientHeads = yield* ops.findHeads({ branchId });
@@ -61,20 +61,29 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       return { baseLocalSeq, mainHeads, clientHeads, clientLocalSeq };
     }, db.transaction);
 
-    const fork = Effect.fn("ClientBranch.fork")(function* (clientId: RecordSchema.Id) {
+    const snapshotFor = Effect.fn("ClientBranch.snapshotFor")(function* (
+      clientId: RecordSchema.Id,
+    ) {
       const branchId = branchIdFor(clientId);
-      const base = yield* snapshot(branchId);
+      const base = yield* readBase(branchId);
 
+      // The captured heads fix the history, so we can load edits outside the transaction.
       const draftEdits = yield* unmergedEdits({
         sourceHeads: base.clientHeads,
         targetHeads: base.mainHeads,
       });
 
+      return { branchId, ...base, draftEdits } as const;
+    });
+
+    const fork = Effect.fn("ClientBranch.fork")(function* (clientId: RecordSchema.Id) {
+      const snapshot = yield* snapshotFor(clientId);
+
       const buffered = yield* OpLogSrcBuffered.make({
         base: log,
-        branchId,
-        baseLocalSeq: base.baseLocalSeq,
-        draftEdits,
+        branchId: snapshot.branchId,
+        baseLocalSeq: snapshot.baseLocalSeq,
+        draftEdits: snapshot.draftEdits,
       });
 
       const publish = Effect.fn("ClientBranch.publish")(function* () {
@@ -85,7 +94,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         // Only the first edit joins the heads seen at fork time. Later edits form a chain.
         yield* Effect.reduce(
           writes,
-          () => Array.appendAll(base.mainHeads, base.clientHeads),
+          () => Array.appendAll(snapshot.mainHeads, snapshot.clientHeads),
           Effect.fnUntraced(function* (parentIds, event) {
             const op = Struct.omit(event, ["localSeq"]);
             yield* graph.append({ op, parentIds });
@@ -148,20 +157,14 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
     };
 
     const preview = Effect.fn("ClientBranch.preview")(function* (clientId: RecordSchema.Id) {
-      const branchId = branchIdFor(clientId);
-      const base = yield* snapshot(branchId);
-
-      const edits = yield* unmergedEdits({
-        sourceHeads: base.clientHeads,
-        targetHeads: base.mainHeads,
-      });
+      const snapshot = yield* snapshotFor(clientId);
 
       // Watch the same cutoffs as the frozen diff, even if an edit arrives during replay.
-      const clientSeq = ops.getMaxLocalSeq({ branchId }).stream;
+      const clientSeq = ops.getMaxLocalSeq({ branchId: snapshot.branchId }).stream;
 
-      if (edits.length === 0) {
+      if (snapshot.draftEdits.length === 0) {
         const dirty = clientSeq.pipe(
-          Stream.map((clientSeq) => clientSeq > base.clientLocalSeq),
+          Stream.map((clientSeq) => clientSeq > snapshot.clientLocalSeq),
           Stream.changes,
         );
 
@@ -171,15 +174,15 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       const mainSeq = log.getMaxLocalSeq().stream;
 
       const dirty = Stream.zipLatest(mainSeq, clientSeq).pipe(
-        Stream.map(
-          ([mainSeq, clientSeq]) => mainSeq > base.baseLocalSeq || clientSeq > base.clientLocalSeq,
-        ),
+        Stream.map(([mainSeq, clientSeq]) => {
+          return mainSeq > snapshot.baseLocalSeq || clientSeq > snapshot.clientLocalSeq;
+        }),
         Stream.changes,
       );
 
       // Numeric record IDs enumerate first in an object. Keep the order of the first edits.
       const groups = pipe(
-        edits,
+        snapshot.draftEdits,
         Array.groupBy((edit) => edit.recordId),
         Record.values,
         Array.sortWith((group) => group[0].localSeq, Order.Number),
@@ -189,7 +192,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         .find({
           filter: {
             tag: "edit",
-            opIds: yield* ops.history({ heads: base.mainHeads }),
+            opIds: yield* ops.history({ heads: snapshot.mainHeads }),
             recordIds: Array.map(groups, (group) => group[0].recordId),
           },
         })
@@ -209,10 +212,10 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       const merge = Effect.fn("ClientBranch.merge")(function* () {
         const mainLocalSeq = yield* log.getMaxLocalSeq().exec;
 
-        if (mainLocalSeq !== base.baseLocalSeq) return MergeResult.Stale();
+        if (mainLocalSeq !== snapshot.baseLocalSeq) return MergeResult.Stale();
 
         yield* graph.merge({
-          sourceHeads: base.clientHeads,
+          sourceHeads: snapshot.clientHeads,
           targetBranchId: OpGraph.mainBranchId,
         });
 
