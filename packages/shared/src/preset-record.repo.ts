@@ -1,6 +1,7 @@
 import { Query } from "effect-qb";
-import { Array, Context, Effect, Layer, Option, Order, Schema, Stream, Struct, pipe } from "effect";
+import { Array, Context, Effect, Layer, Option, Order, Schema, Struct, pipe } from "effect";
 import { AttrsSchema } from "./attrs.schema";
+import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
 import { RecordSchema } from "./record.schema";
@@ -44,17 +45,11 @@ export class Service extends Context.Service<Service>()("PresetRecordRepo.Servic
       Query.orderBy(Tables.records.id, "asc"),
     );
 
-    const listDefs = Effect.fn("PresetRecordRepo.listDefs")(function* () {
-      return yield* db.query(defPlan).pipe(Effect.flatMap(decodeDefs));
+    const listDefs = db.read("PresetRecordRepo.listDefs")(() => {
+      return defPlan.pipe(EffectDB.query, EffectDB.flatMap(decodeDefs));
     });
 
-    const reactiveDefs = Effect.fn("PresetRecordRepo.reactiveDefs")(function* () {
-      const stream = yield* db.reactiveQuery(defPlan);
-
-      return stream.pipe(Stream.mapEffect((rows) => decodeDefs(rows)));
-    });
-
-    return { listDefs, reactiveDefs };
+    return { listDefs };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(DB.Service.layer));

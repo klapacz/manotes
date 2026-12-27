@@ -29,7 +29,7 @@ const route = getRouteApi("/$graph/");
 
 // Navbar and pane share one subscription for the current graph.
 const recordingsAtom = bindRt((rt) => {
-  return rt.atom(AudioMemoRepo.listReactive({ state: ["pending", "error"] }, "desc"));
+  return rt.atom(AudioMemoRepo.list({ state: ["pending", "error"] }, "desc").stream);
 });
 
 const completionAtom = bindRt((rt) => {

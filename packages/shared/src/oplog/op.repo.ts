@@ -137,48 +137,40 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       return ids;
     });
 
-    const streamBranchActivity = Effect.fn("OplogOpRepo.streamBranchActivity")(function* (input: {
+    const listBranchActivity = db.read("OplogOpRepo.listBranchActivity")((input: {
       readonly targetBranchId: OplogTables.BranchId;
-    }) {
+    }) => {
       // Only a merge can bring other branches into the target. Ignore ordinary target edits.
-      const activity = yield* db.reactiveQuery(
-        Query.select({ branchId: op.branchId, localSeq: Query.max(op.localSeq) }).pipe(
-          Query.from(op),
-          Query.where(
-            Query.or(Query.neq(op.branchId, input.targetBranchId), Query.eq(op._tag, "merge")),
-          ),
-          Query.groupBy(op.branchId),
-          Query.orderBy(Query.max(op.localSeq), "desc"),
+      return Query.select({ branchId: op.branchId, localSeq: Query.max(op.localSeq) }).pipe(
+        Query.from(op),
+        Query.where(
+          Query.or(Query.neq(op.branchId, input.targetBranchId), Query.eq(op._tag, "merge")),
         ),
+        Query.groupBy(op.branchId),
+        Query.orderBy(Query.max(op.localSeq), "desc"),
+        EffectDB.query,
+        EffectDB.stream(Stream.changesWith((previous, next) => Equal.equals(previous, next))),
       );
-
-      return activity.pipe(Stream.changesWith((previous, next) => Equal.equals(previous, next)));
     });
 
-    const streamBatchMaxLocalSeq = Effect.fn("OplogOpRepo.streamBatchMaxLocalSeq")(
-      function* (input: {
-        readonly branchId: OplogTables.BranchId;
-        readonly afterLocalSeq: number;
-        readonly limit: number;
-      }) {
-        // Count operations, including merges, without loading their payloads.
-        const localSeqRows = yield* db.reactiveQuery(
-          localSeqSelect.pipe(
-            Query.from(op),
-            Query.where(
-              OpFilter.filter({ branchId: input.branchId, afterLocalSeq: input.afterLocalSeq }),
-            ),
-            Query.orderBy(op.localSeq, "asc"),
-            Query.limit(input.limit),
-          ),
-        );
-
-        return localSeqRows.pipe(
-          Stream.map((rows) => rows.at(-1)?.localSeq ?? input.afterLocalSeq),
-          Stream.changes,
-        );
-      },
-    );
+    const getBatchMaxLocalSeq = db.read("OplogOpRepo.getBatchMaxLocalSeq")((input: {
+      readonly branchId: OplogTables.BranchId;
+      readonly afterLocalSeq: number;
+      readonly limit: number;
+    }) => {
+      // Count operations, including merges, without loading their payloads.
+      return localSeqSelect.pipe(
+        Query.from(op),
+        Query.where(
+          OpFilter.filter({ branchId: input.branchId, afterLocalSeq: input.afterLocalSeq }),
+        ),
+        Query.orderBy(op.localSeq, "asc"),
+        Query.limit(input.limit),
+        EffectDB.query,
+        EffectDB.map((rows) => rows.at(-1)?.localSeq ?? input.afterLocalSeq),
+        EffectDB.stream(Stream.changes),
+      );
+    });
 
     const hasCrossBranchParent = Effect.fn("OplogOpRepo.hasCrossBranchParent")(function* (range: {
       readonly branchId: OplogTables.BranchId;
@@ -254,21 +246,17 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       );
     });
 
-    const streamHasPending = Effect.fn("OplogOpRepo.streamHasPending")(function* ({
+    const hasPending = db.read("OplogOpRepo.hasPending")(({
       branchId,
       tag,
-    }: PendingFilter = {}) {
-      const reactive = yield* db.reactiveQuery(
-        localSeqSelect.pipe(
-          Query.from(OplogTables.op),
-          Query.where(OpFilter.filter({ branchId, tag, pending: true })),
-          Query.limit(1),
-        ),
-      );
-
-      return reactive.pipe(
-        Stream.map((rows) => rows.length > 0),
-        Stream.changesWith(Equivalence.Boolean),
+    }: PendingFilter = {}) => {
+      return localSeqSelect.pipe(
+        Query.from(op),
+        Query.where(OpFilter.filter({ branchId, tag, pending: true })),
+        Query.limit(1),
+        EffectDB.query,
+        EffectDB.map((rows) => rows.length > 0),
+        EffectDB.stream(Stream.changesWith(Equivalence.Boolean)),
       );
     });
 
@@ -276,16 +264,16 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       countPending,
       find,
       findHeads,
+      getBatchMaxLocalSeq,
       getLastCommitSeq,
       getMaxLocalSeq,
       hasCrossBranchParent,
+      hasPending,
       history,
       insert,
       insertMany,
+      listBranchActivity,
       markCommitted,
-      streamBranchActivity,
-      streamBatchMaxLocalSeq,
-      streamHasPending,
     };
   }),
 }) {

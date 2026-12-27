@@ -11,8 +11,8 @@ export function Link(props: { propId: RecordSchema.Id; onOpen: () => void }) {
   const state = createAtomResultStore(
     bindRt((rt) => {
       return rt.atom((get) => {
-        return EnumOptionRepo.Service.use((repo) => {
-          return repo.reactiveOptions({ enum_parent: get(id) });
+        return EnumOptionRepo.Service.useSync((repo) => {
+          return repo.listOptions({ enum_parent: get(id) }).stream;
         }).pipe(
           Stream.unwrap,
           Stream.map((options) => options.length),

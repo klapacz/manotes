@@ -4,6 +4,15 @@ import type { Query } from "effect-qb";
 import type * as Sqlite from "effect-qb/sqlite";
 import { DBUsedTables } from "./db.used-tables";
 
+export type ReadResult<
+  A,
+  E = Sqlite.Executor.RowDecodeError | Sqlite.Errors.SqliteReadQueryError,
+  R = never,
+> = {
+  readonly exec: Effect.Effect<A, E, R>;
+  readonly stream: Stream.Stream<A, E, R>;
+};
+
 type Execute = Sqlite.Executor.QueryExecutor["execute"];
 
 type ReadContext = {
@@ -83,6 +92,14 @@ export function stream<A, E, R, B, E2, R2>(
     build(context: ReadContext) {
       return read.buildWithStream(context, transform);
     },
+  });
+}
+
+/** Apply a service's projection to both results of a repository read. */
+export function mapResult<A, B>(f: (value: A) => B) {
+  return <E, R>(read: ReadResult<A, E, R>) => ({
+    exec: read.exec.pipe(Effect.map(f)),
+    stream: read.stream.pipe(Stream.map(f)),
   });
 }
 

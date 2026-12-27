@@ -1,6 +1,7 @@
 import { Query } from "effect-qb";
-import { Context, Effect, Layer, Schema, Stream, Struct } from "effect";
+import { Context, Effect, Layer, Schema, Struct } from "effect";
 import { AttrsSchema } from "./attrs.schema";
+import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
 import { RecordSchema } from "./record.schema";
@@ -69,35 +70,24 @@ export class Service extends Context.Service<Service>()("RuleRecordRepo.Service"
       },
     );
 
-    const list = Effect.fn("RuleRecordRepo.list")(function* () {
-      return yield* db.query(listPlan).pipe(Effect.flatMap(decodeList));
+    const list = db.read("RuleRecordRepo.list")(() => {
+      return listPlan.pipe(EffectDB.query, EffectDB.flatMap(decodeList));
     });
 
-    const reactiveList = Effect.fn("RuleRecordRepo.reactiveList")(function* () {
-      const rows = yield* db.reactiveQuery(listPlan);
-
-      return rows.pipe(Stream.mapEffect(decodeList));
-    });
-
-    const reactiveRules = Effect.fn("RuleRecordRepo.reactiveRules")(function* () {
-      const rules = yield* db.reactiveQuery(
-        ruleSelect.pipe(
-          Query.from(Tables.records),
-          Query.where(
-            Query.and(
-              Query.eq(Tables.records._tag, "rule"),
-              Query.eq(Tables.records.attrs_valid, 1),
-            ),
-          ),
-          Query.orderBy(Tables.records.title),
-          Query.orderBy(Tables.records.id),
+    const listRules = db.read("RuleRecordRepo.listRules")(() => {
+      return ruleSelect.pipe(
+        Query.from(Tables.records),
+        Query.where(
+          Query.and(Query.eq(Tables.records._tag, "rule"), Query.eq(Tables.records.attrs_valid, 1)),
         ),
+        Query.orderBy(Tables.records.title),
+        Query.orderBy(Tables.records.id),
+        EffectDB.query,
+        EffectDB.flatMap(decodeRules),
       );
-
-      return rules.pipe(Stream.mapEffect((rows) => decodeRules(rows)));
     });
 
-    return { list, reactiveList, reactiveRules };
+    return { list, listRules };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(DB.Service.layer));

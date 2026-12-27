@@ -26,7 +26,7 @@ export const Route = createFileRoute("/$graph/")({
     if (!GraphRuntime.Manager.State.$is("Ready")(state)) return;
 
     const presets = await state.runtime.runPromise(
-      PresetRecordRepo.Service.use((repo) => repo.listDefs()),
+      PresetRecordRepo.Service.use((repo) => repo.listDefs().exec),
     );
 
     const filter = PresetRecordRepo.findDefault(presets).pipe(

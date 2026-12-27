@@ -154,7 +154,7 @@ describe("ExecuteApi.editRecord", () => {
           2,
         );
         const recordRepo = yield* RecordRepo.Service;
-        const labels = BacklinkLabels.buildCache(yield* recordRepo.findAllNotes());
+        const labels = BacklinkLabels.buildCache(yield* recordRepo.findAllNotes().exec);
         const record = yield* recordRepo.getById(RECORD_ID);
 
         const exported = MdSerialize.serialize(RECORD_SCHEMA.nodeFromJSON(record.content), {
@@ -595,7 +595,7 @@ describe("ExecuteApi.createRecord", () => {
           await api.editRecord(first, [{ kind: "body.append", markdown: "Generated." }]);
         `);
         const recordRepo = yield* RecordRepo.Service;
-        const records = yield* recordRepo.findAllNotes();
+        const records = yield* recordRepo.findAllNotes().exec;
         expect(records).toHaveLength(2);
         const dated = records.find((record) => record.date === "2024-02-29");
         expect(dated).toBeDefined();
@@ -622,7 +622,7 @@ describe("ExecuteApi.createRecord", () => {
 
         const recordRepo = yield* RecordRepo.Service;
         const ops = yield* OpRepo.Service;
-        expect(yield* recordRepo.findAllNotes()).toEqual([]);
+        expect(yield* recordRepo.findAllNotes().exec).toEqual([]);
         expect(yield* ops.countPending()).toBe(0);
       }),
     );
@@ -677,7 +677,7 @@ describe("ExecuteApi.createRecord", () => {
         `);
         const recordRepo = yield* RecordRepo.Service;
         const ops = yield* OpRepo.Service;
-        expect(yield* recordRepo.findAllNotes()).toHaveLength(1);
+        expect(yield* recordRepo.findAllNotes().exec).toHaveLength(1);
         expect(yield* ops.countPending()).toBe(1);
       }),
     );

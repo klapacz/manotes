@@ -70,7 +70,7 @@ describe("reactive rule props pipeline", () => {
         yield* save(other, otherRuleId);
 
         const query = vi.spyOn(sql, "unsafe");
-        const rules = yield* ruleRecords.list();
+        const rules = yield* ruleRecords.list().exec;
 
         const rows = yield* records.list({ filter: recordsFilter(), limit: 1 }, { rules });
 
@@ -445,10 +445,10 @@ describe("reactive rule props pipeline", () => {
           undefined,
         );
 
-        const rules = yield* ruleRecords.reactiveList();
+        const rules = ruleRecords.list().stream;
         yield* rules.pipe(
           Stream.changes,
-          Stream.switchMap((rules) => Stream.unwrap(records.reactiveStreamList(query, { rules }))),
+          Stream.switchMap((rules) => records.listStreamRecords(query, { rules }).stream),
           Stream.map(EffectArray.map((row) => row.id)),
           Stream.runForEach((ids) => SubscriptionRef.set(latest, ids)),
           Effect.forkChild,

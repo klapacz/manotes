@@ -52,7 +52,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
     const oplog = yield* Oplog.Service;
 
     const snapshot = Effect.fn("ClientBranch.snapshot")(function* (branchId: OplogTables.BranchId) {
-      const baseLocalSeq = yield* events.getMaxLocalSeq();
+      const baseLocalSeq = yield* events.getMaxLocalSeq().exec;
       const mainHeads = yield* ops.findHeads({ branchId: Oplog.mainBranchId });
       const clientHeads = yield* ops.findHeads({ branchId });
       const clientLocalSeq = yield* ops.getMaxLocalSeq({ branchId }).exec;
@@ -112,8 +112,8 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         .exec.pipe(EffectTag.filter("edit"));
     });
 
-    const streamPending = Effect.fn("ClientBranch.streamPending")(function* () {
-      const activity = yield* ops.streamBranchActivity({ targetBranchId: Oplog.mainBranchId });
+    const streamPending = () => {
+      const activity = ops.listBranchActivity({ targetBranchId: Oplog.mainBranchId }).stream;
 
       return activity.pipe(
         Stream.mapEffect(
@@ -140,8 +140,9 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
             ).pipe(Effect.map(Array.getSomes));
           }),
         ),
+        Stream.withSpan("ClientBranch.streamPending"),
       );
-    });
+    };
 
     const preview = Effect.fn("ClientBranch.preview")(function* (clientId: RecordSchema.Id) {
       const branchId = branchIdFor(clientId);
@@ -164,7 +165,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         return { review: Option.none(), dirty };
       }
 
-      const mainSeq = yield* events.streamMaxLocalSeq();
+      const mainSeq = events.getMaxLocalSeq().stream;
 
       const dirty = Stream.zipLatest(mainSeq, clientSeq).pipe(
         Stream.map(
@@ -203,7 +204,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 
       // Capture the reviewed heads. Later agent runs stay pending, even if they arrive mid-review.
       const merge = Effect.fn("ClientBranch.merge")(function* () {
-        const mainLocalSeq = yield* events.getMaxLocalSeq();
+        const mainLocalSeq = yield* events.getMaxLocalSeq().exec;
 
         if (mainLocalSeq !== base.baseLocalSeq) return MergeResult.Stale();
 

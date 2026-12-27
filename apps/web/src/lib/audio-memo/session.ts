@@ -46,7 +46,7 @@ export class SessionError extends Data.TaggedError("AudioMemoSessionError")<{
 export type Result = AsyncResult.AsyncResult<Phase, SessionError>;
 
 // Query status carries DB rows, not execution phases or command errors.
-type DatabaseStream = ReturnType<typeof AudioMemoRepo.listReactive>;
+type DatabaseStream = ReturnType<typeof AudioMemoRepo.list>["stream"];
 
 type DatabaseResult = AsyncResult.AsyncResult<
   Stream.Success<DatabaseStream>,
@@ -338,7 +338,7 @@ export const make = Effect.fn("AudioMemoSession.make")(function* (
     Stream.switchMap((path) => {
       if (path === undefined) return Stream.succeed<DatabaseResult>(AsyncResult.initial());
 
-      return AudioMemoRepo.listReactive({ path }, "asc").pipe(
+      return AudioMemoRepo.list({ path }, "asc").stream.pipe(
         Stream.map((rows): DatabaseResult => AsyncResult.success(rows)),
         Stream.catch((cause) => Stream.succeed<DatabaseResult>(AsyncResult.fail(cause))),
         Stream.prepend([AsyncResult.initial(true)]),

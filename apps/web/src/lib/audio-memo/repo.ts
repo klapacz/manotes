@@ -2,6 +2,7 @@ import { Query } from "effect-qb";
 import { type Array, DateTime, Effect, Schema, Stream, Types } from "effect";
 import { DB } from "@manotes/shared/db.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
+import { EffectDB } from "@manotes/shared/effect-db";
 import { EffectOption } from "@manotes/shared/effect/effect-option";
 import { OplogTables } from "../oplog.tables";
 import { AudioMemoIntent } from "./intent";
@@ -13,22 +14,29 @@ export type Record = Types.MergeRight<
 
 export type Filter = { path?: string; state?: Array.NonEmptyReadonlyArray<Record["state"]> };
 
-export const list = Effect.fn("AudioMemoRepo.list")(function* (
-  filter: Filter,
-  order: "asc" | "desc",
-) {
-  const db = yield* OplogDB.Service;
-  const rows = yield* db.query(select(filter, order));
+export function list(filter: Filter, order: "asc" | "desc") {
+  const read = OplogDB.Service.useSync((db) => {
+    const list = db.read("AudioMemoRepo.list")(() => {
+      return recordingSelect.pipe(
+        Query.from(OplogTables.recordings),
+        Query.where(where(filter)),
+        Query.orderBy(OplogTables.recordings.recordedAt, order),
+        EffectDB.query,
+        EffectDB.flatMap(Effect.forEach(decode)),
+      );
+    });
 
-  return yield* Effect.forEach(rows, (row) => decode(row));
-});
+    return list();
+  });
 
-export const listReactive = (filter: Filter, order: "asc" | "desc") => {
-  return OplogDB.Service.use((db) => db.reactiveQuery(select(filter, order))).pipe(
-    Stream.unwrap,
-    Stream.mapEffect((rows) => Effect.forEach(rows, (row) => decode(row))),
-  );
-};
+  return {
+    exec: read.pipe(Effect.flatMap((list) => list.exec)),
+    stream: read.pipe(
+      Effect.map((list) => list.stream),
+      Stream.unwrap,
+    ),
+  };
+}
 
 export const get = Effect.fn("AudioMemoRepo.get")(function* (path: string) {
   const db = yield* OplogDB.Service;
@@ -94,14 +102,6 @@ const decode = Effect.fn("AudioMemoRepo.decode")(function* (row: Row) {
     intent: yield* AudioMemoIntent.decode(row.intent),
   };
 });
-
-function select(filter: Filter, order: "asc" | "desc") {
-  return recordingSelect.pipe(
-    Query.from(OplogTables.recordings),
-    Query.where(where(filter)),
-    Query.orderBy(OplogTables.recordings.recordedAt, order),
-  );
-}
 
 function where(filter: Filter) {
   return Query.andAll([

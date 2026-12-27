@@ -11,7 +11,7 @@ export const make = Effect.fn("AudioMemoWorker.make")(function* () {
   const active = yield* SubscriptionRef.make<string | null>(null);
 
   yield* Stream.zipLatest(
-    AudioMemoRepo.listReactive({ state: ["pending"] }, "asc"),
+    AudioMemoRepo.list({ state: ["pending"] }, "asc").stream,
     SettingsRepo.watchOpenAIKey.pipe(Stream.provideContext(registry)),
   ).pipe(
     Stream.runForEach(([recordings, key]) => {

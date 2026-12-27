@@ -7,7 +7,7 @@ import { Materializer } from "@manotes/shared/materializer.service";
 import { PresetRecordRepo } from "@manotes/shared/preset-record.repo";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer, Option, Stream } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
 import { ENTRIES, PAGES } from "../scripts/demo-content";
@@ -23,7 +23,10 @@ it("imports untitled Notes and titled Pages presets with Notes as default", asyn
       yield* backups.restore(imported);
       yield* (yield* Materializer.Service).catchUp();
 
-      const presets = yield* (yield* PresetRecordRepo.Service).listDefs();
+      const repo = yield* PresetRecordRepo.Service;
+      const defs = repo.listDefs();
+      const presets = yield* defs.exec;
+      expect(yield* Stream.runHead(defs.stream)).toEqual(Option.some(presets));
       expect(presets.map(({ title }) => title)).toEqual(["Notes", "Pages"]);
       expect(Option.getOrThrow(PresetRecordRepo.findDefault(presets)).title).toBe("Notes");
 

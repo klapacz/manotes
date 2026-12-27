@@ -21,7 +21,11 @@ Keep a table's reusable predicates in `<entity>.filter.ts` beside its repository
 
 ## Reactive queries
 
-`db.reactiveQuery(plan)` discovers table dependencies through `db.used-tables.ts`. The traversal follows aliases, joins, subqueries and CTEs, then deduplicates physical table names. Callers supply no table list.
+Use `db.read("Module.method")` for queries that can run once or update live. Start with `EffectDB.query` for all rows or `EffectDB.find` for the first row as an `Option`. Share transformations with `EffectDB.map` and `EffectDB.flatMap`. Put stream-only operators such as `EffectDB.stream(Stream.changes)` last.
+
+Callers use `yield* repo.listDefs().exec` for a snapshot and `repo.listDefs().stream` for updates. Services can use `EffectDB.mapResult` to transform both when they emit the same type. Keep custom subscriptions such as checkpoint waits separate.
+
+Both `db.read` and `db.reactiveQuery` discover table dependencies in the original plan through `db.used-tables.ts`. Queries inside `flatMap` do not add dependencies. The traversal follows aliases, joins, subqueries and CTEs, then deduplicates physical table names. Callers supply no table list.
 
 Tables hidden inside raw SQL text cannot be discovered. Pass table columns as QB expressions inside fragments. Stream substring search uses one fragment because QB's `Query.like` lacks an ESCAPE argument; its search values remain parameters.
 

@@ -79,7 +79,9 @@ export function enumQuery(opts: {
 }): QueryEngine.Query<Choice, unknown, EnumOptionRepo.Service> {
   return (request) => {
     return Stream.unwrap(
-      EnumOptionRepo.Service.use((repo) => repo.reactiveOptions({ enum_parent: opts.propId })),
+      EnumOptionRepo.Service.useSync(
+        (repo) => repo.listOptions({ enum_parent: opts.propId }).stream,
+      ),
     ).pipe(
       Stream.map((options) => {
         return options.flatMap((option) => {

@@ -13,8 +13,8 @@ export class Service extends Context.Service<Service>()("RecordStreamCache.Servi
     const recordRepo = yield* RecordRepo.Service;
     const ruleRecord = yield* RuleRecord.Service;
     const propDef = yield* PropDef.Service;
-    const rules = yield* ruleRecord.reactiveList();
-    const defs = (yield* propDef.reactiveDefs()).pipe(Stream.map(PropDef.asRecord), Stream.changes);
+    const rules = ruleRecord.list().stream;
+    const defs = propDef.listDefs().stream.pipe(Stream.map(PropDef.asRecord), Stream.changes);
 
     const sharedMetadata = yield* Stream.zipLatestWith(rules, defs, (rules, defs) => ({
       rules,
@@ -27,7 +27,7 @@ export class Service extends Context.Service<Service>()("RecordStreamCache.Servi
         return Effect.gen(function* () {
           const source = sharedMetadata.pipe(
             Stream.switchMap((metadata) => {
-              return Stream.unwrap(recordRepo.reactiveStreamList(query, metadata));
+              return recordRepo.listStreamRecords(query, metadata).stream;
             }),
           );
 

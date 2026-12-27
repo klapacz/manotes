@@ -12,8 +12,8 @@ import { RecordFormat } from "./record";
 const registry = bindRt((rt) => {
   return rt.atom(
     Effect.all({
-      defs: PropDef.Service.use((service) => service.reactiveDefs()),
-      presets: PresetRecordRepo.Service.use((repo) => repo.reactiveDefs()),
+      defs: PropDef.Service.useSync((service) => service.listDefs().stream),
+      presets: PresetRecordRepo.Service.useSync((repo) => repo.listDefs().stream),
     }).pipe(
       Effect.map(({ defs, presets }) => {
         return Stream.zipLatestWith(defs, presets, (defs, presets) => ({

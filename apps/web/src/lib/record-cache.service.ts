@@ -34,9 +34,9 @@ export class Service extends Context.Service<Service>()("RecordCache.Service", {
       idleTimeToLive: ENTRY_IDLE_TTL,
       lookup: (id: RecordSchema.Id) => {
         return Effect.gen(function* () {
-          const source = yield* recordRepo.reactiveFindPreview([
+          const source = recordRepo.findPreview([
             AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", id] }),
-          ]);
+          ]).stream;
 
           const seed = yield* takeSeed(id);
 

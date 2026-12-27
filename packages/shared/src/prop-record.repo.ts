@@ -1,6 +1,7 @@
 import { Query } from "effect-qb";
-import { Context, Effect, Layer, Schema, Stream, Record, Struct } from "effect";
+import { Context, Effect, Layer, Schema, Record, Struct } from "effect";
 import { AttrsSchema } from "./attrs.schema";
+import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
 import { RecordSchema } from "./record.schema";
@@ -46,25 +47,20 @@ export class Service extends Context.Service<Service>()("PropRecordRepo.Service"
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
 
-    const reactiveDefs = Effect.fn("PropRecordRepo.reactiveDefs")(function* () {
-      const stream = yield* db.reactiveQuery(
-        defSelect.pipe(
-          Query.from(Tables.records),
-          Query.where(
-            Query.and(
-              Query.eq(Tables.records._tag, "prop"),
-              Query.eq(Tables.records.attrs_valid, 1),
-            ),
-          ),
-          Query.orderBy(Tables.records.title, "asc"),
-          Query.orderBy(Tables.records.id, "asc"),
+    const listDefs = db.read("PropRecordRepo.listDefs")(() => {
+      return defSelect.pipe(
+        Query.from(Tables.records),
+        Query.where(
+          Query.and(Query.eq(Tables.records._tag, "prop"), Query.eq(Tables.records.attrs_valid, 1)),
         ),
+        Query.orderBy(Tables.records.title, "asc"),
+        Query.orderBy(Tables.records.id, "asc"),
+        EffectDB.query,
+        EffectDB.flatMap(decodeDefs),
       );
-
-      return stream.pipe(Stream.mapEffect((rows) => decodeDefs(rows)));
     });
 
-    return { reactiveDefs };
+    return { listDefs };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(DB.Service.layer));

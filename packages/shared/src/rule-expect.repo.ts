@@ -1,6 +1,6 @@
 import { Query } from "effect-qb";
-import { Array, Context, Effect, Layer, type Stream } from "effect";
-import type * as Sqlite from "effect-qb/sqlite";
+import { Array, Context, Effect, Layer } from "effect";
+import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { Tables } from "./db.tables";
 import { RecordSchema } from "./record.schema";
@@ -27,24 +27,18 @@ export class Service extends Context.Service<Service>()("RuleExpectRepo.Service"
       );
     });
 
-    const reactiveAll = Effect.fn("RuleExpectRepo.reactiveAll")(function* (): Effect.fn.Return<
-      Stream.Stream<
-        ReadonlyArray<Record>,
-        Sqlite.Executor.SqliteExecutorError | Sqlite.Errors.SqliteReadQueryError
-      >
-    > {
-      const rows = yield* db.reactiveQuery(
-        expectSelect.pipe(
-          Query.from(Tables.ruleExpects),
-          Query.orderBy(Tables.ruleExpects.ruleId),
-          Query.orderBy(Tables.ruleExpects.propId),
-        ),
+    const findAll: () => EffectDB.ReadResult<ReadonlyArray<Record>> = db.read(
+      "RuleExpectRepo.findAll",
+    )(() => {
+      return expectSelect.pipe(
+        Query.from(Tables.ruleExpects),
+        Query.orderBy(Tables.ruleExpects.ruleId),
+        Query.orderBy(Tables.ruleExpects.propId),
+        EffectDB.query,
       );
-
-      return rows;
     });
 
-    return { deleteForRule, insert, reactiveAll };
+    return { deleteForRule, insert, findAll };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(DB.Service.layer));

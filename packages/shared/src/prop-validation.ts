@@ -15,11 +15,11 @@ export function watch<V extends AttrsSchema.PropVal>(opts: {
 
   const value = state.value;
 
-  return RecordRepo.Service.use((repo) => {
-    return repo.reactiveFindPreview([
+  return RecordRepo.Service.useSync((repo) => {
+    return repo.findPreview([
       AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", value.val] }),
       ...(opts.targets ?? []),
-    ]);
+    ]).stream;
   }).pipe(
     Stream.unwrap,
     // Keep the assignment unchanged; only its displayed validity follows the scope.

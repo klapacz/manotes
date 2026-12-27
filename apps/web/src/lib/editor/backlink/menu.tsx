@@ -86,10 +86,10 @@ export default function BacklinkMenu(props: { currentRecordId: RecordSchema.Id }
 
         if (!get(openAtom)) return Stream.succeed(EMPTY_BACKLINK_RECORDS);
 
-        return RecordRepo.Service.use((repo) => {
-          return repo.reactiveSearchPreview([
+        return RecordRepo.Service.useSync((repo) => {
+          return repo.searchPreview([
             AttrsSchema.makeFilterExpr.cmp({ val: ["body", "contains", query.trim()] }),
-          ]);
+          ]).stream;
         }).pipe(
           Stream.unwrap,
           Stream.map(

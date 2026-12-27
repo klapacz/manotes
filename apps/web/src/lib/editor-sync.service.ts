@@ -44,7 +44,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
       recordId: RecordSchema.Id,
       initialLastKnownLocalSeq: number,
     ) {
-      const updates = yield* eventLog.streamUpdatesForRecord({
+      const updates = eventLog.streamUpdatesForRecord({
         recordId,
         afterLocalSeq: initialLastKnownLocalSeq,
       });

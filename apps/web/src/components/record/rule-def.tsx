@@ -67,7 +67,7 @@ export function Root(props: { recordId: AttrsSchema.RecordId; doc: Y.Doc; attrs:
     unknown,
     PropDef.Service
   > = (request) => {
-    return Stream.unwrap(PropDef.Service.use((defs) => defs.reactiveDefs())).pipe(
+    return Stream.unwrap(PropDef.Service.useSync((defs) => defs.listDefs().stream)).pipe(
       Stream.switchMap((defs) => {
         return MenuQuery.choices(() => {
           return defs

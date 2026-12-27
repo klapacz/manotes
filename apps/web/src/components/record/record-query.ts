@@ -34,10 +34,10 @@ function searchQuery(filter: AttrsSchema.Filter) {
   ) {
     const repo = yield* RecordRepo.Service;
 
-    return yield* repo.reactiveSearchPreview([
+    return repo.searchPreview([
       AttrsSchema.makeFilterExpr.cmp({ val: ["body", "contains", request.text.trim()] }),
       ...filter,
-    ]);
+    ]).stream;
   });
 
   return QueryEngine.share((request) => {

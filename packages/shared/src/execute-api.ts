@@ -1,5 +1,5 @@
 import { RecordSchema } from "./record.schema";
-import { Array, DateTime, Effect, Match, Option, Record, Result, Schema, Stream } from "effect";
+import { Array, DateTime, Effect, Match, Option, Record, Result, Schema } from "effect";
 import { nanoid } from "nanoid";
 import * as Y from "yjs";
 import { initProseMirrorDoc, updateYFragment } from "y-prosemirror";
@@ -186,9 +186,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   const listProps = Effect.fn("ExecuteApi.listProps")(function* () {
     yield* materializer.catchUp();
 
-    return yield* defs
-      .reactiveDefs()
-      .pipe(Effect.flatMap(Stream.runHead), Effect.flatMap(Effect.fromOption));
+    return yield* defs.listDefs().exec;
   });
 
   const editRecord = Effect.fn("ExecuteApi.editRecord")(function* (
@@ -202,7 +200,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         // Include events left by an interrupted command before taking the snapshot.
         yield* materializer.materializeRecordUpTo({
           recordId: id,
-          upToLocalSeq: yield* eventLog.getMaxLocalSeq(),
+          upToLocalSeq: yield* eventLog.getMaxLocalSeq().exec,
         });
         const found = yield* recordRepo.findByIdWithBacklinks(id);
 
@@ -244,7 +242,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         // An existing record may still be represented only by unmaterialized events.
         yield* materializer.materializeRecordUpTo({
           recordId: id,
-          upToLocalSeq: yield* eventLog.getMaxLocalSeq(),
+          upToLocalSeq: yield* eventLog.getMaxLocalSeq().exec,
         });
         const existing = yield* recordRepo.findById(id);
 

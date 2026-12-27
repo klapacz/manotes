@@ -72,11 +72,13 @@ it("syncs a draft and a merge while keeping later draft work out of main", async
       });
 
       const y = yield* laptop.oplog.edit({ ...note, branchId: draft });
-      const pending = yield* laptop.sync.streamHasPending();
-      expect(yield* Stream.runHead(pending)).toEqual(Option.some(true));
+      const pending = laptop.sync.hasPending();
+      expect(yield* pending.exec).toBe(true);
+      expect(yield* Stream.runHead(pending.stream)).toEqual(Option.some(true));
 
       const edits = yield* commitPending(laptop.sync);
       expect(edits.map((event) => event.id)).toEqual([x.id, y.id]);
+      expect(yield* pending.exec).toBe(false);
       yield* phone.sync.applyCommittedEvents(edits);
 
       const mergeId = Option.getOrThrow(

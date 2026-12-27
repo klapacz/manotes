@@ -19,27 +19,27 @@ export function watch(opts: { readonly recordId: RecordSchema.Id }) {
     Effect.gen(function* () {
       const ruleRecords = yield* RuleRecord.Service;
       const records = yield* RecordRepo.Service;
-      const rules = yield* ruleRecords.reactiveRules();
+      const rules = ruleRecords.reactiveRules();
 
       return rules.pipe(
         // Target edits replace the lookups and release the previous subscriptions.
         Stream.switchMap((rules) => {
           return EffectStream.zipLatestRecord(
             Record.map(rules, (rule) => {
-              return Stream.unwrap(
-                records.reactiveFindPreview([
+              return records
+                .findPreview([
                   AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", opts.recordId] }),
                   ...rule.rule_targets,
-                ]),
-              ).pipe(
-                Stream.map((record) => ({
-                  ...rule,
-                  status: Option.match(record, {
-                    onNone: () => MatchStatus.Unmatched(),
-                    onSome: () => MatchStatus.Matching(),
-                  }),
-                })),
-              );
+                ])
+                .stream.pipe(
+                  Stream.map((record) => ({
+                    ...rule,
+                    status: Option.match(record, {
+                      onNone: () => MatchStatus.Unmatched(),
+                      onSome: () => MatchStatus.Matching(),
+                    }),
+                  })),
+                );
             }),
           );
         }),

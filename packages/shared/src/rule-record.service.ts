@@ -1,4 +1,5 @@
-import { Array, Context, Effect, Layer, Option, Record, Result, Stream } from "effect";
+import { Array, Context, Effect, flow, Layer, Option, Record, Result, Stream } from "effect";
+import { EffectDB } from "./effect-db";
 import { RecordSchema } from "./record.schema";
 import { RuleExpect } from "./rule-expect";
 import { RuleExpectRepo } from "./rule-expect.repo";
@@ -13,19 +14,11 @@ export class Service extends Context.Service<Service>()("RuleRecord.Service", {
     const records = yield* RuleRecordRepo.Service;
     const expectations = yield* RuleExpectRepo.Service;
 
-    const list = Effect.fn("RuleRecord.list")(function* () {
-      return yield* records.list().pipe(Effect.map(toRules));
-    });
+    const list = flow(records.list, EffectDB.mapResult(toRules));
 
-    const reactiveList = Effect.fn("RuleRecord.reactiveList")(function* () {
-      const rules = yield* records.reactiveList();
-
-      return rules.pipe(Stream.map(toRules));
-    });
-
-    const reactiveRules = Effect.fn("RuleRecord.reactiveRules")(function* () {
-      const rules = yield* records.reactiveRules();
-      const expects = yield* expectations.reactiveAll();
+    const reactiveRules = () => {
+      const rules = records.listRules().stream;
+      const expects = expectations.findAll().stream;
 
       return Stream.zipLatestWith(rules, expects, (rules, expects) => {
         const byRule = Array.groupBy(expects, (expect) => expect.ruleId);
@@ -39,10 +32,10 @@ export class Service extends Context.Service<Service>()("RuleRecord.Service", {
             ] as const;
           }),
         );
-      });
-    });
+      }).pipe(Stream.withSpan("RuleRecord.reactiveRules"));
+    };
 
-    return { list, reactiveList, reactiveRules };
+    return { list, reactiveRules };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(

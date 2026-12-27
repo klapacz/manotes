@@ -145,7 +145,7 @@ export class Service extends Context.Service<Service>()("GraphSyncEventLogServic
       ensureLastCommitSeqEquals,
       getLastCommitSeq: ops.getLastCommitSeq,
       getPendingCommit,
-      streamHasPending: () => ops.streamHasPending(),
+      hasPending: () => ops.hasPending(),
     };
   }),
 }) {

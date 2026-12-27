@@ -29,7 +29,7 @@ export const run = Effect.fn("GraphSyncMachineSession.run")(function* () {
     GraphSyncMachineErrors.RunnerQueueErrors
   >();
 
-  const hasPendingStream = yield* eventLog.streamHasPending();
+  const hasPendingStream = eventLog.hasPending().stream;
 
   yield* hasPendingStream.pipe(
     Stream.changes,

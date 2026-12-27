@@ -96,7 +96,7 @@ describe("operation parents and branch heads", () => {
         expect(garden.text).toContain("Basil");
         expect(garden.text).not.toContain("Thyme");
 
-        const pending = yield* branches.streamPending();
+        const pending = branches.streamPending();
         expect(yield* Stream.runHead(pending)).toEqual(Option.some([clientId]));
         const review = Option.getOrThrow((yield* branches.preview(clientId)).review);
         expect(review.changes[0]?.after.doc.textContent).toContain("Thyme");
@@ -194,18 +194,18 @@ describe("operation parents and branch heads", () => {
       Effect.gen(function* () {
         const oplog = yield* Oplog.Service;
         const events = yield* EventLog.Service;
-        const latest = yield* events.streamMaxLocalSeq();
+        const latest = events.getMaxLocalSeq().stream;
         expect(yield* Stream.runHead(latest)).toEqual(Option.some(0));
 
         const a = yield* oplog.append({ op: edit("A", main), parentIds: [] });
         const x = yield* oplog.append({ op: edit("X", draft), parentIds: [a.id] });
         const b = yield* oplog.append({ op: edit("B", main), parentIds: [a.id] });
         yield* oplog.merge({ sourceHeads: [x.id], targetBranchId: main });
-        const mergeSeq = yield* events.getMaxLocalSeq();
+        const mergeSeq = yield* events.getMaxLocalSeq().exec;
         yield* oplog.append({ op: edit("Y", draft), parentIds: [x.id] });
 
-        const first = yield* events.streamBatchMaxLocalSeq({ afterLocalSeq: 0, limit: 2 });
-        const next = yield* events.streamBatchMaxLocalSeq({ afterLocalSeq: b.localSeq, limit: 2 });
+        const first = events.streamBatchMaxLocalSeq({ afterLocalSeq: 0, limit: 2 });
+        const next = events.streamBatchMaxLocalSeq({ afterLocalSeq: b.localSeq, limit: 2 });
         expect(yield* Stream.runHead(first)).toEqual(Option.some(b.localSeq));
         expect(yield* Stream.runHead(next)).toEqual(Option.some(mergeSeq));
         expect(yield* Stream.runHead(latest)).toEqual(Option.some(mergeSeq));
@@ -242,7 +242,7 @@ describe("operation parents and branch heads", () => {
         expect((yield* records.getById(recordId)).text).not.toContain("X");
         expect(yield* records.findById(otherId)).toEqual(Option.none());
 
-        const updates = yield* events.streamUpdatesForRecord({
+        const updates = events.streamUpdatesForRecord({
           recordId,
           afterLocalSeq: d.localSeq,
         });
@@ -256,7 +256,7 @@ describe("operation parents and branch heads", () => {
 
         yield* materializer.start().pipe(Effect.forkScoped);
         yield* oplog.merge({ sourceHeads: [y.id], targetBranchId: main });
-        const mergeSeq = yield* events.getMaxLocalSeq();
+        const mergeSeq = yield* events.getMaxLocalSeq().exec;
         yield* checkpoint.waitUntilAtLeast(mergeSeq);
 
         const note = yield* records.getById(recordId);
@@ -306,8 +306,8 @@ describe("operation parents and branch heads", () => {
 
         const note = yield* records.getById(recordId);
         expect(note.text.split("").toSorted()).toEqual(["A", "D", "X"]);
-        expect(note.lastEventLocalSeq).toBe(yield* events.getMaxLocalSeq());
-        const revisions = yield* events.streamForRecord(recordId);
+        expect(note.lastEventLocalSeq).toBe(yield* events.getMaxLocalSeq().exec);
+        const revisions = events.streamForRecord(recordId);
         const history = Option.getOrThrow(yield* Stream.runHead(revisions));
         expect(history.map((event) => event.id)).toEqual([a.id, x.id, d.id]);
       }),
@@ -669,7 +669,7 @@ describe("oplog/projection split and buffered event log", () => {
           }),
         );
 
-        const mergeSeq = yield* events.getMaxLocalSeq();
+        const mergeSeq = yield* events.getMaxLocalSeq().exec;
         expect(mergeSeq).toBe(edit.localSeq + 2);
         yield* materializer.catchUp();
         expect(yield* checkpoint.getLastAppliedLocalSeq()).toBe(mergeSeq);
@@ -778,7 +778,7 @@ describe("oplog/projection split and buffered event log", () => {
         const clientId = RecordSchema.Id.make("alpha");
         const recordId = RecordSchema.Id.make("existing");
         const createdAt = yield* DateTime.now;
-        const pending = yield* branches.streamPending();
+        const pending = branches.streamPending();
 
         yield* main.create({ recordId, createdAt, payload: encodeParagraph("Original") });
         yield* runDraftScript(
@@ -902,7 +902,7 @@ describe("oplog/projection split and buffered event log", () => {
         expect(change.after.doc.textContent).toBe(change.before?.doc.textContent);
         expect(change.before?.date).not.toBe("2027-03-01");
         expect(change.after.date).toBe("2027-03-01");
-        expect(yield* main.getMaxLocalSeq()).toBe(latest.localSeq);
+        expect(yield* main.getMaxLocalSeq().exec).toBe(latest.localSeq);
       }),
     );
   });
@@ -926,7 +926,7 @@ describe("oplog/projection split and buffered event log", () => {
           createdAt,
         });
 
-        const baseLocalSeq = yield* baseLog.getMaxLocalSeq();
+        const baseLocalSeq = yield* baseLog.getMaxLocalSeq().exec;
         const draft = yield* branches.fork(clientId);
 
         // Concurrent write to oplog after fork must stay invisible to the branch snapshot.
@@ -961,7 +961,7 @@ describe("oplog/projection split and buffered event log", () => {
         }).pipe(Effect.provide(draftLayer(draft)));
 
         // Nothing from the buffered script has touched OplogDB yet.
-        expect(yield* baseLog.getMaxLocalSeq()).toBe(baseLocalSeq + 1);
+        expect(yield* baseLog.getMaxLocalSeq().exec).toBe(baseLocalSeq + 1);
         expect(yield* ops.findHeads({ branchId })).toEqual([]);
         yield* draft.publish();
 
@@ -971,7 +971,7 @@ describe("oplog/projection split and buffered event log", () => {
         const second = Array.getUnsafe(writes, 1);
         expect(yield* parents.find(first.id)).toEqual([original.id]);
         expect(yield* parents.find(second.id)).toEqual([first.id]);
-        expect(yield* baseLog.getMaxLocalSeq()).toBe(baseLocalSeq + 1);
+        expect(yield* baseLog.getMaxLocalSeq().exec).toBe(baseLocalSeq + 1);
       }),
     );
   });
@@ -1043,7 +1043,7 @@ describe("oplog/projection split and buffered event log", () => {
         yield* oplog.merge({ sourceHeads: [secondId], targetBranchId: Oplog.mainBranchId });
         const merged = yield* branches.fork(clientId);
         const log = yield* Effect.service(EventLog.Service).pipe(Effect.provide(merged.layer));
-        expect(yield* log.getMaxLocalSeq()).toBe(yield* main.getMaxLocalSeq());
+        expect(yield* log.getMaxLocalSeq().exec).toBe(yield* main.getMaxLocalSeq().exec);
         const mergedMarkdown = yield* readDraft(merged);
         expect(mergedMarkdown).toContain("Next");
         expect(mergedMarkdown).toContain("Main");
@@ -1101,7 +1101,7 @@ describe("oplog/projection split and buffered event log", () => {
           createdAt,
         });
 
-        const baseLocalSeq = yield* baseLog.getMaxLocalSeq();
+        const baseLocalSeq = yield* baseLog.getMaxLocalSeq().exec;
 
         const draftEdits = yield* oplog.visibleEdits({
           branchId,
@@ -1118,20 +1118,20 @@ describe("oplog/projection split and buffered event log", () => {
 
         yield* Effect.gen(function* () {
           const log = yield* EventLog.Service;
-          const draftEnd = yield* log.getMaxLocalSeq();
+          const draftEnd = yield* log.getMaxLocalSeq().exec;
           expect(draftEnd).toBe(baseLocalSeq + 1);
           expect(yield* buffered.pendingWrites).toEqual([]);
 
-          const firstBatch = yield* log.streamBatchMaxLocalSeq({ afterLocalSeq: 0, limit: 10 });
+          const firstBatch = log.streamBatchMaxLocalSeq({ afterLocalSeq: 0, limit: 10 });
           expect(yield* Stream.runHead(firstBatch)).toEqual(Option.some(baseLocalSeq));
-          const latest = yield* log.streamMaxLocalSeq();
+          const latest = log.getMaxLocalSeq().stream;
           expect(yield* Stream.runHead(latest)).toEqual(Option.some(draftEnd));
 
-          const revisions = yield* log.streamForRecord(recordId);
+          const revisions = log.streamForRecord(recordId);
           const initial = Option.getOrThrow(yield* Stream.runHead(revisions));
           expect(initial.map((edit) => edit.id)).toEqual([main.id, previous.id]);
 
-          const stream = yield* log.streamBatchMaxLocalSeq({
+          const stream = log.streamBatchMaxLocalSeq({
             afterLocalSeq: draftEnd,
             limit: 10,
           });
@@ -1154,7 +1154,7 @@ describe("oplog/projection split and buffered event log", () => {
           expect(created.localSeq).toBe(draftEnd + 1);
           expect(upToLocalSeq).toBe(created.localSeq);
 
-          const draftBatch = yield* log.streamBatchMaxLocalSeq({
+          const draftBatch = log.streamBatchMaxLocalSeq({
             afterLocalSeq: baseLocalSeq,
             limit: 1,
           });

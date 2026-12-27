@@ -91,7 +91,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
       afterLocalSeq: number,
       batchSize: number,
     ) {
-      const maxLocalSeq = yield* eventLog.streamBatchMaxLocalSeq({
+      const maxLocalSeq = eventLog.streamBatchMaxLocalSeq({
         afterLocalSeq,
         limit: batchSize,
       });
@@ -150,7 +150,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
     // A batch may include newer events, but later writes do not extend the target.
     const catchUp = Effect.fn("MaterializerService.catchUp")(function* () {
       let lastAppliedLocalSeq = yield* checkpointRepo.getLastAppliedLocalSeq();
-      const targetLocalSeq = yield* eventLog.getMaxLocalSeq();
+      const targetLocalSeq = yield* eventLog.getMaxLocalSeq().exec;
       yield* Effect.logInfo(
         `Catching up materializer from global cursor ${lastAppliedLocalSeq} to ${targetLocalSeq}`,
       );

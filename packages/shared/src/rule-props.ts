@@ -63,7 +63,7 @@ export function watch(opts: { readonly recordId: RecordSchema.Id; readonly doc: 
     Effect.gen(function* () {
       const attrs = yield* Attrs.Service;
       const definitions = yield* PropDef.Service;
-      const rows = yield* definitions.reactiveDefs();
+      const rows = definitions.listDefs().stream;
 
       // Index repository rows once for both value validation and editor metadata.
       const defs = rows.pipe(Stream.map(PropDef.asRecord));

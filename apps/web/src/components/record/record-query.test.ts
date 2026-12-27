@@ -27,8 +27,15 @@ function preview(opts: {
 }
 
 function repoLayer(records: readonly RecordRepo.Preview[]) {
+  const unexpectedRead = () => {
+    throw new Error("Expected only a preview search");
+  };
+
   return Layer.mock(RecordRepo.Service)({
-    reactiveSearchPreview: () => Effect.succeed(Stream.succeed(records)),
+    findAllNotes: unexpectedRead,
+    listStreamRecords: unexpectedRead,
+    findPreview: unexpectedRead,
+    searchPreview: () => ({ exec: Effect.succeed(records), stream: Stream.succeed(records) }),
   });
 }
 

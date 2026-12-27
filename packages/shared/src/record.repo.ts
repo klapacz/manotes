@@ -8,13 +8,13 @@ import {
   Option,
   Schema,
   Context,
-  Stream,
   Struct,
   flow,
   identity,
   pipe,
   type Types,
 } from "effect";
+import { EffectDB } from "./effect-db";
 import { DB } from "./db.service";
 import { DBPredicates } from "./db.predicates.internal";
 import { RecordSchema } from "./record.schema";
@@ -172,15 +172,13 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       );
     });
 
-    const findAllNotes = Effect.fn("RecordRepo.findAllNotes")(function* (): Effect.fn.Return<
-      ReadonlyArray<Record>,
-      QueryError
-    > {
-      return yield* db.query(
-        recordSelect.pipe(
-          Query.from(Tables.records),
-          Query.where(Query.eq(Tables.records._tag, "note")),
-        ),
+    const findAllNotes: () => EffectDB.ReadResult<ReadonlyArray<Record>> = db.read(
+      "RecordRepo.findAllNotes",
+    )(() => {
+      return recordSelect.pipe(
+        Query.from(Tables.records),
+        Query.where(Query.eq(Tables.records._tag, "note")),
+        EffectDB.query,
       );
     });
 
@@ -277,21 +275,10 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       );
     });
 
-    const reactiveNotes = Effect.fn("RecordRepo.reactiveNotes")(function* (): Effect.fn.Return<
-      Stream.Stream<ReadonlyArray<Record>, QueryError>
-    > {
-      return yield* db.reactiveQuery(
-        recordSelect.pipe(
-          Query.from(Tables.records),
-          Query.where(Query.eq(Tables.records._tag, "note")),
-        ),
-      );
-    });
-
-    const reactiveStreamList = Effect.fn("RecordRepo.reactiveStreamList")(function* (
+    const listStreamRecords = db.read("RecordRepo.listStreamRecords")((
       query: StreamListQuery,
       metadata: RecordFilter.Metadata = {},
-    ) {
+    ) => {
       const plan = streamSelect.pipe(
         Query.from(Tables.records),
         Query.where(RecordFilter.filterPredicate(query.filter, metadata)),
@@ -305,40 +292,30 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
             )
           : plan.pipe(Query.orderBy(Tables.records.updatedAt, "desc"));
 
-      const stream = yield* db.reactiveQuery(ordered);
-
-      return stream;
+      return ordered.pipe(EffectDB.query);
     });
 
-    const reactiveFindPreview = Effect.fn("RecordRepo.reactiveFindPreview")(function* (
-      filter: AttrsSchema.Filter,
-    ) {
-      const stream = yield* db.reactiveQuery(
-        previewSelect.pipe(
-          Query.from(Tables.records),
-          Query.where(RecordFilter.filterPredicate(filter)),
-          Query.limit(1),
-        ),
+    const findPreview = db.read("RecordRepo.findPreview")((filter: AttrsSchema.Filter) => {
+      return previewSelect.pipe(
+        Query.from(Tables.records),
+        Query.where(RecordFilter.filterPredicate(filter)),
+        Query.limit(1),
+        EffectDB.find,
       );
-
-      return stream.pipe(Stream.map(Array.head));
     });
 
-    const reactiveSearchPreview = Effect.fn("RecordRepo.reactiveSearchPreview")(function* (
-      filter: AttrsSchema.Filter,
-    ) {
-      return yield* db.reactiveQuery(
-        previewSelect.pipe(
-          Query.from(Tables.records),
-          Query.where(RecordFilter.filterPredicate(filter)),
-          Query.where(Query.neq(Tables.records.text, "")),
-          // Rank title matches first, then prioritize notes within each tier so non-note
-          // records (properties, rules, presets, owned) don't crowd out notes before LIMIT 100.
-          Query.orderBy(Query.case().when(RecordFilter.titleMatchPredicate(filter), 0).else(1)),
-          Query.orderBy(Query.case().when(Query.eq(Tables.records._tag, "note"), 0).else(1)),
-          Query.orderBy(Tables.records.createdAt, "desc"),
-          Query.limit(100),
-        ),
+    const searchPreview = db.read("RecordRepo.searchPreview")((filter: AttrsSchema.Filter) => {
+      return previewSelect.pipe(
+        Query.from(Tables.records),
+        Query.where(RecordFilter.filterPredicate(filter)),
+        Query.where(Query.neq(Tables.records.text, "")),
+        // Rank title matches first, then prioritize notes within each tier so non-note
+        // records (properties, rules, presets, owned) don't crowd out notes before LIMIT 100.
+        Query.orderBy(Query.case().when(RecordFilter.titleMatchPredicate(filter), 0).else(1)),
+        Query.orderBy(Query.case().when(Query.eq(Tables.records._tag, "note"), 0).else(1)),
+        Query.orderBy(Tables.records.createdAt, "desc"),
+        Query.limit(100),
+        EffectDB.query,
       );
     });
 
@@ -355,10 +332,9 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       list,
       listLabels,
       listIds,
-      reactiveNotes,
-      reactiveStreamList,
-      reactiveFindPreview,
-      reactiveSearchPreview,
+      listStreamRecords,
+      findPreview,
+      searchPreview,
     };
   }),
 }) {

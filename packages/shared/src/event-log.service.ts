@@ -12,9 +12,7 @@ const makeMain = Effect.gen(function* () {
   const branchId = Oplog.mainBranchId;
 
   const create = (input: Create) => oplog.edit({ ...input, branchId });
-  const maxLocalSeq = ops.getMaxLocalSeq({ branchId });
-  const getMaxLocalSeq = () => maxLocalSeq.exec;
-  const streamMaxLocalSeq = () => Effect.succeed(maxLocalSeq.stream);
+  const getMaxLocalSeq = () => ops.getMaxLocalSeq({ branchId });
 
   const visibleEdits = (range: {
     readonly recordId?: RecordSchema.Id;
@@ -25,9 +23,9 @@ const makeMain = Effect.gen(function* () {
   const streamBatchMaxLocalSeq = (batch: {
     readonly afterLocalSeq: number;
     readonly limit: number;
-  }) => ops.streamBatchMaxLocalSeq({ ...batch, branchId });
+  }) => ops.getBatchMaxLocalSeq({ ...batch, branchId }).stream;
 
-  return { create, getMaxLocalSeq, streamMaxLocalSeq, visibleEdits, streamBatchMaxLocalSeq };
+  return { create, getMaxLocalSeq, visibleEdits, streamBatchMaxLocalSeq };
 });
 
 type Source = Effect.Success<typeof makeMain>;
@@ -63,13 +61,18 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (input:
   const buffer = yield* SubscriptionRef.make<ReadonlyArray<OplogTables.EditOp>>([]);
   const pendingWrites = SubscriptionRef.get(buffer);
 
-  const getMaxLocalSeq: Source["getMaxLocalSeq"] = Effect.fn("EventLog.buffered.getMaxLocalSeq")(
-    function* () {
-      const writes = yield* pendingWrites;
+  const position = (writes: ReadonlyArray<OplogTables.EditOp>) => draftEndLocalSeq + writes.length;
 
-      return draftEndLocalSeq + writes.length;
-    },
-  );
+  const getMaxLocalSeq: Source["getMaxLocalSeq"] = () => ({
+    exec: pendingWrites.pipe(
+      Effect.map(position),
+      Effect.withSpan("EventLog.buffered.getMaxLocalSeq.exec"),
+    ),
+    stream: SubscriptionRef.changes(buffer).pipe(
+      Stream.map(position),
+      Stream.withSpan("EventLog.buffered.getMaxLocalSeq.stream"),
+    ),
+  });
 
   const create: Source["create"] = Effect.fn("EventLog.buffered.create")(function* (event) {
     const op = yield* OplogTables.NewEdit.makeEffect({ ...event, branchId: input.branchId });
@@ -115,32 +118,28 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (input:
     },
   );
 
-  const streamMaxLocalSeq: Source["streamMaxLocalSeq"] = () => {
-    return Effect.succeed(
-      SubscriptionRef.changes(buffer).pipe(
-        Stream.map((writes) => draftEndLocalSeq + writes.length),
-      ),
-    );
-  };
+  const streamBatchMaxLocalSeq: Source["streamBatchMaxLocalSeq"] = (batch) => {
+    const trace = Stream.withSpan("EventLog.buffered.streamBatchMaxLocalSeq");
 
-  const streamBatchMaxLocalSeq: Source["streamBatchMaxLocalSeq"] = Effect.fn(
-    "EventLog.buffered.streamBatchMaxLocalSeq",
-  )(function* (batch) {
     // Finish replaying main up to the fork before reading the draft.
     if (batch.afterLocalSeq < baseLocalSeq) {
-      const mainSeq = yield* input.base.streamBatchMaxLocalSeq(batch);
+      const mainSeq = input.base.streamBatchMaxLocalSeq(batch);
 
-      return mainSeq.pipe(Stream.map((seq) => Math.min(seq, baseLocalSeq)));
+      return mainSeq.pipe(
+        Stream.map((seq) => Math.min(seq, baseLocalSeq)),
+        trace,
+      );
     }
 
-    const maxLocalSeq = yield* streamMaxLocalSeq();
+    const maxLocalSeq = getMaxLocalSeq().stream;
     const batchEnd = batch.afterLocalSeq + batch.limit;
 
     return maxLocalSeq.pipe(
       Stream.map((seq) => Math.min(seq, batchEnd)),
       Stream.changes,
+      trace,
     );
-  });
+  };
 
   return {
     layer: Layer.succeed(
@@ -148,7 +147,6 @@ export const makeBuffered = Effect.fn("EventLog.makeBuffered")(function* (input:
       withRecordStreams({
         create,
         getMaxLocalSeq,
-        streamMaxLocalSeq,
         visibleEdits,
         streamBatchMaxLocalSeq,
       }),
@@ -162,15 +160,15 @@ function withRecordStreams(source: Source) {
     return yield* source.visibleEdits({
       recordId,
       afterLocalSeq: 0,
-      upToLocalSeq: yield* source.getMaxLocalSeq(),
+      upToLocalSeq: yield* source.getMaxLocalSeq().exec,
     });
   });
 
-  const streamUpdatesForRecord = Effect.fn("EventLog.streamUpdatesForRecord")(function* (input: {
+  const streamUpdatesForRecord = (input: {
     readonly recordId: RecordSchema.Id;
     readonly afterLocalSeq: number;
-  }) {
-    const maxLocalSeq = yield* source.streamMaxLocalSeq();
+  }) => {
+    const maxLocalSeq = source.getMaxLocalSeq().stream;
 
     // A merge advances the cursor even when every edit it reveals has an older localSeq.
     return maxLocalSeq.pipe(
@@ -187,13 +185,12 @@ function withRecordStreams(source: Source) {
           return [upToLocalSeq, [edits]] as const;
         }),
       ),
+      Stream.withSpan("EventLog.streamUpdatesForRecord"),
     );
-  });
+  };
 
-  const streamForRecord = Effect.fn("EventLog.streamForRecord")(function* (
-    recordId: RecordSchema.Id,
-  ) {
-    const updates = yield* streamUpdatesForRecord({ recordId, afterLocalSeq: 0 });
+  const streamForRecord = (recordId: RecordSchema.Id) => {
+    const updates = streamUpdatesForRecord({ recordId, afterLocalSeq: 0 });
 
     // Revisions use original edit order, even when a merge reveals an older edit.
     return updates.pipe(
@@ -212,8 +209,9 @@ function withRecordStreams(source: Source) {
         },
       ),
       Stream.changes,
+      Stream.withSpan("EventLog.streamForRecord"),
     );
-  });
+  };
 
   return { ...source, allVisibleEdits, streamUpdatesForRecord, streamForRecord };
 }

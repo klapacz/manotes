@@ -34,7 +34,7 @@ import { PaneEmptyState, PaneHeader, PaneRefresh, PaneShell, RecordShell } from 
 
 const PendingClients = bindRt((rt) => {
   return rt.atom(
-    ClientBranch.Service.use((branches) => branches.streamPending()).pipe(Stream.unwrap),
+    ClientBranch.Service.useSync((branches) => branches.streamPending()).pipe(Stream.unwrap),
   );
 });
 

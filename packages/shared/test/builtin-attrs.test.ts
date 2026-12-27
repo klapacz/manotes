@@ -106,9 +106,7 @@ describe("Archived builtin", () => {
 
           yield* materializer.catchUp();
 
-          const rows = Option.getOrThrow(
-            yield* (yield* options.reactiveOptions({ enum_parent: parent })).pipe(Stream.runHead),
-          );
+          const rows = yield* options.listOptions({ enum_parent: parent }).exec;
 
           expect(rows.map(({ id }) => id).toSorted()).toEqual(["high", "untitled"]);
 
@@ -116,22 +114,18 @@ describe("Archived builtin", () => {
 
           const list = (props: Readonly<Record<string, AttrsSchema.PropVal>>) => {
             return records
-              .reactiveStreamList({
+              .listStreamRecords({
                 filter: [type, ...propertyComparisons(props)],
                 sort: "updated",
               })
-              .pipe(
-                Effect.flatMap(Stream.runHead),
-                Effect.map(Option.getOrThrow),
-                Effect.map((rows) => rows.map(({ id }) => id).toSorted()),
-              );
+              .exec.pipe(Effect.map((rows) => rows.map(({ id }) => id).toSorted()));
           };
 
           expect(
             yield* list({ [BuiltinAttrs.archivedId]: BuiltinAttrs.archived.prop_default }),
           ).toEqual(["high", "untitled"]);
           expect(yield* list({})).toEqual(["high", "old", "untitled"]);
-          expect(yield* records.findAllNotes()).toEqual([]);
+          expect(yield* records.findAllNotes().exec).toEqual([]);
         }).pipe(
           Effect.provide(Attrs.Service.layer),
           Effect.provide(EnumOptionRepo.Service.layer),
@@ -170,26 +164,22 @@ describe("Archived builtin", () => {
 
           expect((yield* records.getById(RecordSchema.Id.make("untitled-prop"))).title).toBeNull();
 
-          const properties = Option.getOrThrow(
-            yield* (yield* records.reactiveStreamList({
-              filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
-              sort: "updated",
-            })).pipe(Stream.runHead),
-          );
+          const properties = yield* records.listStreamRecords({
+            filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
+            sort: "updated",
+          }).exec;
 
           expect(properties.map(({ id }) => id)).toEqual(["untitled-prop"]);
 
           for (const titleExists of [false, true]) {
             expect(
-              Option.getOrThrow(
-                yield* (yield* records.reactiveStreamList({
-                  filter: [
-                    AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-                    AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", titleExists] }),
-                  ],
-                  sort: "date",
-                })).pipe(Stream.runHead),
-              ),
+              yield* records.listStreamRecords({
+                filter: [
+                  AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+                  AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", titleExists] }),
+                ],
+                sort: "date",
+              }).exec,
             ).toEqual([]);
           }
         }).pipe(Effect.provide(Attrs.Service.layer), Effect.provideContext(device));
@@ -259,35 +249,29 @@ describe("Archived builtin", () => {
           expect(stored?.attrs_valid).toBe(false);
           expect(stored?.prop_default).toEqual(AttrsSchema.PropVal.cases.bool.make({ val: false }));
 
-          const defs = Option.getOrThrow(
-            yield* (yield* definitions.reactiveDefs()).pipe(Stream.runHead),
-          );
+          const defs = yield* definitions.listDefs().exec;
 
           expect(defs).toEqual([]);
 
-          const properties = Option.getOrThrow(
-            yield* (yield* records.reactiveStreamList({
-              filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
-              sort: "updated",
-            })).pipe(Stream.runHead),
-          );
+          const properties = yield* records.listStreamRecords({
+            filter: [AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
+            sort: "updated",
+          }).exec;
 
           expect(properties.map(({ id }) => id)).toContain(propId);
 
           const ids = (val: number) => {
             return Effect.gen(function* () {
-              const rows = Option.getOrThrow(
-                yield* (yield* records.reactiveStreamList({
-                  filter: [
-                    AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-                    AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
-                    ...propertyComparisons({
-                      [propId]: AttrsSchema.PropVal.cases.number.make({ val }),
-                    }),
-                  ],
-                  sort: "date",
-                })).pipe(Stream.runHead),
-              );
+              const rows = yield* records.listStreamRecords({
+                filter: [
+                  AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+                  AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+                  ...propertyComparisons({
+                    [propId]: AttrsSchema.PropVal.cases.number.make({ val }),
+                  }),
+                ],
+                sort: "date",
+              }).exec;
 
               return rows.map(({ id }) => id).toSorted();
             });
@@ -300,9 +284,7 @@ describe("Archived builtin", () => {
             value: AttrsSchema.PropVal.cases.number.make({ val: 7.5 }),
           });
           yield* save(propId, prop.doc);
-          expect(
-            Option.getOrThrow(yield* (yield* definitions.reactiveDefs()).pipe(Stream.runHead)),
-          ).toMatchObject([
+          expect(yield* definitions.listDefs().exec).toMatchObject([
             {
               id: propId,
               prop_type: "number",
@@ -312,21 +294,19 @@ describe("Archived builtin", () => {
           expect(yield* ids(0)).toEqual([]);
           expect(yield* ids(7.5)).toEqual(["number", "unset"]);
 
-          const rows = Option.getOrThrow(
-            yield* (yield* records.reactiveStreamList({
-              filter: [
-                AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-                AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
-                ...propertyComparisons({
-                  [propId]: AttrsSchema.PropVal.cases.number.make({ val: 7.5 }),
-                  [AttrsSchema.RecordId.make("missing")]: AttrsSchema.PropVal.cases.bool.make({
-                    val: true,
-                  }),
+          const rows = yield* records.listStreamRecords({
+            filter: [
+              AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+              AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+              ...propertyComparisons({
+                [propId]: AttrsSchema.PropVal.cases.number.make({ val: 7.5 }),
+                [AttrsSchema.RecordId.make("missing")]: AttrsSchema.PropVal.cases.bool.make({
+                  val: true,
                 }),
-              ],
-              sort: "date",
-            })).pipe(Stream.runHead),
-          );
+              }),
+            ],
+            sort: "date",
+          }).exec;
 
           expect(rows.map(({ id }) => id).toSorted()).toEqual([]);
         }).pipe(
@@ -396,16 +376,14 @@ describe("Archived builtin", () => {
 
           const ids = (props: Readonly<Record<string, AttrsSchema.PropVal>>) => {
             return Effect.gen(function* () {
-              const rows = Option.getOrThrow(
-                yield* (yield* records.reactiveStreamList({
-                  filter: [
-                    AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-                    AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
-                    ...propertyComparisons(props),
-                  ],
-                  sort: "date",
-                })).pipe(Stream.runHead),
-              );
+              const rows = yield* records.listStreamRecords({
+                filter: [
+                  AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+                  AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+                  ...propertyComparisons(props),
+                ],
+                sort: "date",
+              }).exec;
 
               return rows.map(({ id }) => id).toSorted();
             });
@@ -433,14 +411,16 @@ describe("Archived builtin", () => {
           ).toEqual([]);
 
           const pull = yield* Stream.toPull(
-            (yield* records.reactiveStreamList({
-              filter: [
-                AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-                AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
-                ...propertyComparisons(defaultProps),
-              ],
-              sort: "date",
-            })).pipe(Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b))),
+            records
+              .listStreamRecords({
+                filter: [
+                  AttrsSchema.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+                  AttrsSchema.makeFilterExpr.cmp({ val: ["title", "exists", false] }),
+                  ...propertyComparisons(defaultProps),
+                ],
+                sort: "date",
+              })
+              .stream.pipe(Stream.changesWith((a, b) => JSON.stringify(a) === JSON.stringify(b))),
           );
 
           expect((yield* pull)[0]?.map(({ id }) => id).toSorted()).toEqual(["false", "unset"]);
@@ -632,29 +612,19 @@ describe("Archived builtin", () => {
               ...propertyComparisons(filters),
             ];
 
-            const rows = Option.getOrThrow(
-              yield* (yield* records.reactiveStreamList({ filter, sort: "updated" })).pipe(
-                Stream.runHead,
-              ),
-            );
+            const rows = yield* records.listStreamRecords({ filter, sort: "updated" }).exec;
 
             expect(rows.map(({ id }) => id).toSorted()).toEqual(["grouped", "repeated", "unset"]);
             expect(
-              Option.getOrThrow(
-                yield* (yield* records.reactiveSearchPreview(filter)).pipe(Stream.runHead),
-              )
-                .map(({ id }) => id)
-                .toSorted(),
+              (yield* records.searchPreview(filter).exec).map(({ id }) => id).toSorted(),
             ).toEqual(["grouped", "repeated", "unset"]);
 
-            const found = yield* (yield* records.reactiveFindPreview([
+            const found = yield* records.findPreview([
               AttrsSchema.makeFilterExpr.cmp({ val: ["id", "=", RecordSchema.Id.make("grouped")] }),
               ...filter,
-            ])).pipe(Stream.runHead);
+            ]).exec;
 
-            expect(Option.flatten(found).pipe(Option.map(({ id }) => id))).toEqual(
-              Option.some("grouped"),
-            );
+            expect(found.pipe(Option.map(({ id }) => id))).toEqual(Option.some("grouped"));
           }
         }).pipe(Effect.provide(Attrs.Service.layer), Effect.provideContext(device));
       }),
@@ -696,9 +666,9 @@ describe("Archived builtin", () => {
           });
           yield* save();
 
-          const defs = yield* (yield* defsRepo.reactiveDefs()).pipe(Stream.runHead);
+          const defs = yield* defsRepo.listDefs().exec;
 
-          expect(Option.getOrThrow(defs)).toEqual([
+          expect(defs).toEqual([
             {
               id: BuiltinAttrs.archivedId,
               title: "Archived",
@@ -799,7 +769,7 @@ describe("Archived builtin", () => {
 
           yield* materializer.catchUp();
 
-          const defs = Option.getOrThrow(yield* (yield* repo.reactiveDefs()).pipe(Stream.runHead));
+          const defs = yield* repo.listDefs().exec;
 
           expect(defs).toHaveLength(values.length);
 
@@ -815,11 +785,7 @@ describe("Archived builtin", () => {
               }),
             ]);
 
-            const rows = Option.getOrThrow(
-              yield* (yield* records.reactiveStreamList({ filter, sort: "updated" })).pipe(
-                Stream.runHead,
-              ),
-            );
+            const rows = yield* records.listStreamRecords({ filter, sort: "updated" }).exec;
 
             expect(rows.map(({ id }) => id)).toEqual([value._tag]);
           }
@@ -843,9 +809,9 @@ describe("Archived builtin", () => {
           expect(yield* events.allVisibleEdits()).toEqual([]);
           expect(yield* records.findById(BuiltinAttrs.archivedId)).toEqual(Option.none());
           expect(yield* records.findById(BuiltinAttrs.dateId)).toEqual(Option.none());
-          expect(
-            Option.getOrThrow(yield* (yield* definitions.reactiveDefs()).pipe(Stream.runHead)),
-          ).toEqual([...BuiltinAttrs.defs]);
+          const defs = definitions.listDefs();
+          expect(yield* defs.exec).toEqual(BuiltinAttrs.defs);
+          expect(yield* Stream.runHead(defs.stream)).toEqual(Option.some(BuiltinAttrs.defs));
         }).pipe(Effect.provideContext(device));
       }),
     );
@@ -878,12 +844,9 @@ describe("Archived builtin", () => {
           };
 
           const streamDate = () => {
-            return records.reactiveStreamList({ filter: [], sort: "date" }).pipe(
-              Effect.flatMap(Stream.runHead),
-              Effect.map(
-                (rows) => Option.getOrThrow(rows).find((row) => row.id === recordId)?.date,
-              ),
-            );
+            return records
+              .listStreamRecords({ filter: [], sort: "date" })
+              .exec.pipe(Effect.map((rows) => rows.find((row) => row.id === recordId)?.date));
           };
 
           ProsemirrorEncode.initializeDocument({ doc, content: [{ type: "paragraph" }] });
@@ -952,7 +915,7 @@ describe("Archived builtin", () => {
           }
 
           expect(yield* events.allVisibleEdits()).toEqual([]);
-          expect(yield* records.findAllNotes()).toEqual([]);
+          expect(yield* records.findAllNotes().exec).toEqual([]);
 
           yield* events.create({
             recordId: RecordSchema.Id.make("ordinary"),
@@ -973,7 +936,7 @@ describe("Archived builtin", () => {
                 lastAppliedLocalSeq: Tables.materializationCheckpoint.lastAppliedLocalSeq,
               }).pipe(Query.from(Tables.materializationCheckpoint)),
             ),
-          ).toEqual([{ lastAppliedLocalSeq: yield* events.getMaxLocalSeq() }]);
+          ).toEqual([{ lastAppliedLocalSeq: yield* events.getMaxLocalSeq().exec }]);
           expect(yield* records.findById(BuiltinAttrs.archivedId)).toEqual(Option.none());
           expect(yield* records.findById(RecordSchema.Id.make("ordinary"))).not.toEqual(
             Option.none(),

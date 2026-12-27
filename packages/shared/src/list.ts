@@ -4,18 +4,7 @@ import { MdSerialize } from "./prosemirror/md/serialize";
 import { RecordRepo } from "./record.repo";
 import { RecordSchema } from "./record.schema";
 import { PlainDateString } from "./temporal.schema";
-import {
-  Array,
-  DateTime,
-  Effect,
-  Match,
-  Predicate,
-  Record,
-  Result,
-  Schema,
-  Stream,
-  pipe,
-} from "effect";
+import { Array, DateTime, Effect, Match, Predicate, Record, Result, Schema, pipe } from "effect";
 import { BacklinkLabels } from "./backlink-labels";
 import { ExecuteProps } from "./execute-props";
 import { PropDef } from "./prop-def.service";
@@ -99,14 +88,8 @@ export const list = Effect.fn("CliList.list")(function* (opts: RecordRepo.ListOp
 
   const { rules, defs } = yield* Effect.all(
     {
-      rules: ruleRecords.list(),
-      defs: definitions
-        .reactiveDefs()
-        .pipe(
-          Effect.flatMap(Stream.runHead),
-          Effect.flatMap(Effect.fromOption),
-          Effect.map(PropDef.asRecord),
-        ),
+      rules: ruleRecords.list().exec,
+      defs: definitions.listDefs().exec.pipe(Effect.map(PropDef.asRecord)),
     },
     { concurrency: "unbounded" },
   );

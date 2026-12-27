@@ -18,7 +18,7 @@ export function Root(props: ComponentProps<"section">) {
   const revisions = useGraphStream(() => {
     const id = pane().id;
 
-    return EventLog.Service.use((log) => log.streamForRecord(id)).pipe(
+    return EventLog.Service.useSync((log) => log.streamForRecord(id)).pipe(
       Stream.unwrap,
       Stream.mapEffect((events) => RecordRevisions.reconstruct(events)),
     );

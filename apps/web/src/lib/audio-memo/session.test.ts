@@ -60,12 +60,14 @@ it.each(["retry", "remove"] as const)(
           return SubscriptionRef.set(rows, [recording]);
         });
 
-        const listReactive = vi.spyOn(AudioMemoRepo, "listReactive").mockImplementation(() => {
-          return SubscriptionRef.changes(rows).pipe(
+        const list = vi.spyOn(AudioMemoRepo, "list").mockImplementation(() => {
+          const stream = SubscriptionRef.changes(rows).pipe(
             Stream.mapEffect((current) => {
               return failQuery ? Effect.fail(queryError) : Effect.succeed(current);
             }),
           );
+
+          return { exec: SubscriptionRef.get(rows), stream };
         });
 
         const get = vi.spyOn(AudioMemoRepo, "get").mockImplementation(() => {
@@ -205,11 +207,11 @@ it.each(["retry", "remove"] as const)(
 
         yield* SubscriptionRef.set(rows, []);
         expect(AudioMemoSession.value(yield* nextPhase("Closed"))).toEqual(Phase.Closed());
-        const subscriptionsBeforeFinish = listReactive.mock.calls.length;
+        const subscriptionsBeforeFinish = list.mock.calls.length;
         yield* Deferred.succeed(finishAction, undefined);
         yield* Fiber.join(runningAction);
         expect(AudioMemoSession.value(yield* nextPhase("Closed"))).toEqual(Phase.Closed());
-        expect(listReactive).toHaveBeenCalledTimes(subscriptionsBeforeFinish);
+        expect(list).toHaveBeenCalledTimes(subscriptionsBeforeFinish);
       }).pipe(Effect.scoped),
     );
   },
@@ -249,7 +251,10 @@ it.each(["recording", "saving"] as const)(
             order.push("registered");
           });
         });
-        vi.spyOn(AudioMemoRepo, "listReactive").mockReturnValue(Stream.never);
+        vi.spyOn(AudioMemoRepo, "list").mockReturnValue({
+          exec: Effect.never,
+          stream: Stream.never,
+        });
         const client = yield* makeClient(() => Effect.void);
         const scope = yield* Scope.make();
         yield* Effect.addFinalizer(() => Scope.close(scope, Exit.succeed(undefined)));
