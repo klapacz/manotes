@@ -2,13 +2,20 @@ import { McpRelay } from "@manotes/shared/mcp/relay";
 import { Duration, Effect, Exit, Layer, Match, Option, Schema, Scope } from "effect";
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { RELAY_TIMEOUT, type RelayCalls, type SendReason } from "../graph-sync/relay-calls.ts";
+import {
+  PING_TIMEOUT,
+  RELAY_TIMEOUT,
+  type RelayCalls,
+  type SendReason,
+} from "../graph-sync/relay-calls.ts";
 
 const timeoutSeconds = Duration.toSeconds(RELAY_TIMEOUT);
 
+const pingSeconds = Duration.toSeconds(PING_TIMEOUT);
+
 const refusals: Record<SendReason, string> = {
   Duplicate: "This request is already in flight. Don't resend unless the user asks.",
-  NoDevice: "No device is connected to this graph. It did not run.",
+  NoDevice: "No device is available for this graph. The script did not run.",
   SendFailed: "Failed to deliver request to the device. It did not run.",
   Disconnected: "The device disconnected before replying. It may have run.",
   Timeout: `No answer within ${timeoutSeconds} seconds. It may have run.`,
@@ -23,7 +30,7 @@ class ToolError extends Schema.TaggedError<ToolError>()("McpRelayServer.ToolErro
 }
 
 const SendTool = Tool.make("send", {
-  description: `Send an encrypted script request to a connected device for this graph and wait up to ${timeoutSeconds} seconds for the encrypted answer.`,
+  description: `Wait up to ${pingSeconds} seconds for a responsive device, send it the encrypted script and wait up to ${timeoutSeconds} seconds for the encrypted answer.`,
   parameters: McpRelay.HttpRequest,
   success: McpRelay.HttpResponse,
   failure: ToolError,

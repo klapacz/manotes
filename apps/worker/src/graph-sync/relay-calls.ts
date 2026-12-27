@@ -1,9 +1,15 @@
 import type * as Cloudflare from "@alchemy.run/cloudflare";
 import { GraphSyncCodec } from "@manotes/shared/graph-sync/contract/codec";
 import { GraphSyncMessages } from "@manotes/shared/graph-sync/contract/messages";
-import { Data, Duration, Effect, HashSet, Match, PubSub, Ref, Result, Stream } from "effect";
+import { Array, Data, Duration, Effect, HashSet, Match, Predicate, PubSub, Ref } from "effect";
 
-export type DeviceSocket = Pick<Cloudflare.WebSocket, "send">;
+export interface DeviceSocket {
+  // Alchemy creates a new wrapper for each callback on the same underlying WebSocket.
+  readonly ws: object;
+  readonly send: Cloudflare.WebSocket["send"];
+}
+
+export const PING_TIMEOUT = Duration.seconds(3);
 
 export const RELAY_TIMEOUT = Duration.seconds(30);
 
@@ -13,17 +19,11 @@ export class SendError extends Data.TaggedError("GraphSyncRelayCalls.SendError")
   readonly reason: SendReason;
 }> {}
 
-export interface Registry {
-  readonly send: (input: {
-    readonly requestId: string;
-    readonly envelope: string;
-  }) => Effect.Effect<string, SendError>;
-  readonly reply: (message: GraphSyncMessages.RelayReply) => Effect.Effect<void>;
-  readonly disconnect: (socket: DeviceSocket) => Effect.Effect<void>;
-}
+export type Registry = Effect.Success<ReturnType<typeof make>>;
 
 type RelayEvent = Data.TaggedEnum<{
-  Reply: { readonly requestId: string; readonly envelope: string };
+  Pong: { readonly socket: DeviceSocket; readonly requestId: string };
+  Reply: { readonly socket: DeviceSocket; readonly requestId: string; readonly envelope: string };
   Disconnected: { readonly socket: DeviceSocket };
 }>;
 
@@ -51,64 +51,104 @@ export const make = Effect.fn("GraphSyncRelayCalls.make")(function* (
     );
   };
 
-  const send = Effect.fn("GraphSyncRelayCalls.send")(function* ({
-    requestId,
-    envelope,
-  }: {
+  const selectDevice = Effect.fn("GraphSyncRelayCalls.selectDevice")(function* (input: {
+    readonly requestId: string;
+    readonly subscription: PubSub.Subscription<RelayEvent>;
+  }) {
+    const connected = yield* sockets;
+
+    if (connected.length === 0) return yield* new SendError({ reason: "NoDevice" });
+
+    const ping = GraphSyncCodec.encodeServerMessageUnsafe(
+      new GraphSyncMessages.RelayPing({ requestId: input.requestId }),
+    );
+
+    // A stale socket can throw on send. Keep probing the other devices.
+    yield* Effect.forEach(
+      connected,
+      (socket) => {
+        return socket
+          .send(ping)
+          .pipe(Effect.ignoreCause({ log: "Warn", message: "Failed to ping relay device" }));
+      },
+      { discard: true },
+    );
+
+    const pong = yield* PubSub.take(input.subscription).pipe(
+      Effect.repeat({
+        until: (event) => {
+          if (!Predicate.isTagged(event, "Pong") || event.requestId !== input.requestId) {
+            return false;
+          }
+
+          return Array.some(connected, (socket) => socket.ws === event.socket.ws);
+        },
+      }),
+      Effect.timeoutOrElse({
+        duration: PING_TIMEOUT,
+        orElse: () => Effect.fail(new SendError({ reason: "NoDevice" })),
+      }),
+    );
+
+    return pong.socket;
+  });
+
+  const send = Effect.fn("GraphSyncRelayCalls.send")(function* (input: {
     readonly requestId: string;
     readonly envelope: string;
   }) {
-    yield* claimRequestId(requestId);
+    yield* claimRequestId(input.requestId);
 
-    // Subscribe before sending so a fast reply or disconnect cannot be missed.
+    // Keep one subscription across both steps so a fast disconnect cannot be missed.
     const subscription = yield* PubSub.subscribe(events);
-    const connected = yield* sockets;
-    // Dispatch to one socket only so connected devices do not run the same script twice.
-    const target = connected[0];
+    const target = yield* selectDevice({ requestId: input.requestId, subscription });
 
-    if (target === undefined) return yield* new SendError({ reason: "NoDevice" });
-
+    // Only the winner receives the script. Once sent, it may run even if we lose the reply.
     const frame = GraphSyncCodec.encodeServerMessageUnsafe(
-      new GraphSyncMessages.RelayRequest({ requestId, envelope }),
+      new GraphSyncMessages.RelayRequest(input),
     );
 
     yield* target.send(frame).pipe(Effect.mapError(() => new SendError({ reason: "SendFailed" })));
 
-    // Take the first event for this request or its assigned socket; the scoped wrapper releases
-    // both the PubSub subscription and the active requestId on any exit path.
-    return yield* Stream.fromSubscription(subscription).pipe(
-      Stream.filterMap((event) => {
-        return Match.value(event).pipe(
-          Match.tagsExhaustive({
-            Reply: (reply) => {
-              if (reply.requestId !== requestId) return Result.failVoid;
+    const response = yield* PubSub.take(subscription).pipe(
+      Effect.repeat({
+        until: (event) => {
+          if (event.socket.ws !== target.ws) return false;
 
-              return Result.succeed(Effect.succeed(reply.envelope));
-            },
-            Disconnected: ({ socket }) => {
-              if (socket !== target) return Result.failVoid;
-
-              return Result.succeed(Effect.fail(new SendError({ reason: "Disconnected" })));
-            },
-          }),
-        );
+          return Match.value(event).pipe(
+            Match.tagsExhaustive({
+              Pong: () => false,
+              Reply: (reply) => reply.requestId === input.requestId,
+              Disconnected: () => true,
+            }),
+          );
+        },
       }),
-      Stream.runHead,
-      Effect.flatMap(Effect.fromOption(() => new SendError({ reason: "Disconnected" }))),
-      Effect.flatten,
       Effect.timeoutOrElse({
         duration: RELAY_TIMEOUT,
         orElse: () => Effect.fail(new SendError({ reason: "Timeout" })),
       }),
     );
+
+    if (Predicate.isTagged(response, "Reply")) return response.envelope;
+
+    return yield* new SendError({ reason: "Disconnected" });
   }, Effect.scoped);
 
+  const pong = Effect.fn("GraphSyncRelayCalls.pong")(function* (
+    socket: DeviceSocket,
+    message: GraphSyncMessages.RelayPong,
+  ) {
+    yield* PubSub.publish(events, RelayEvent.Pong({ socket, requestId: message.requestId }));
+  });
+
   const reply = Effect.fn("GraphSyncRelayCalls.reply")(function* (
+    socket: DeviceSocket,
     message: GraphSyncMessages.RelayReply,
   ) {
     yield* PubSub.publish(
       events,
-      RelayEvent.Reply({ requestId: message.requestId, envelope: message.envelope }),
+      RelayEvent.Reply({ socket, requestId: message.requestId, envelope: message.envelope }),
     );
   });
 
@@ -116,7 +156,7 @@ export const make = Effect.fn("GraphSyncRelayCalls.make")(function* (
     yield* PubSub.publish(events, RelayEvent.Disconnected({ socket }));
   });
 
-  return { send, reply, disconnect } satisfies Registry;
+  return { send, pong, reply, disconnect };
 });
 
 export * as RelayCalls from "./relay-calls.ts";

@@ -61,6 +61,16 @@ export class Committed extends Schema.TaggedClass<Committed>("manotes/graph-sync
   },
 ) {}
 
+export class RelayPing extends Schema.TaggedClass<RelayPing>("manotes/graph-sync/RelayPing")(
+  "RelayPing",
+  { requestId: Schema.NonEmptyString },
+) {}
+
+export class RelayPong extends Schema.TaggedClass<RelayPong>("manotes/graph-sync/RelayPong")(
+  "RelayPong",
+  { requestId: Schema.NonEmptyString },
+) {}
+
 export class RelayRequest extends Schema.TaggedClass<RelayRequest>(
   "manotes/graph-sync/RelayRequest",
 )("RelayRequest", {
@@ -80,9 +90,9 @@ export const SyncClientMessage = Schema.Union([Connect, Commit]);
 
 export const SyncServerMessage = Schema.Union([Replay, ReplayDone, CommitAck, Committed]);
 
-export const ClientMessage = Schema.Union([...SyncClientMessage.members, RelayReply]);
+export const ClientMessage = Schema.Union([...SyncClientMessage.members, RelayPong, RelayReply]);
 
-export const ServerMessage = Schema.Union([...SyncServerMessage.members, RelayRequest]);
+export const ServerMessage = Schema.Union([...SyncServerMessage.members, RelayPing, RelayRequest]);
 
 export type SyncClientMessage = typeof SyncClientMessage.Type;
 

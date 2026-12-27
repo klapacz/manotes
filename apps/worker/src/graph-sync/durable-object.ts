@@ -144,8 +144,14 @@ export default class GraphSyncDurableObject extends Cloudflare.DurableObject<Gra
             return;
           }
 
+          if (Predicate.isTagged(messageExit.value, "RelayPong")) {
+            yield* relayCalls.pong(socket, messageExit.value);
+
+            return;
+          }
+
           if (Predicate.isTagged(messageExit.value, "RelayReply")) {
-            yield* relayCalls.reply(messageExit.value);
+            yield* relayCalls.reply(socket, messageExit.value);
 
             return;
           }

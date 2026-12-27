@@ -64,6 +64,15 @@ export const run = Effect.fn("GraphSyncMachineSession.run")(function* () {
           Predicate.isString(data) ? new TextEncoder().encode(data) : data,
         );
 
+        if (Predicate.isTagged(message, "RelayPing")) {
+          if (Option.isNone(relayHandler)) continue;
+
+          const pong = new GraphSyncMessages.RelayPong({ requestId: message.requestId });
+          yield* encodeClientMessage(pong).pipe(Effect.andThen(writer.write));
+
+          continue;
+        }
+
         if (Predicate.isTagged(message, "RelayRequest")) {
           if (Option.isNone(relayHandler)) continue;
 
