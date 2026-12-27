@@ -1,10 +1,22 @@
+import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { RecordFormat } from "@manotes/shared/record/format";
-import { RecordSchema } from "@manotes/shared/record.schema";
+import type { RecordSchema } from "@manotes/shared/record.schema";
 import { Option, Stream } from "effect";
-import { createMemo, Errored, Loading } from "solid-js";
+import { createMemo, Errored, Loading, Show } from "solid-js";
 import { RecordCache, BranchRt } from "../../lib";
 
 export function Root(props: { id: RecordSchema.Id }) {
+  return (
+    <Show
+      when={Option.getOrUndefined(BuiltinAttrs.find(props.id))}
+      fallback={<StoredRecordLabel id={props.id} />}
+    >
+      {(def) => <Label text={def().title ?? "Untitled property"} />}
+    </Show>
+  );
+}
+
+function StoredRecordLabel(props: { id: RecordSchema.Id }) {
   const record = BranchRt.useStream(() => {
     const id = props.id;
 
