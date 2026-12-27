@@ -4,7 +4,7 @@ import { useAtom } from "../../lib/atom-solid";
 import { Array, DateTime, Effect, Match, Option, Result } from "effect";
 import { nanoid } from "nanoid";
 import { toast } from "../ui/sonner";
-import { MaterializedEventService, BranchRt } from "../../lib";
+import { MaterializedOpService, BranchRt } from "../../lib";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Filters } from "@manotes/shared/record/filters";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
@@ -31,11 +31,11 @@ export type CreateInput = {
 const CreateRecord = BranchRt.bind((rt) => {
   return rt.fn(
     Effect.fn("ComponentsRecordCreate.createRecord")(function* (input: CreateInput) {
-      const service = yield* MaterializedEventService.Service;
+      const materializedOpService = yield* MaterializedOpService.Service;
       const recordId = RecordSchema.Id.make(nanoid());
       const payload = yield* resolvePayload(recordId, input);
 
-      const record = yield* service.create({
+      const record = yield* materializedOpService.create({
         recordId,
         payload,
         createdAt: yield* DateTime.now,

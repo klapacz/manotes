@@ -11,7 +11,7 @@ export const mainBranchId = OplogTables.BranchId.make("main");
 export class Service extends Context.Service<Service>()("OpGraph.Service", {
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
-    const ops = yield* OpRepo.Service;
+    const opRepo = yield* OpRepo.Service;
     const parents = yield* ParentRepo.Service;
 
     const insertWithParents = Effect.fnUntraced(function* ({
@@ -21,7 +21,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
       readonly op: OpRepo.Insert;
       readonly parentIds: ReadonlyArray<OplogTables.OpId>;
     }) {
-      const inserted = yield* ops.insert(op);
+      const inserted = yield* opRepo.insert(op);
 
       if (parentIds.length > 0) yield* parents.insert({ opId: inserted.id, parentIds });
 
@@ -33,7 +33,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
     const edit = Effect.fn("OpGraph.edit")(function* (input: OplogTables.NewEditInput) {
       const op = yield* OplogTables.NewEdit.makeEffect(input);
 
-      const parentIds = yield* ops.findHeads({ branchId: input.branchId });
+      const parentIds = yield* opRepo.findHeads({ branchId: input.branchId });
 
       return yield* insertWithParents({ op, parentIds }).pipe(EffectTag.expect("edit"));
     }, db.transaction);
@@ -45,8 +45,8 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
       readonly sourceHeads: ReadonlyArray<OplogTables.OpId>;
       readonly targetHeads: ReadonlyArray<OplogTables.OpId>;
     }) {
-      const sourceOps = yield* ops.history({ heads: sourceHeads });
-      const targetOps = new Set(yield* ops.history({ heads: targetHeads }));
+      const sourceOps = yield* opRepo.history({ heads: sourceHeads });
+      const targetOps = new Set(yield* opRepo.history({ heads: targetHeads }));
 
       return Array.filter(sourceOps, (id) => !targetOps.has(id));
     });
@@ -60,22 +60,22 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
       if (range.afterLocalSeq >= range.upToLocalSeq) return [];
 
       // Ordinary edits only add themselves. A fork or merge can also introduce older edits.
-      const crossesBranches = yield* ops.hasCrossBranchParent(
+      const crossesBranches = yield* opRepo.hasCrossBranchParent(
         Struct.pick(range, ["branchId", "afterLocalSeq", "upToLocalSeq"]),
       );
 
       if (!crossesBranches) {
-        return yield* ops
+        return yield* opRepo
           .find({ filter: { ...range, tag: "edit" } })
           .exec.pipe(EffectTag.filter("edit"));
       }
 
-      const beforeHeads = yield* ops.findHeads({
+      const beforeHeads = yield* opRepo.findHeads({
         branchId: range.branchId,
         upToLocalSeq: range.afterLocalSeq,
       });
 
-      const afterHeads = yield* ops.findHeads({
+      const afterHeads = yield* opRepo.findHeads({
         branchId: range.branchId,
         upToLocalSeq: range.upToLocalSeq,
       });
@@ -85,7 +85,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
       // The cutoff applies to heads. A merge can reveal edits older than the checkpoint.
       const opIds = yield* diff({ sourceHeads: afterHeads, targetHeads: beforeHeads });
 
-      return yield* ops
+      return yield* opRepo
         .find({ filter: { opIds, recordId: range.recordId } })
         .exec.pipe(EffectTag.filter("edit"));
     }, db.transaction);
@@ -99,8 +99,8 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
     }) {
       if (sourceHeads.length === 0) return Option.none();
 
-      const targetHeads = yield* ops.findHeads({ branchId: targetBranchId });
-      const targetOps = new Set(yield* ops.history({ heads: targetHeads }));
+      const targetHeads = yield* opRepo.findHeads({ branchId: targetBranchId });
+      const targetOps = new Set(yield* opRepo.history({ heads: targetHeads }));
 
       // Each approved head brings its ancestors with it.
       const uniqueSourceHeads = new Set(sourceHeads);

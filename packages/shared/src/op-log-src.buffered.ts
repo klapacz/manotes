@@ -35,8 +35,8 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
     ),
   });
 
-  const create = Effect.fn("OpLogSrcBuffered.create")(function* (event: OpLogWriter.Create) {
-    const op = yield* OplogTables.NewEdit.makeEffect({ ...event, branchId: input.branchId });
+  const create = Effect.fn("OpLogSrcBuffered.create")(function* (edit: OpLogWriter.Create) {
+    const op = yield* OplogTables.NewEdit.makeEffect({ ...edit, branchId: input.branchId });
 
     return yield* SubscriptionRef.modify(buffer, (writes) => {
       const created = { ...op, localSeq: draftEndLocalSeq + writes.length + 1 };
@@ -48,7 +48,7 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
   const visibleEdits = Effect.fn("OpLogSrcBuffered.visibleEdits")(function* (
     range: OpLogSrc.Range,
   ) {
-    const baseEvents = yield* Boolean.match(range.afterLocalSeq < baseLocalSeq, {
+    const baseEdits = yield* Boolean.match(range.afterLocalSeq < baseLocalSeq, {
       onFalse: () => Effect.succeed(Array.empty<OplogTables.EditOp>()),
       onTrue: () => {
         return input.base.visibleEdits({
@@ -59,24 +59,24 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
       },
     });
 
-    if (range.upToLocalSeq <= baseLocalSeq) return baseEvents;
+    if (range.upToLocalSeq <= baseLocalSeq) return baseEdits;
 
-    const matches = (event: OplogTables.EditOp) => {
+    const matches = (edit: OplogTables.EditOp) => {
       return (
-        (range.recordId === undefined || event.recordId === range.recordId) &&
-        event.localSeq > range.afterLocalSeq &&
-        event.localSeq <= range.upToLocalSeq
+        (range.recordId === undefined || edit.recordId === range.recordId) &&
+        edit.localSeq > range.afterLocalSeq &&
+        edit.localSeq <= range.upToLocalSeq
       );
     };
 
     const writes = yield* pendingWrites;
-    const newEvents = Array.filter(writes, matches);
+    const newEdits = Array.filter(writes, matches);
 
-    if (range.afterLocalSeq >= draftEndLocalSeq) return newEvents;
+    if (range.afterLocalSeq >= draftEndLocalSeq) return newEdits;
 
-    const draftEvents = Array.filter(draft, matches);
+    const draftEdits = Array.filter(draft, matches);
 
-    return Array.flatten([baseEvents, draftEvents, newEvents]);
+    return Array.flatten([baseEdits, draftEdits, newEdits]);
   });
 
   const streamBatchMaxLocalSeq = (batch: OpLogSrc.Batch) => {

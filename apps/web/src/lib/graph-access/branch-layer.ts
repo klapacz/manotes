@@ -12,7 +12,7 @@ import { PropDef } from "@manotes/shared/prop-def.service";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { LiveDoc } from "../live-doc.service";
-import { MaterializedEventService } from "../materialized-event.service";
+import { MaterializedOpService } from "../materialized-op.service";
 import { RecordCache } from "../record-cache.service";
 import { RecordStreamCache } from "../record-stream-cache.service";
 
@@ -27,7 +27,7 @@ const services = Layer.mergeAll(
   RecordCache.Service.layer,
   RecordStreamCache.Service.layer,
   MaterializationCheckpointRepo.Service.layer,
-  MaterializedEventService.Service.layer,
+  MaterializedOpService.Service.layer,
   LiveDoc.Service.layer,
 );
 

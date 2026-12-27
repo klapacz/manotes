@@ -19,7 +19,7 @@ describe("attrs materialization", () => {
       Effect.gen(function* () {
         const doc = yield* makeDoc();
         const update = Y.encodeStateAsUpdate(doc);
-        const event = yield* save(doc, RecordSchema.Id.make("note"));
+        const edit = yield* save(doc, RecordSchema.Id.make("note"));
         const sql = yield* SqlClient.SqlClient;
 
         expect(yield* sql`SELECT _tag AS tag, attrs_valid, prop_type FROM records`).toEqual([
@@ -30,7 +30,7 @@ describe("attrs materialization", () => {
         yield* expectSnapshot(RecordSchema.Id.make("note"), update);
         expect(doc.getMap("attrs").toJSON()).toEqual({});
         expect(yield* sql`SELECT lastAppliedLocalSeq FROM materialization_checkpoint`).toEqual([
-          { lastAppliedLocalSeq: event.localSeq },
+          { lastAppliedLocalSeq: edit.localSeq },
         ]);
       }),
     );
@@ -143,7 +143,7 @@ describe("attrs materialization", () => {
         props.set("priority", AttrsSchema.PropVal.cases.text.make({ val: "changed type" }));
         expects.delete("assignee");
         yield* save(doc, RecordSchema.Id.make("rule"));
-        // Replay the same state through another event, exercising replacement twice.
+        // Replay the same state through another edit, exercising replacement twice.
         yield* save(doc, RecordSchema.Id.make("rule"));
         expect(
           yield* sql`SELECT recordId, propId, json_extract(value, '$._tag') AS tag
@@ -313,7 +313,7 @@ describe("attrs materialization", () => {
         attrs.set("rule_targets", targets);
         props.set("priority", AttrsSchema.PropVal.cases.bool.make({ val: true }));
         expects.set("priority", AttrsSchema.RuleExpectation.cases.required.make({}));
-        yield* appendEvent(doc, RecordSchema.Id.make("rule"));
+        yield* appendEdit(doc, RecordSchema.Id.make("rule"));
         yield* sql`CREATE TEMP TRIGGER reject_expect BEFORE INSERT ON rule_expects
           BEGIN SELECT RAISE(ABORT, 'forced failure'); END`;
         const attrsService = yield* MaterializerAttrs.Service;
@@ -362,7 +362,7 @@ describe("attrs materialization", () => {
 });
 
 describe("timestamp materialization", () => {
-  it("computes createdAt as min and updatedAt as max regardless of event localSeq order", async () => {
+  it("computes createdAt as min and updatedAt as max regardless of edit localSeq order", async () => {
     await runIntegration(
       Effect.gen(function* () {
         const doc = yield* makeDoc();
@@ -375,9 +375,9 @@ describe("timestamp materialization", () => {
 
         // Single-batch creation with out-of-order timestamps: [t2, t3, t1]
         const batchId = RecordSchema.Id.make("batch-out-of-order");
-        yield* appendEvent(doc, batchId, t2);
-        yield* appendEvent(doc, batchId, t3);
-        yield* appendEvent(doc, batchId, t1);
+        yield* appendEdit(doc, batchId, t2);
+        yield* appendEdit(doc, batchId, t3);
+        yield* appendEdit(doc, batchId, t1);
         yield* materializer.catchUp();
 
         const batchRecord = yield* recordRepo.getById(batchId);
@@ -386,15 +386,15 @@ describe("timestamp materialization", () => {
 
         // Incremental catch-up with backdated and intermediate timestamps
         const incId = RecordSchema.Id.make("incremental-out-of-order");
-        yield* appendEvent(doc, incId, t2);
+        yield* appendEdit(doc, incId, t2);
         yield* materializer.catchUp();
 
         const t2_5 = DateTime.makeUnsafe("2026-03-01T10:00:00.000Z");
-        yield* appendEvent(doc, incId, t3);
+        yield* appendEdit(doc, incId, t3);
         yield* materializer.catchUp();
-        yield* appendEvent(doc, incId, t1);
+        yield* appendEdit(doc, incId, t1);
         yield* materializer.catchUp();
-        yield* appendEvent(doc, incId, t2_5);
+        yield* appendEdit(doc, incId, t2_5);
         yield* materializer.catchUp();
 
         const incRecord = yield* recordRepo.getById(incId);
@@ -413,7 +413,7 @@ function makeDoc() {
   );
 }
 
-function appendEvent(doc: Y.Doc, recordId: RecordSchema.Id, createdAt?: DateTime.Utc) {
+function appendEdit(doc: Y.Doc, recordId: RecordSchema.Id, createdAt?: DateTime.Utc) {
   return Effect.gen(function* () {
     const writer = yield* OpLogWriter.Service;
 
@@ -427,11 +427,11 @@ function appendEvent(doc: Y.Doc, recordId: RecordSchema.Id, createdAt?: DateTime
 
 function save(doc: Y.Doc, recordId: RecordSchema.Id) {
   return Effect.gen(function* () {
-    const event = yield* appendEvent(doc, recordId);
+    const edit = yield* appendEdit(doc, recordId);
     const materializer = yield* Materializer.Service;
     yield* materializer.catchUp();
 
-    return event;
+    return edit;
   });
 }
 

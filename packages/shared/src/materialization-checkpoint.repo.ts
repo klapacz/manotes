@@ -85,7 +85,7 @@ export class Service extends Context.Service<Service>()("MaterializationCheckpoi
         Stream.runHead,
         EffectOption.getOrEffect(() => {
           return Effect.die(
-            new Error("Checkpoint stream ended before target event was materialized."),
+            new Error("Checkpoint stream ended before the target operation was materialized."),
           );
         }),
         Effect.asVoid,

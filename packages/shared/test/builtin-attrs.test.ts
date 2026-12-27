@@ -632,7 +632,7 @@ describe("Archived builtin", () => {
     );
   });
 
-  it("sets and clears boolean assignments through ordinary update events and SQL projections", async () => {
+  it("sets and clears boolean assignments through ordinary edits and SQL projections", async () => {
     await run(
       Effect.gen(function* () {
         const device = yield* makeDevice();
@@ -799,7 +799,7 @@ describe("Archived builtin", () => {
     );
   });
 
-  it("provides builtin properties without creating a record or event", async () => {
+  it("provides builtin properties without creating a record or operation", async () => {
     await run(
       Effect.gen(function* () {
         const device = yield* makeDevice();
@@ -886,7 +886,7 @@ describe("Archived builtin", () => {
     );
   });
 
-  it("rejects builtin-prefixed IDs before inserting events", async () => {
+  it("rejects builtin-prefixed IDs before inserting edits", async () => {
     const formatIssue = SchemaIssue.makeFormatterDefault();
 
     await run(
@@ -905,13 +905,13 @@ describe("Archived builtin", () => {
             RecordSchema.Id.make("builtin:anything"),
             RecordSchema.Id.make("builtin:"),
           ]) {
-            const event = {
+            const edit = {
               recordId,
               createdAt,
               payload: new Uint8Array([0, 0]),
             };
 
-            const createError = yield* writer.create(event).pipe(Effect.flip);
+            const createError = yield* writer.create(edit).pipe(Effect.flip);
             assert(SchemaIssue.isIssue(createError));
             expect(formatIssue(createError)).toContain("Record IDs cannot start with builtin:");
           }

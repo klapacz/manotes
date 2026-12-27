@@ -9,21 +9,21 @@ import { GraphBackupSchema } from "./schema";
 export class Service extends Context.Service<Service>()("GraphBackup.Service", {
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
-    const ops = yield* OpRepo.Service;
+    const opRepo = yield* OpRepo.Service;
     const parents = yield* ParentRepo.Service;
 
     const exportBackup = Effect.fn("GraphBackupService.exportBackup")(function* (input: {
       readonly sourceGraphDisplayName: string;
     }) {
       const exportedAt = yield* DateTime.now;
-      const all = yield* ops.find().exec;
-      const parentIdsByOp = yield* parents.findMany(Array.map(all, (op) => op.id));
+      const ops = yield* opRepo.find().exec;
+      const parentIdsByOp = yield* parents.findMany(Array.map(ops, (op) => op.id));
 
       return {
         version: 3,
         exportedAt,
         sourceGraphDisplayName: input.sourceGraphDisplayName,
-        ops: Array.map(all, (op) => ({
+        ops: Array.map(ops, (op) => ({
           ...withoutSequenceNumbers(op),
           parentIds: parentIdsByOp.get(op.id) ?? [],
         })),
@@ -34,7 +34,7 @@ export class Service extends Context.Service<Service>()("GraphBackup.Service", {
       backup: GraphBackupSchema.Bundle,
     ) {
       // The new graph has its own sync cursor. All restored operations start pending.
-      yield* ops.insertMany(
+      yield* opRepo.insertMany(
         Array.map(backup.ops, (op) => ({
           ...withoutParents(op),
           commitSeq: null,

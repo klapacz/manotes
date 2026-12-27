@@ -6,14 +6,14 @@ import { OpRepo } from "./oplog/op.repo";
 export const layer = Layer.effect(
   OpLogSrc.Service,
   Effect.gen(function* () {
-    const ops = yield* OpRepo.Service;
+    const opRepo = yield* OpRepo.Service;
     const graph = yield* OpGraph.Service;
     const branchId = OpGraph.mainBranchId;
 
     return OpLogSrc.Service.of({
-      getMaxLocalSeq: () => ops.getMaxLocalSeq({ branchId }),
+      getMaxLocalSeq: () => opRepo.getMaxLocalSeq({ branchId }),
       visibleEdits: (range) => graph.visibleEdits({ ...range, branchId }),
-      streamBatchMaxLocalSeq: (batch) => ops.getBatchMaxLocalSeq({ ...batch, branchId }).stream,
+      streamBatchMaxLocalSeq: (batch) => opRepo.getBatchMaxLocalSeq({ ...batch, branchId }).stream,
     });
   }),
 ).pipe(Layer.provide([OpRepo.Service.layer, OpGraph.Service.layer]));

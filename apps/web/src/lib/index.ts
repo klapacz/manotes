@@ -20,7 +20,7 @@ export * as RecordStreamCache from "./record-stream-cache.service";
 
 export * as MaterializationCheckpointRepo from "@manotes/shared/materialization-checkpoint.repo";
 
-export * as MaterializedEventService from "./materialized-event.service";
+export * as MaterializedOpService from "./materialized-op.service";
 
 export * as OPFS from "./opfs.service";
 

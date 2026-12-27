@@ -199,7 +199,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
     // slip between a separate stale check and the insert; a lock conflict fails.
     yield* db.transaction(
       Effect.gen(function* () {
-        // Include events left by an interrupted command before taking the snapshot.
+        // Include edits left by an interrupted command before taking the snapshot.
         yield* materializer.materializeRecordUpTo({
           recordId: id,
           upToLocalSeq: yield* log.getMaxLocalSeq().exec,
@@ -224,11 +224,11 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         if (update === null) return;
 
         const createdAt = yield* DateTime.now;
-        const event = yield* writer.create({ recordId: id, payload: update, createdAt });
+        const edit = yield* writer.create({ recordId: id, payload: update, createdAt });
 
         // Reuse production derivation for body, attrs, and backlinks.
         // The next editRecord call sees this update even before Markdown is written.
-        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: event.localSeq });
+        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: edit.localSeq });
       }),
     );
   });
@@ -241,7 +241,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
 
     return yield* db.transaction(
       Effect.gen(function* () {
-        // An existing record may still be represented only by unmaterialized events.
+        // An existing record may still be represented only by unmaterialized edits.
         yield* materializer.materializeRecordUpTo({
           recordId: id,
           upToLocalSeq: yield* log.getMaxLocalSeq().exec,
@@ -262,9 +262,9 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
         });
 
         const createdAt = yield* DateTime.now;
-        const event = yield* writer.create({ recordId: id, payload: update, createdAt });
+        const edit = yield* writer.create({ recordId: id, payload: update, createdAt });
 
-        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: event.localSeq });
+        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: edit.localSeq });
 
         return id;
       }),
@@ -436,7 +436,7 @@ const createInitialUpdate = Effect.fn("ExecuteApi.createInitialUpdate")(function
   readonly body: readonly EditDocument.Edit[];
   readonly attr: readonly AttrOp[];
 }) {
-  // Creation must persist the empty paragraph too; a date event alone has no body.
+  // Creation must persist the empty paragraph too; a date edit alone has no body.
   const doc = yield* Effect.try({
     try: () => {
       return EditDocument.apply(
@@ -475,7 +475,7 @@ const createUpdate = Effect.fn("ExecuteApi.createUpdate")(function* (opts: {
   if (opts.body.length === 0 && opts.attr.length === 0) return null;
 
   // Only encoded bytes leave this scope; the private Yjs document is destroyed
-  // before the caller persists any events, including when editing fails.
+  // before the caller persists any edits, including when editing fails.
   const yDoc = yield* Effect.acquireRelease(
     Effect.sync(() => new Y.Doc()),
     (yDoc) => Effect.sync(() => yDoc.destroy()),

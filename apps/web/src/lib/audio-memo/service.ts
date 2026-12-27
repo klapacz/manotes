@@ -82,7 +82,7 @@ const transcribeFile = Effect.fn("AudioMemoService.transcribeFile")(
   Effect.provide(FetchHttpClient.layer),
 );
 
-// Both events and recording completion live in the oplog DB. No checkpoint wait
+// The transcript edit and recording completion share one transaction. No checkpoint wait
 // may run inside this transaction: the materializer needs to acquire the DB itself.
 const publish = Effect.fn("AudioMemoService.publish")(function* (
   { path, recordedAt, recordId, intent }: AudioMemoRepo.Record,
@@ -103,7 +103,7 @@ const publish = Effect.fn("AudioMemoService.publish")(function* (
 
   const localSeq = yield* db.transaction(
     Effect.gen(function* () {
-      const event = yield* writer.create({
+      const edit = yield* writer.create({
         recordId,
         createdAt: recordedAt,
         payload,
@@ -111,7 +111,7 @@ const publish = Effect.fn("AudioMemoService.publish")(function* (
 
       yield* AudioMemoRepo.update({ path }, { state: "completed" });
 
-      return event.localSeq;
+      return edit.localSeq;
     }),
   );
 

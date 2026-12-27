@@ -191,9 +191,9 @@ describe("application column codecs", () => {
         createdAt,
       }));
 
-      if (!rows[0]) throw new Error("Expected event fixtures");
+      if (!rows[0]) throw new Error("Expected operation fixtures");
 
-      const events = await Effect.runPromise(
+      const ops = await Effect.runPromise(
         executor.execute(
           Query.insert(OplogTables.op).pipe(
             Query.from(DB.values(OplogTables.op, [rows[0], ...rows.slice(1)])),
@@ -202,9 +202,9 @@ describe("application column codecs", () => {
         ),
       );
 
-      expect(events).toHaveLength(2);
-      expect(events[0]!.payload).toEqual(payload);
-      expect(DateTime.formatIso(events[1]!.createdAt)).toBe(DateTime.formatIso(createdAt));
+      expect(ops).toHaveLength(2);
+      expect(ops[0]!.payload).toEqual(payload);
+      expect(DateTime.formatIso(ops[1]!.createdAt)).toBe(DateTime.formatIso(createdAt));
       expect(
         database.prepare("SELECT createdAt, hex(payload) AS bytes FROM op LIMIT 1").get(),
       ).toEqual({

@@ -5,7 +5,7 @@ import { Data, Effect, Layer, Predicate } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as Y from "yjs";
-import { MaterializedEventService } from "../../lib/materialized-event.service";
+import { MaterializedOpService } from "../../lib/materialized-op.service";
 import { RecordSchema } from "@manotes/shared/record.schema";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
@@ -19,7 +19,7 @@ import { MdSerialize } from "@manotes/shared/prosemirror/md/serialize";
 import { prefilledPayload, useCreateRecord, type CreateInput } from "./record-create";
 
 vi.mock("../../lib", () => ({
-  MaterializedEventService,
+  MaterializedOpService,
   BranchRt: {
     bind: <T>(creator: (rt: { fn: <A>(value: A) => A }) => T) => {
       return () => {
@@ -33,11 +33,7 @@ vi.mock("../../lib/atom-solid", () => ({
   useAtom: (
     bound: () => (
       input: CreateInput,
-    ) => Effect.Effect<
-      RecordRepo.Record,
-      unknown,
-      MaterializedEventService.Service | Attrs.Service
-    >,
+    ) => Effect.Effect<RecordRepo.Record, unknown, MaterializedOpService.Service | Attrs.Service>,
   ) => {
     return [
       undefined,
@@ -46,8 +42,8 @@ vi.mock("../../lib/atom-solid", () => ({
           bound()(input).pipe(
             Effect.provide(Attrs.Service.layer),
             Effect.provideService(
-              MaterializedEventService.Service,
-              MaterializedEventService.Service.of({
+              MaterializedOpService.Service,
+              MaterializedOpService.Service.of({
                 create: (input) => {
                   return Effect.sync(() => {
                     expectBlankPayload(input.payload);

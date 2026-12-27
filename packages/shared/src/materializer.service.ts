@@ -13,11 +13,8 @@ import { ProsemirrorMaterializer } from "./prosemirror-materializer.utils";
 
 const LIVE_BATCH_SIZE = 100;
 
-// Catch-up drains a fixed backlog (backup imports, CLI, script reads) where many
-// events often interleave across the same records. A larger batch groups those
-// updates so each record materializes once per batch instead of once per 100
-// events, avoiding hundreds of intermediate commits and COW page amplification.
-// Live `start()` stays at 100 for incremental responsiveness.
+// During catch-up, a larger batch lets us materialize each record once
+// even when its edits are interleaved with edits to other records.
 const CATCH_UP_BATCH_SIZE = 10_000;
 
 export class Service extends Context.Service<Service>()("Materializer.Service", {
@@ -146,8 +143,8 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
       return upToLocalSeq;
     });
 
-    // The CLI drains the backlog observed at entry, then returns to write Markdown.
-    // A batch may include newer events, but later writes do not extend the target.
+    // Stop at the cursor captured when catch-up starts.
+    // A batch may include newer operations, but later writes do not extend the target.
     const catchUp = Effect.fn("MaterializerService.catchUp")(function* () {
       let lastAppliedLocalSeq = yield* checkpointRepo.getLastAppliedLocalSeq();
       const targetLocalSeq = yield* log.getMaxLocalSeq().exec;
@@ -160,7 +157,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
       }
     });
 
-    // The app worker keeps following events instead of stopping after catch-up.
+    // The app worker keeps following operations instead of stopping after catch-up.
     const start = Effect.fn("MaterializerService.start")(function* () {
       let lastAppliedLocalSeq = yield* checkpointRepo.getLastAppliedLocalSeq();
       yield* Effect.logInfo(`Starting materializer at global cursor ${lastAppliedLocalSeq}`);
@@ -173,7 +170,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
     return {
       catchUp,
       start,
-      // Callers saving an event can update the record and backlinks in the same transaction.
+      // Callers saving an edit can update the record and backlinks in the same transaction.
       materializeRecordUpTo,
     };
   }),
@@ -190,13 +187,13 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 const applyMaterializationUpdates = Effect.fn("MaterializerService.applyMaterializationUpdates")(
   function* (
     baseSnapshot: Uint8Array<ArrayBufferLike> | null,
-    events: ReadonlyArray<{ payload: Uint8Array<ArrayBufferLike> }>,
+    edits: ReadonlyArray<{ payload: Uint8Array<ArrayBufferLike> }>,
   ) {
     const { doc: yDoc } = RecordDoc.make();
 
     if (baseSnapshot !== null) yield* Effect.sync(() => Y.applyUpdate(yDoc, baseSnapshot));
 
-    yield* Effect.forEach(events, (event) => Effect.sync(() => Y.applyUpdate(yDoc, event.payload)));
+    yield* Effect.forEach(edits, (edit) => Effect.sync(() => Y.applyUpdate(yDoc, edit.payload)));
 
     return yDoc;
   },
@@ -217,15 +214,15 @@ function buildMaterializedRecordFields({ yDoc }: { yDoc: Y.Doc }) {
 }
 
 function timestampBounds(
-  events: Array.NonEmptyReadonlyArray<{ readonly createdAt: DateTime.Utc }>,
+  edits: Array.NonEmptyReadonlyArray<{ readonly createdAt: DateTime.Utc }>,
   existing?: { readonly createdAt: DateTime.Utc; readonly updatedAt: DateTime.Utc },
 ) {
-  const first = Array.headNonEmpty(events).createdAt;
+  const first = Array.headNonEmpty(edits).createdAt;
   const initial = existing ?? { createdAt: first, updatedAt: first };
 
-  return Array.reduce(events, initial, (bounds, event) => ({
-    createdAt: DateTime.min(bounds.createdAt, event.createdAt),
-    updatedAt: DateTime.max(bounds.updatedAt, event.createdAt),
+  return Array.reduce(edits, initial, (bounds, edit) => ({
+    createdAt: DateTime.min(bounds.createdAt, edit.createdAt),
+    updatedAt: DateTime.max(bounds.updatedAt, edit.createdAt),
   }));
 }
 

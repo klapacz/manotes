@@ -20,7 +20,7 @@ export function Root(props: ComponentProps<"section">) {
 
     return OpLog.Service.useSync((log) => log.streamForRecord(id)).pipe(
       Stream.unwrap,
-      Stream.mapEffect((events) => RecordRevisions.reconstruct(events)),
+      Stream.mapEffect((edits) => RecordRevisions.reconstruct(edits)),
     );
   });
 
@@ -128,8 +128,8 @@ function RevisionCard(props: {
                     {RecordFormat.formatUpdatedAt(props.revision.endedAt)}
                   </time>
                 </div>
-                <Show when={props.revision.eventCount > 1}>
-                  <span class="text-xs text-fg-subtle">{props.revision.eventCount} updates</span>
+                <Show when={props.revision.editCount > 1}>
+                  <span class="text-xs text-fg-subtle">{props.revision.editCount} updates</span>
                 </Show>
               </div>
             }

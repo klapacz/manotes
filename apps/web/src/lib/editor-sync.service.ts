@@ -53,8 +53,8 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
 
       yield* updates.pipe(
         Stream.flattenIterable,
-        Stream.runForEach((event) => {
-          return Effect.sync(() => Y.applyUpdate(doc, event.payload, REMOTE_ORIGIN));
+        Stream.runForEach((edit) => {
+          return Effect.sync(() => Y.applyUpdate(doc, edit.payload, REMOTE_ORIGIN));
         }),
       );
     });
@@ -116,7 +116,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
 
     const setupDoc = Effect.fn("EditorSyncService.setupDoc")(
       function* (doc: Y.Doc, input: SetupInput, ready: Deferred.Deferred<void>) {
-        // The boot payload is read atomically once; events drive the doc afterwards.
+        // Load the snapshot and its cursor together before following edits.
         const initial = pipe(
           yield* recordRepo.findBootById(input.recordId),
           Option.getOrElse(RecordRepo.bootResultEmpty),

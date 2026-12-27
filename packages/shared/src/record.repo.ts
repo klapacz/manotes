@@ -456,7 +456,7 @@ const bootSelect = Query.select({
   lastEventLocalSeq: Tables.records.lastEventLocalSeq,
 });
 
-/** One-shot editor boot payload — read atomically once; events drive the doc afterwards. */
+/** The editor loads this snapshot once, then follows visible edits. */
 export type BootRecord = Query.ResultRow<typeof bootSelect>;
 
 const idSelect = Query.select({ id: Tables.records.id });

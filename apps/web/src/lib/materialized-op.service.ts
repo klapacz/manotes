@@ -10,23 +10,23 @@ type CreateInput = {
   payload: Uint8Array<ArrayBufferLike>;
 };
 
-export class Service extends Context.Service<Service>()("MaterializedEventService.Service", {
+export class Service extends Context.Service<Service>()("MaterializedOpService.Service", {
   make: Effect.gen(function* () {
     const checkpointRepo = yield* MaterializationCheckpointRepo.Service;
     const recordRepo = yield* RecordRepo.Service;
 
-    const create = Effect.fn("MaterializedEventService.create")(function* (input: CreateInput) {
+    const create = Effect.fn("MaterializedOpService.create")(function* (input: CreateInput) {
       const writer = yield* OpLogWriter.require;
 
-      const event = yield* writer.create({
+      const edit = yield* writer.create({
         recordId: input.recordId,
         payload: input.payload,
         createdAt: input.createdAt,
       });
 
-      yield* checkpointRepo.waitUntilAtLeast(event.localSeq);
+      yield* checkpointRepo.waitUntilAtLeast(edit.localSeq);
 
-      return yield* recordRepo.getById(event.recordId);
+      return yield* recordRepo.getById(edit.recordId);
     });
 
     return {
@@ -40,4 +40,4 @@ export class Service extends Context.Service<Service>()("MaterializedEventServic
   );
 }
 
-export * as MaterializedEventService from "./materialized-event.service";
+export * as MaterializedOpService from "./materialized-op.service";

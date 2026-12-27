@@ -49,14 +49,14 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
   make: Effect.gen(function* () {
     const db = yield* OplogDB.Service;
     const log = yield* OpLog.Service;
-    const ops = yield* OpRepo.Service;
+    const opRepo = yield* OpRepo.Service;
     const graph = yield* OpGraph.Service;
 
     const readBase = Effect.fnUntraced(function* (branchId: OplogTables.BranchId) {
       const baseLocalSeq = yield* log.getMaxLocalSeq().exec;
-      const mainHeads = yield* ops.findHeads({ branchId: OpGraph.mainBranchId });
-      const clientHeads = yield* ops.findHeads({ branchId });
-      const clientLocalSeq = yield* ops.getMaxLocalSeq({ branchId }).exec;
+      const mainHeads = yield* opRepo.findHeads({ branchId: OpGraph.mainBranchId });
+      const clientHeads = yield* opRepo.findHeads({ branchId });
+      const clientLocalSeq = yield* opRepo.getMaxLocalSeq({ branchId }).exec;
 
       return { baseLocalSeq, mainHeads, clientHeads, clientLocalSeq };
     }, db.transaction);
@@ -95,8 +95,8 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         yield* Effect.reduce(
           writes,
           () => Array.appendAll(snapshot.mainHeads, snapshot.clientHeads),
-          Effect.fnUntraced(function* (parentIds, event) {
-            const op = Struct.omit(event, ["localSeq"]);
+          Effect.fnUntraced(function* (parentIds, edit) {
+            const op = Struct.omit(edit, ["localSeq"]);
             yield* graph.append({ op, parentIds });
 
             return [op.id];
@@ -117,21 +117,21 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 
       if (opIds.length === 0) return [];
 
-      return yield* ops
+      return yield* opRepo
         .find({ filter: { opIds, tag: "edit" } })
         .exec.pipe(EffectTag.filter("edit"));
     });
 
     const streamPending = () => {
-      const activity = ops.listBranchActivity({ targetBranchId: OpGraph.mainBranchId }).stream;
+      const activity = opRepo.listBranchActivity({ targetBranchId: OpGraph.mainBranchId }).stream;
 
       return activity.pipe(
         Stream.mapEffect(
           Effect.fnUntraced(function* (branches) {
             if (branches.length === 0) return [];
 
-            const mainHeads = yield* ops.findHeads({ branchId: OpGraph.mainBranchId });
-            const mainOps = new Set(yield* ops.history({ heads: mainHeads }));
+            const mainHeads = yield* opRepo.findHeads({ branchId: OpGraph.mainBranchId });
+            const mainOps = new Set(yield* opRepo.history({ heads: mainHeads }));
 
             return yield* Effect.forEach(
               branches,
@@ -142,7 +142,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 
                 if (!id) return Option.none();
 
-                const heads = yield* ops.findHeads({ branchId: branch.branchId });
+                const heads = yield* opRepo.findHeads({ branchId: branch.branchId });
                 const hasUnmergedHeads = heads.some((head) => !mainOps.has(head));
 
                 return hasUnmergedHeads ? Option.some(RecordSchema.Id.make(id)) : Option.none();
@@ -158,7 +158,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       const snapshot = yield* snapshotFor(clientId);
 
       // Watch the same cutoffs as the frozen diff, even if an edit arrives during replay.
-      const clientSeq = ops.getMaxLocalSeq({ branchId: snapshot.branchId }).stream;
+      const clientSeq = opRepo.getMaxLocalSeq({ branchId: snapshot.branchId }).stream;
 
       if (snapshot.draftEdits.length === 0) {
         const dirty = clientSeq.pipe(
@@ -186,11 +186,11 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         Array.sortWith((group) => group[0].localSeq, Order.Number),
       );
 
-      const mainEdits = yield* ops
+      const mainEdits = yield* opRepo
         .find({
           filter: {
             tag: "edit",
-            opIds: yield* ops.history({ heads: snapshot.mainHeads }),
+            opIds: yield* opRepo.history({ heads: snapshot.mainHeads }),
             recordIds: Array.map(groups, (group) => group[0].recordId),
           },
         })

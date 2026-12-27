@@ -10,8 +10,8 @@ import { RecordDoc } from "./doc";
 
 export const DEFAULT_REVISION_GAP_MS = 5_000;
 
-export type EventGroup = {
-  readonly events: Array.NonEmptyReadonlyArray<OplogTables.EditOp>;
+export type EditGroup = {
+  readonly edits: Array.NonEmptyReadonlyArray<OplogTables.EditOp>;
   readonly startedAt: DateTime.Utc;
   readonly endedAt: DateTime.Utc;
   readonly firstLocalSeq: number;
@@ -24,52 +24,52 @@ export type RecordRevision = {
   readonly endedAt: DateTime.Utc;
   readonly firstLocalSeq: number;
   readonly lastLocalSeq: number;
-  readonly eventCount: number;
+  readonly editCount: number;
   readonly before: RecordSnapshot | null;
   readonly after: RecordSnapshot;
 };
 
 /**
- * Groups consecutive events (ordered by localSeq ASC) into revision bursts
- * separated by at least `gapMs` milliseconds.
+ * Groups consecutive edits (ordered by localSeq ASC) into revision bursts
+ * separated by more than `gapMs` milliseconds.
  */
-export function groupEvents(
-  events: ReadonlyArray<OplogTables.EditOp>,
+export function groupEdits(
+  edits: ReadonlyArray<OplogTables.EditOp>,
   options?: { readonly gapMs?: number },
-): readonly EventGroup[] {
-  if (!Array.isReadonlyArrayNonEmpty(events)) return [];
+): readonly EditGroup[] {
+  if (!Array.isReadonlyArrayNonEmpty(edits)) return [];
 
   const gapMs = options?.gapMs ?? DEFAULT_REVISION_GAP_MS;
 
   const initial: Array.NonEmptyReadonlyArray<Array.NonEmptyReadonlyArray<OplogTables.EditOp>> = [
-    Array.of(Array.headNonEmpty(events)),
+    Array.of(Array.headNonEmpty(edits)),
   ];
 
-  const grouped = Array.reduce(Array.tailNonEmpty(events), initial, (groups, event) => {
+  const grouped = Array.reduce(Array.tailNonEmpty(edits), initial, (groups, edit) => {
     const current = Array.lastNonEmpty(groups);
     const prev = Array.lastNonEmpty(current);
 
     const deltaMs = Math.abs(
-      DateTime.toEpochMillis(event.createdAt) - DateTime.toEpochMillis(prev.createdAt),
+      DateTime.toEpochMillis(edit.createdAt) - DateTime.toEpochMillis(prev.createdAt),
     );
 
-    if (deltaMs > gapMs) return Array.append(groups, Array.of(event));
+    if (deltaMs > gapMs) return Array.append(groups, Array.of(edit));
 
-    return Array.append(Array.initNonEmpty(groups), Array.append(current, event));
+    return Array.append(Array.initNonEmpty(groups), Array.append(current, edit));
   });
 
   return Array.map(grouped, makeGroup);
 }
 
 /**
- * Reconstructs a record's revisions from its event stream (ordered by localSeq ASC),
+ * Reconstructs a record's revisions from its edit stream (ordered by localSeq ASC),
  * returning revisions newest-first with the initial creation at the bottom.
  */
 export const reconstruct = Effect.fn("RecordRevisions.reconstruct")(function* (
-  events: ReadonlyArray<OplogTables.EditOp>,
+  edits: ReadonlyArray<OplogTables.EditOp>,
   options?: { readonly gapMs?: number },
 ) {
-  const groups = groupEvents(events, options);
+  const groups = groupEdits(edits, options);
   const empty: readonly RecordRevision[] = [];
 
   if (!Array.isReadonlyArrayNonEmpty(groups)) return empty;
@@ -85,10 +85,10 @@ export const reconstruct = Effect.fn("RecordRevisions.reconstruct")(function* (
 
 const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
   yDoc: Y.Doc,
-  groups: Array.NonEmptyReadonlyArray<EventGroup>,
+  groups: Array.NonEmptyReadonlyArray<EditGroup>,
 ) {
   const createdDate = toLocalDateString(
-    Array.headNonEmpty(Array.headNonEmpty(groups).events).createdAt,
+    Array.headNonEmpty(Array.headNonEmpty(groups).edits).createdAt,
   );
 
   type ReplayState = {
@@ -107,8 +107,8 @@ const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
     (state, group) => {
       return Effect.gen(function* () {
         yield* Effect.forEach(
-          group.events,
-          (event) => Effect.sync(() => Y.applyUpdate(yDoc, event.payload)),
+          group.edits,
+          (edit) => Effect.sync(() => Y.applyUpdate(yDoc, edit.payload)),
           { concurrency: 1, discard: true },
         );
 
@@ -127,7 +127,7 @@ const replayGroups = Effect.fn("RecordRevisions.replayGroups")(function* (
           endedAt: group.endedAt,
           firstLocalSeq: group.firstLocalSeq,
           lastLocalSeq: group.lastLocalSeq,
-          eventCount: group.events.length,
+          editCount: group.edits.length,
           before: Option.getOrNull(state.previous),
           after: snapshot,
         };
@@ -154,12 +154,12 @@ export const takeSnapshot = Effect.fn("RecordRevisions.takeSnapshot")(function* 
   };
 });
 
-function makeGroup(events: Array.NonEmptyReadonlyArray<OplogTables.EditOp>): EventGroup {
-  const first = Array.headNonEmpty(events);
-  const last = Array.lastNonEmpty(events);
+function makeGroup(edits: Array.NonEmptyReadonlyArray<OplogTables.EditOp>): EditGroup {
+  const first = Array.headNonEmpty(edits);
+  const last = Array.lastNonEmpty(edits);
 
   return {
-    events,
+    edits,
     startedAt: first.createdAt,
     endedAt: last.createdAt,
     firstLocalSeq: first.localSeq,

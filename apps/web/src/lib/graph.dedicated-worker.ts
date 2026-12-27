@@ -12,7 +12,7 @@ import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { OpLog } from "@manotes/shared/op-log.service";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
-import { MaterializedEventService } from "./materialized-event.service";
+import { MaterializedOpService } from "./materialized-op.service";
 import { BacklinkService } from "@manotes/shared/materializer/backlink/service";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { PropDef } from "@manotes/shared/prop-def.service";
@@ -200,7 +200,7 @@ function buildServiceLayer(opts: {
     RuleRecord.Service.layer,
     BacklinkService.Service.layer,
     MaterializationCheckpointRepo.Service.layer,
-    MaterializedEventService.Service.layer,
+    MaterializedOpService.Service.layer,
     Materializer.Service.layer,
     BranchService.Service.layer,
     Socket.layerWebSocketConstructorGlobal,

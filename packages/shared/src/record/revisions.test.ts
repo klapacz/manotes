@@ -14,7 +14,7 @@ import { RecordDiffEngine } from "./diff";
 import { RecordDoc } from "./doc";
 import { RecordRevisions } from "./revisions";
 
-function makeEvent(opts: {
+function makeEdit(opts: {
   localSeq: number;
   payload: Uint8Array;
   epochMs: number;
@@ -39,18 +39,18 @@ function captureUpdate(doc: Y.Doc, mutate: () => void): Uint8Array {
 }
 
 describe("RecordRevisions", () => {
-  it("groups consecutive events by time gap, including backdated synced events", () => {
+  it("groups consecutive edits by time gap, including backdated synced edits", () => {
     const t0 = 1_700_000_000_000;
 
-    const events = [
-      makeEvent({ localSeq: 1, payload: new Uint8Array(), epochMs: t0 }),
-      makeEvent({ localSeq: 2, payload: new Uint8Array(), epochMs: t0 + 1_000 }),
-      makeEvent({ localSeq: 3, payload: new Uint8Array(), epochMs: t0 + 20_000 }),
-      makeEvent({ localSeq: 4, payload: new Uint8Array(), epochMs: t0 + 22_000 }),
-      makeEvent({ localSeq: 5, payload: new Uint8Array(), epochMs: t0 - 60_000 }),
+    const edits = [
+      makeEdit({ localSeq: 1, payload: new Uint8Array(), epochMs: t0 }),
+      makeEdit({ localSeq: 2, payload: new Uint8Array(), epochMs: t0 + 1_000 }),
+      makeEdit({ localSeq: 3, payload: new Uint8Array(), epochMs: t0 + 20_000 }),
+      makeEdit({ localSeq: 4, payload: new Uint8Array(), epochMs: t0 + 22_000 }),
+      makeEdit({ localSeq: 5, payload: new Uint8Array(), epochMs: t0 - 60_000 }),
     ];
 
-    const groups = RecordRevisions.groupEvents(events, { gapMs: 5_000 });
+    const groups = RecordRevisions.groupEdits(edits, { gapMs: 5_000 });
     expect(groups).toHaveLength(3);
     expect(groups[0]!.firstLocalSeq).toBe(1);
     expect(groups[0]!.lastLocalSeq).toBe(2);
@@ -107,16 +107,14 @@ describe("RecordRevisions", () => {
       );
     });
 
-    const events: OplogTables.EditOp[] = [
-      makeEvent({ localSeq: 1, payload: u1, epochMs: t0 }),
-      makeEvent({ localSeq: 2, payload: u2, epochMs: t0 + 10_000 }),
-      makeEvent({ localSeq: 3, payload: u3, epochMs: t0 + 20_000 }),
-      makeEvent({ localSeq: 4, payload: u4, epochMs: t0 + 21_000 }),
+    const edits: OplogTables.EditOp[] = [
+      makeEdit({ localSeq: 1, payload: u1, epochMs: t0 }),
+      makeEdit({ localSeq: 2, payload: u2, epochMs: t0 + 10_000 }),
+      makeEdit({ localSeq: 3, payload: u3, epochMs: t0 + 20_000 }),
+      makeEdit({ localSeq: 4, payload: u4, epochMs: t0 + 21_000 }),
     ];
 
-    const revisions = await Effect.runPromise(
-      RecordRevisions.reconstruct(events, { gapMs: 5_000 }),
-    );
+    const revisions = await Effect.runPromise(RecordRevisions.reconstruct(edits, { gapMs: 5_000 }));
 
     // Newest first: [attrs+date edit, body edit, initial creation]
     expect(revisions).toHaveLength(3);
