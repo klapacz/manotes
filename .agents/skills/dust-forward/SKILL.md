@@ -1,6 +1,6 @@
 ---
 name: dust-forward
-description: Run full validation, advance dust to this thread's completed change, and ask before pushing to all remotes.
+description: Validate and advance dust, ask before pushing to all remotes, then rebase idle workspaces onto the pushed commit.
 ---
 
 # Dust forward
@@ -19,13 +19,22 @@ scripts/nix-develop -c pnpm -r --if-present test
 
 ## Submission
 
-Move `dust` with `jj bookmark move dust --to <change-id>`. Stop if it would move backwards or sideways. Do not rebase or move other bookmarks or workspaces.
+Move `dust` with `jj bookmark move dust --to <change-id>`. Stop if it would move backwards or sideways. Leave other bookmarks untouched. Wait until all pushes succeed before rebasing any workspaces.
 
 List remotes with `jj git remote list`. Dry-run each with `jj git push --remote <remote> --bookmark dust --dry-run`. Stop on failure or if no remotes exist.
 
 Report validation results and ask: "Submit dust at <commit> to all configured remotes, <names>?" Wait for approval. If declined, leave dust moved locally.
 
 Before pushing, verify the validated commit and remotes are unchanged. Otherwise revalidate and renew approval. Push only dust to each remote with `jj git push --remote <remote> --bookmark dust`. Stop on failure and report successes and remaining remotes. Do not settle the thread.
+
+## Rebase idle workspaces after push
+
+Only continue after every configured remote accepted the push. Use the validated commit ID as `<tip>`. If local `dust` has moved since the push, stop and report it.
+
+1. List all workspaces with `jj workspace list`, including the default and current workspaces. Resolve each directory and run `jj status` there to account for local edits. Skip and report inaccessible workspaces and stale copies whose edits you cannot safely account for.
+2. In each workspace, inspect `jj log -r '(<tip>..@) ~ empty()'`. Any result means the workspace has work outside the pushed history. Leave it alone, even if `@` itself is empty.
+3. Skip empty working copies already directly based on `<tip>`. If `@` is in `::<tip>`, run `jj new <tip>` there to avoid rewriting published history. Otherwise rebase only the idle working copy with `jj rebase -r @ -d <tip>`. Skip and report any move that would rewrite unrelated descendants or move bookmarks.
+4. Run `jj workspace update-stale` in affected workspaces that need it. Never discard local edits. Verify each moved workspace has an empty working copy directly above the pushed commit. Report moved and skipped workspaces separately from the push result.
 
 ## Deploy
 
