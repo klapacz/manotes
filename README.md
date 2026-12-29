@@ -48,6 +48,18 @@ graphs from sand; keep their CLI directories separate too.
 The flake also exports [`bots`](packages/client/examples/bots/README.md) for syncing
 bot instructions to local `AGENTS.md` files.
 
+### CLI skills with Home Manager
+
+The `skills` output exposes each skill directory with its reference files.
+Add these links to your Home Manager module alongside the CLI packages.
+
+```nix
+home.file.".agents/skills/manotes-cli".source = inputs.manotes.skills.manotes-cli;
+home.file.".agents/skills/bots-cli".source = inputs.manotes.skills.bots-cli;
+```
+
+`bots-cli` uses `manotes-cli` to edit Instructions pages, so include both for bots.
+
 ## Agent access
 
 Open **Access** on an agent record to choose which records it can read on main

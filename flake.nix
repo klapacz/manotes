@@ -25,6 +25,11 @@
         );
     in
     {
+      skills = {
+        manotes-cli = ./.agents/skills/manotes-cli;
+        bots-cli = ./.agents/skills/bots-cli;
+      };
+
       packages = forEachSystem (
         { pkgs }:
         rec {
