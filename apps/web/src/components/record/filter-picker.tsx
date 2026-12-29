@@ -8,17 +8,18 @@ import type { JSX } from "@solidjs/web";
 import type { RecordRepo } from "@manotes/shared/record.repo";
 import { Filters } from "@manotes/shared/record/filters";
 import { Array, Equal, Match, Option, Predicate, Result, Stream } from "effect";
-import { Show, createMemo, createSignal, untrack } from "solid-js";
-import { CircleCheck, CircleDashed, CircleX } from "@lucide/solid";
+import { For, Show, createMemo, createSignal, untrack } from "solid-js";
+import { Ban, CircleCheck, CircleDashed, CircleX } from "@lucide/solid";
 import { DateSuggestions } from "../../lib/date-suggestions";
 import { MenuQuery } from "../../lib/menu-query";
 import { QueryEngine } from "../../lib/query-engine";
 import { createFilterLabels, resolveFilterLabels } from "../../lib/filters";
 import type { RecordCache } from "../../lib/record-cache.service";
 import { Picker } from "../ui/picker";
-import { SelectedIcon } from "../icons";
-import { CommandList, CommandScroll } from "../ui/command";
+import { SelectedIcon, XIcon } from "../icons";
+import { CommandItem, CommandList, CommandScroll } from "../ui/command";
 import type { ButtonProps } from "../ui/button";
+import { FilterActions } from "./filter-actions";
 import { RecordQuery } from "./record-query";
 import { PropQuery } from "./prop-query";
 
@@ -37,13 +38,13 @@ export function FilterLabel(props: { label: Filters.DisplayLabel }) {
 export function FilterPicker(props: {
   label: string;
   filters: Filters.Registry;
-  value?: Model.FilterExpr;
-  siblings?: Model.Filter;
+  edit?: FilterActions.Target;
+  siblings?: readonly FilterActions.Target[];
   menu?: FilterMenu;
   onMenuChange?: (menu: FilterMenu) => void;
   onSelect: (expression: Model.FilterExpr) => void;
   onOpenRecord?: (id: Model.RecordId) => void;
-  onClear?: () => void;
+  onClearAll?: () => void;
   onClose?: () => void;
   children: JSX.Element;
   class?: string;
@@ -84,7 +85,7 @@ export function FilterPicker(props: {
         {(close) => (
           <FilterCommands
             filters={props.filters}
-            value={props.value}
+            edit={props.edit}
             siblings={props.siblings}
             body={props.menu?.body}
             onSelect={(expression) => {
@@ -94,7 +95,14 @@ export function FilterPicker(props: {
             onOpenRecord={
               props.onOpenRecord ? (id) => close(() => props.onOpenRecord?.(id)) : undefined
             }
-            onClear={props.onClear ? () => close(props.onClear) : undefined}
+            onClearAll={props.onClearAll}
+            close={(action) => {
+              if (!props.onClose) return close(action);
+              close(() => {
+                action();
+                props.onClose?.();
+              });
+            }}
           />
         )}
       </Picker.Content>
@@ -104,36 +112,39 @@ export function FilterPicker(props: {
 
 function FilterCommands(props: {
   filters: Filters.Registry;
-  value?: Model.FilterExpr;
-  siblings?: Model.Filter;
+  edit?: FilterActions.Target;
+  siblings?: readonly FilterActions.Target[];
   body?: boolean;
+  close: (action: () => void) => void;
   onSelect: (expression: Model.FilterExpr) => void;
   onOpenRecord?: (id: Model.RecordId) => void;
-  onClear?: () => void;
+  onClearAll?: () => void;
 }) {
+  const [exclude, setExclude] = createSignal(false);
+
+  const select = (expression: Model.FilterExpr) => {
+    props.onSelect(exclude() ? Filters.negate(expression) : expression);
+  };
+
+  const editing = () => props.edit && Filters.splitNegation(props.edit.expression).expression;
+
   // Seed the initial subpage on mount only; FilterCommands unmounts after the
   // close animation, so deriving from props would blink back to the main page
   // while closing.
   const [group, setGroup] = createSignal(
     untrack(() => {
-      return props.value
-        ? Option.getOrUndefined(props.filters.findGroup(props.value))
-        : props.body
-          ? Option.getOrUndefined(props.filters.findGroup(Filters.body.make("")))
-          : undefined;
+      if (props.edit) return Option.getOrUndefined(props.filters.findGroup(props.edit.expression));
+
+      if (props.body) return Option.getOrUndefined(props.filters.findGroup(Filters.body.make("")));
+
+      return undefined;
     }),
   );
 
   const [groupSearch, setGroupSearch] = createSignal<string>();
   const labels = createFilterLabels(() => props.filters.groups.map((group) => group.label));
 
-  const currentExpressions = createMemo(() => {
-    return Array.map(props.siblings ?? [], (expression) => ({
-      expression,
-      group: Option.getOrUndefined(props.filters.findGroup(expression)),
-      label: props.filters.getLabel(expression),
-    }));
-  });
+  const current = createMemo(() => FilterActions.grouped(props.filters, props.siblings ?? []));
 
   const query = createMemo(() => {
     const groups = props.filters.groups;
@@ -141,21 +152,19 @@ function FilterCommands(props: {
 
     const actions: readonly MenuQuery.Action[] = [
       ...groups.map((group, index) => {
-        const current = Array.filterMap(currentExpressions(), (current) => {
-          return current.group === group
-            ? Result.fromOption(current.label, () => undefined)
-            : Result.fail(undefined);
+        const details = Array.filterMap(current().get(group) ?? [], (target) => {
+          return Result.fromOption(props.filters.getLabel(target.expression), () => undefined);
         });
 
         return {
           value: String(index),
           label: names[index] ?? Filters.renderLabel(group.label),
           suffix: <Picker.Caret />,
-          detail: current.length
+          detail: details.length
             ? () => (
                 <FilterLabel
                   label={Filters.Label.Parts({
-                    val: Array.flatMap(current, (label, i) => {
+                    val: Array.flatMap(details, (label, i) => {
                       return i ? [Filters.Label.Literal({ val: ", " }), label] : [label];
                     }),
                   })}
@@ -171,12 +180,12 @@ function FilterCommands(props: {
       {
         value: "and",
         label: "AND group",
-        run: () => props.onSelect(Model.makeFilterExpr.and({ val: [] })),
+        run: () => select(Model.makeFilterExpr.and({ val: [] })),
       },
       {
         value: "or",
         label: "OR group",
-        run: () => props.onSelect(Model.makeFilterExpr.or({ val: [] })),
+        run: () => select(Model.makeFilterExpr.or({ val: [] })),
       },
     ];
 
@@ -198,14 +207,14 @@ function FilterCommands(props: {
           label: names[groupIndex] ?? Filters.renderLabel(group.label),
           query: QueryEngine.map(
             QueryEngine.combine(
-              group.entries.map((entry, index) => entryQuery(entry, index, props.value)),
+              group.entries.map((entry, index) => entryQuery(entry, index, editing())),
             ),
             (choice): MenuQuery.Action => ({
               ...choice,
               value: `${groupIndex}:${choice.value}`,
               group: undefined,
               groupLabel: undefined,
-              run: () => props.onSelect(choice.expression),
+              run: () => select(choice.expression),
             }),
           ),
         });
@@ -213,30 +222,73 @@ function FilterCommands(props: {
     ]);
   });
 
-  const currentValue = () => {
-    if (props.value) return props.value;
+  const active = createMemo(() => {
+    if (exclude()) return [];
+
+    if (props.edit) return [props.edit];
     const selected = group();
 
-    const current = Array.filter(currentExpressions(), (current) => current.group === selected);
+    return selected ? (current().get(selected) ?? []) : [];
+  });
 
-    return current.length === 1 ? current[0]?.expression : undefined;
+  const currentValue = () => {
+    if (props.edit) return editing();
+
+    // Adding a positive condition keeps exclusions on the same field.
+    return active().length === 1 ? active()[0]?.expression : undefined;
   };
+
+  const actions = () => (
+    <For each={active()}>
+      {(target, index) => (
+        <TargetActions
+          target={target}
+          index={index()}
+          filters={props.filters}
+          close={props.close}
+        />
+      )}
+    </For>
+  );
+
+  const list = (items: JSX.Element, back?: () => void) => (
+    <CommandList>
+      <CommandScroll>
+        <Show when={active().length > 1}>
+          {actions()}
+          <div role="separator" class="my-1 border-t border-border-subtle" />
+        </Show>
+        {items}
+      </CommandScroll>
+      <Picker.Footer>
+        <Show when={active().length === 1}>{actions()}</Show>
+        <Show when={!props.edit && active().length !== 1}>
+          <CommandItem value="negate-next" onSelect={() => setExclude((value) => !value)}>
+            <Ban />
+            {exclude() ? "Cancel negation" : "Negate next filter"}
+            <Show when={exclude()}>
+              <SelectedIcon aria-label="NOT active" />
+            </Show>
+          </CommandItem>
+        </Show>
+        <Show when={!back && props.onClearAll}>
+          {(clear) => (
+            <CommandItem value="clear-all" onSelect={() => props.close(clear())}>
+              <XIcon /> Clear all filters
+            </CommandItem>
+          )}
+        </Show>
+        <Show when={back}>{(goBack) => <Picker.Back onSelect={goBack()} />}</Show>
+      </Picker.Footer>
+    </CommandList>
+  );
 
   return (
     <Show
       when={group()}
       fallback={
         <Picker.Query label="Search filters" query={query()} onSelect={(action) => action.run()}>
-          {(items) => (
-            <CommandList>
-              <CommandScroll>{items}</CommandScroll>
-              <Show when={props.onClear}>
-                <Picker.Footer>
-                  <Picker.Clear onSelect={props.onClear} />
-                </Picker.Footer>
-              </Show>
-            </CommandList>
-          )}
+          {(items) => list(items)}
         </Picker.Query>
       }
     >
@@ -245,12 +297,42 @@ function FilterCommands(props: {
           group={group()}
           search={groupSearch()}
           value={currentValue()}
-          onSelect={props.onSelect}
-          onClear={props.onClear}
+          onSelect={select}
+          list={list}
           onBack={() => setGroup(undefined)}
         />
       )}
     </Show>
+  );
+}
+
+function TargetActions(props: {
+  target: FilterActions.Target;
+  index: number;
+  filters: Filters.Registry;
+  close: (action: () => void) => void;
+}) {
+  const row = () => Filters.splitNegation(props.target.expression);
+  const label = () => Option.getOrUndefined(props.filters.getLabel(props.target.expression));
+
+  return (
+    <>
+      <CommandItem
+        value={`negate:${props.index}`}
+        onSelect={() => props.close(props.target.negate)}
+      >
+        <Ban />
+        {row().negated ? "Remove negation" : "Negate"}
+        <Show when={Option.getOrUndefined(props.filters.getLabel(row().expression))}>
+          {(name) => <FilterLabel label={name()} />}
+        </Show>
+      </CommandItem>
+      <CommandItem value={`clear:${props.index}`} onSelect={() => props.close(props.target.clear)}>
+        <XIcon />
+        Clear
+        <Show when={label()}>{(name) => <FilterLabel label={name()} />}</Show>
+      </CommandItem>
+    </>
   );
 }
 
@@ -264,7 +346,7 @@ function GroupCommands(props: {
   value?: Model.FilterExpr;
   onSelect: (expression: Model.FilterExpr) => void;
   onBack: () => void;
-  onClear?: () => void;
+  list: (items: JSX.Element, back: () => void) => JSX.Element;
 }) {
   const labels = createFilterLabels(() => {
     return [
@@ -344,23 +426,12 @@ function GroupCommands(props: {
           label={labels()[0] ?? "Filter values"}
           initialSearch={props.search ?? initialSearch()}
           query={query()}
-
           onSelect={(choice) => {
             if ("run" in choice) choice.run();
             else props.onSelect(choice.expression);
           }}
         >
-          {(items) => (
-            <CommandList>
-              <CommandScroll>{items}</CommandScroll>
-              <Picker.Footer>
-                <Show when={props.onClear}>
-                  <Picker.Clear onSelect={props.onClear} />
-                </Show>
-                <Picker.Back onSelect={props.onBack} />
-              </Picker.Footer>
-            </CommandList>
-          )}
+          {(items) => props.list(items, props.onBack)}
         </Picker.Query>
       }
     >
@@ -375,7 +446,7 @@ function GroupCommands(props: {
           search={parameter().search}
           onSelect={props.onSelect}
           onBack={() => setParameter(undefined)}
-          onClear={props.onClear}
+          list={props.list}
         />
       )}
     </Show>

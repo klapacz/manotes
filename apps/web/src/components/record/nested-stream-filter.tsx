@@ -24,6 +24,7 @@ import { createFilterLabels, useFilters, usePresets } from "../../lib/filters";
 import { cx } from "../../lib/cva";
 import { Button } from "../ui/button";
 import { ButtonGroup } from "../ui/button-group";
+import { FilterActions } from "./filter-actions";
 import { FilterLabel, FilterPicker, type FilterMenu } from "./filter-picker";
 
 type Filter = Model.Filter;
@@ -75,11 +76,21 @@ export function NestedStreamFilterEditor(props: {
     return props.onChange(Filters.updateGroup(props.filter, path, update));
   };
 
+  const remove = (path: readonly number[]) => {
+    props.onChange(Filters.removeExpression(props.filter, path));
+  };
+
   const trigger = (
     <FilterPicker
       label="Filter stream"
       filters={filters()}
-      siblings={rootGroup()?.val ?? props.filter}
+      siblings={FilterActions.targets({
+        expressions: rootGroup()?.val ?? props.filter,
+        path: rootPath(),
+        onChange: changeGroup,
+        onRemove: remove,
+      })}
+      onClearAll={props.filter.length ? () => props.onChange([]) : undefined}
       menu={props.menu}
       onMenuChange={props.onMenuChange}
       onSelect={(expression) => {
@@ -124,9 +135,7 @@ export function NestedStreamFilterEditor(props: {
             onToggleOperator={() => {
               return props.onChange(rootGroup()?.val ?? [expr.or({ val: props.filter })]);
             }}
-            onRemoveExpression={(path) => {
-              return props.onChange(Filters.removeExpression(props.filter, path));
-            }}
+            onRemoveExpression={remove}
             onRemoveGroup={() => {
               props.onChange([]);
               focusFilter();
@@ -172,6 +181,7 @@ type GroupRowsProps = {
   onNegate: () => void;
   onToggleOperator: () => void;
   onChange: (path: readonly number[], update: (children: Filter) => Filter) => void;
+  target?: FilterActions.Target;
   onEdit?: (expression: Expr) => void;
   onRemoveExpression: (path: readonly number[]) => void;
   onRemoveGroup: () => void;
@@ -181,7 +191,20 @@ type GroupRowsProps = {
 function GroupRows(props: GroupRowsProps) {
   let addButton: HTMLButtonElement | undefined;
   const detailed = () => !props.root || props.expanded;
-  const singleRoot = () => props.root && props.operator === "and" && props.expressions.length === 1;
+
+  const targets = createMemo(() => {
+    return FilterActions.targets({
+      expressions: props.expressions,
+      path: props.path,
+      onChange: props.onChange,
+      onRemove: (path) => {
+        props.onRemoveExpression(path);
+
+        if (addButton?.isConnected) addButton.focus();
+        else props.onFocusFilter?.();
+      },
+    });
+  });
 
   return (
     <div class={detailed() ? "flex min-w-0 flex-col" : "flex min-w-0 items-start gap-2"}>
@@ -203,9 +226,8 @@ function GroupRows(props: GroupRowsProps) {
             <FilterPicker
               label="Edit named filter"
               filters={props.filters}
-              value={expr[props.operator]({ val: props.expressions })}
+              edit={props.target}
               onSelect={(next) => props.onEdit?.(next)}
-              onClear={props.onRemoveGroup}
               variant="ghost"
               class="w-7 justify-center px-0"
             >
@@ -238,10 +260,10 @@ function GroupRows(props: GroupRowsProps) {
               : "flex min-w-0 flex-wrap items-center gap-2"
           }
         >
-          <For keyed={false} each={props.expressions}>
-            {(expression, index) => (
+          <For keyed={false} each={targets()}>
+            {(target, index) => (
               <ExpressionRow
-                expression={expression()}
+                target={target()}
                 path={[...props.path, index]}
                 filters={props.filters}
                 join={
@@ -253,17 +275,10 @@ function GroupRows(props: GroupRowsProps) {
                 expanded={props.expanded}
                 onExpand={props.onExpand}
                 onToggleJoin={props.onToggleOperator}
-                onNegateRoot={singleRoot() ? props.onNegate : undefined}
                 onReplace={(next) => {
                   return props.onChange(props.path, (siblings) => {
                     return siblings.map((child, i) => (i === index ? next : child));
                   });
-                }}
-                onRemove={() => {
-                  props.onRemoveExpression([...props.path, index]);
-
-                  if (addButton?.isConnected) addButton.focus();
-                  else props.onFocusFilter?.();
                 }}
                 onChange={props.onChange}
                 onRemoveExpression={props.onRemoveExpression}
@@ -289,7 +304,8 @@ function GroupRows(props: GroupRowsProps) {
             <FilterPicker
               label="Add filter"
               filters={props.filters}
-              siblings={props.expressions}
+              siblings={targets()}
+              onClearAll={props.root ? props.onRemoveGroup : undefined}
               onSelect={(next) => {
                 return props.onChange(props.path, (siblings) => {
                   return props.filters.setExpression(siblings, next, props.operator);
@@ -310,7 +326,7 @@ function GroupRows(props: GroupRowsProps) {
 }
 
 function ExpressionRow(props: {
-  expression: Expr;
+  target: FilterActions.Target;
   path: readonly number[];
   filters: Filters.Registry;
   join?: "and" | "or";
@@ -318,21 +334,14 @@ function ExpressionRow(props: {
   expanded: boolean;
   onExpand: () => void;
   onToggleJoin: () => void;
-  onNegateRoot?: () => void;
   onReplace: (expression: Expr) => void;
-  onRemove: () => void;
   onChange: GroupRowsProps["onChange"];
   onRemoveExpression: GroupRowsProps["onRemoveExpression"];
   onFocusFilter?: () => void;
 }) {
-  const row = createMemo(() => Filters.splitNegation(props.expression));
+  const row = createMemo(() => Filters.splitNegation(props.target.expression));
   const expression = () => row().expression;
   const negated = () => row().negated;
-
-  const toggleNegation = () => {
-    if (props.onNegateRoot) return props.onNegateRoot();
-    props.onReplace(Filters.negate(props.expression));
-  };
 
   const replace = (next: Expr) => props.onReplace(negated() ? Filters.negate(next) : next);
   const label = () => Option.getOrUndefined(props.filters.getLabel(expression()));
@@ -387,7 +396,7 @@ function ExpressionRow(props: {
         fallback={
           <ButtonGroup.Root class="inline-flex h-7 max-w-full min-w-0 items-center divide-x divide-border-subtle rounded-md border border-border-subtle bg-bg text-sm shadow-xs">
             <Show when={props.expanded || negated()}>
-              <NegateButton active={negated()} onClick={toggleNegation} />
+              <NegateButton active={negated()} onClick={props.target.negate} />
             </Show>
             <Show
               when={editable()}
@@ -408,9 +417,8 @@ function ExpressionRow(props: {
               <FilterPicker
                 label={isGroup() ? "Edit named filter" : "Edit filter"}
                 filters={props.filters}
-                value={expression()}
+                edit={props.target}
                 onSelect={replace}
-                onClear={props.onRemove}
                 class="h-full min-w-0 shrink rounded-none border-0 bg-transparent px-2 shadow-none"
               >
                 <FilterLabel label={title()} />
@@ -421,7 +429,12 @@ function ExpressionRow(props: {
                 label="Group with another condition"
                 filters={props.filters}
                 onSelect={(next) => {
-                  const children = props.filters.setExpression([props.expression], next, "and");
+                  const children = props.filters.setExpression(
+                    [props.target.expression],
+                    next,
+                    "and",
+                  );
+
                   props.onReplace(
                     children.length === 1 ? children[0]! : expr.and({ val: children }),
                   );
@@ -439,7 +452,7 @@ function ExpressionRow(props: {
               class="h-full shrink-0 text-fg-subtle"
               aria-label="Remove filter"
               title={`Remove ${titleText()[0] ?? Filters.renderLabel(title())}`}
-              onClick={props.onRemove}
+              onClick={props.target.clear}
             >
               <X />
             </Button>
@@ -456,9 +469,10 @@ function ExpressionRow(props: {
             onChange={props.onChange}
             onRemoveExpression={props.onRemoveExpression}
             negated={negated()}
-            onNegate={toggleNegation}
+            onNegate={props.target.negate}
+            target={props.target}
             onEdit={replace}
-            onRemoveGroup={props.onRemove}
+            onRemoveGroup={props.target.clear}
             onFocusFilter={props.onFocusFilter}
             expanded={props.expanded}
             onExpand={props.onExpand}
