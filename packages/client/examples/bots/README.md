@@ -13,8 +13,10 @@ Pass `--graph NAME` before or after a subcommand to choose another graph.
 ```sh
 bots setup
 bots new "Research Assistant" --path /Users/kornel/.local/share/bots/research
-bots sync --target client
+bots sync --target client --bot "$BOT_ID"
 ```
+
+Set `BOT_ID` to the Bot page ID printed by `bots new`.
 
 1. `setup` checks the properties, Kind options, Instructions rule and Bots preset.
    It creates missing definitions. Run one setup at a time to avoid duplicates.
@@ -26,11 +28,14 @@ bots sync --target client
    client's pending edits. Use `bots sync --target main` for merged changes only.
    Merge the changes from `setup` and `new` in Review before syncing a new bot from main.
 
-Sync lists changes for all unarchived Instructions pages and asks once before
-writing. Pass `--yes` to skip confirmation. It creates missing directories and
-writes each page's Markdown to `AGENTS.md` in its Path directory.
-**Sync overwrites local edits.** It skips unchanged files and pages without a
-Path. It never deletes old files.
+Use `--bot ID` to sync one bot. It must have exactly one unarchived Instructions
+page with a Path unique to that bot. Omit `--bot` to sync all bots.
+Sync lists the selected changes and asks once before writing. Pass `--yes` to
+skip confirmation. Sync creates missing directories and writes each page's
+Markdown to `AGENTS.md` in its Path directory. It skips unchanged files and
+never deletes old files. All-bot sync skips pages without a Path.
+
+Edit the Instructions page in Manotes. **Sync overwrites local edits.**
 
 For development, run `vp run --no-cache @manotes/client#build` in the dev shell,
 then use `node packages/client/examples/bots/cli.ts` in place of `bots`.

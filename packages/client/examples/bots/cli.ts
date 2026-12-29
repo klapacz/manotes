@@ -2,6 +2,7 @@ import { isAbsolute } from "node:path";
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Manotes } from "@manotes/client";
 import { ClientRelay } from "@manotes/client/relay";
+import { RecordId } from "@manotes/model";
 import { Console, Effect, Schema } from "effect";
 import { Argument, Command, Flag, GlobalFlag, Primitive, Prompt } from "effect/cli";
 import { FetchHttpClient } from "effect/http";
@@ -44,12 +45,15 @@ const newCommand = Command.make(
       BotSetup.Mode.Lookup({ target: ClientRelay.targets.client }),
     );
 
-    yield* manotes.atomic({
+    const botId = yield* manotes.atomic({
       run: createBot,
       input: { definitions, name, path, graph },
-      output: Schema.Void,
+      output: RecordId,
     });
-    yield* Console.log(`Created ${name} and its instructions. Pending in Review.`);
+
+    yield* Console.log(
+      `Created ${name} (Bot ID ${botId}) and its instructions. Pending in Review.`,
+    );
   }),
 ).pipe(Command.withDescription("Create a bot and its instructions in Manotes."));
 
@@ -61,16 +65,21 @@ const syncCommand = Command.make(
         "Main reads merged changes only. Client also includes this client's pending edits.",
       ),
     ),
+    bot: Flag.String("bot").pipe(
+      Flag.withSchema(RecordId),
+      Flag.withDescription("Sync only the bot with this Bot page ID. Omit to sync all bots."),
+      Flag.optional,
+    ),
     yes: Flag.Boolean("yes").pipe(
       Flag.withDefault(false),
       Flag.withDescription("Apply all changes without prompting."),
     ),
   },
-  Effect.fn("Bots.syncCommand")(function* ({ target, yes }) {
+  Effect.fn("Bots.syncCommand")(function* ({ target, bot, yes }) {
     const { manotes } = yield* connect;
     const instructions = yield* listInstructions(manotes, ClientRelay.targets[target]);
 
-    yield* sync(instructions, yes ? Effect.succeed(true) : confirm(target));
+    yield* sync(instructions, yes ? Effect.succeed(true) : confirm(target), bot);
   }),
 ).pipe(Command.withDescription("Sync instructions from the selected target to AGENTS.md."));
 
