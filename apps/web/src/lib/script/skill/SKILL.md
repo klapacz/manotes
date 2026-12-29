@@ -69,11 +69,15 @@ type Cmp =
   | ["rules", "violation", true] // Violates any unarchived rule.
   | ["props", "violation", true]; // Invalid saved value for any unarchived property or built-in.
 
-type FilterExpr = { _tag: "cmp"; val: Cmp } | { _tag: "and" | "or"; val: readonly FilterExpr[] };
+type FilterExpr =
+  | { _tag: "cmp"; val: Cmp }
+  | { _tag: "not"; val: FilterExpr } // Exclude matches of one comparison or group.
+  | { _tag: "and" | "or"; val: readonly FilterExpr[] };
 
 type Filter = readonly FilterExpr[]; // Root is AND. [] matches everything.
 
 type TargetFilterExpr =
+  | { _tag: "not"; val: TargetFilterExpr }
   | {
       _tag: "cmp";
       val: Exclude<

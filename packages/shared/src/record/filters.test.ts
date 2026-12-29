@@ -15,6 +15,37 @@ const id = Model.RecordId.make("priority");
 const other = Model.RecordId.make("other");
 
 describe("Filters definitions and Outline operations", () => {
+  it("restores the original stream after negating the root twice", () => {
+    const filter = [Filters.aliases.unarchived.make(), Filters.body.make("work")];
+    const either = [expr.or({ val: filter })];
+    expect(Filters.negateRoot(filter)).toEqual([expr.not({ val: expr.and({ val: filter }) })]);
+    expect(Filters.negateRoot(Filters.negateRoot(filter))).toEqual(filter);
+    expect(Filters.negateRoot(Filters.negateRoot(either))).toEqual(either);
+  });
+
+  it("keeps negation on the edited group and collapses it with the last operand", () => {
+    const first = Filters.body.make("first");
+    const second = Filters.body.make("second");
+    const group = expr.or({ val: [first, Filters.negate(second)] });
+    const excluded = Filters.negate(group);
+    const filter = [excluded];
+    const next = Filters.body.make("third");
+
+    expect(Filters.negate(excluded)).toEqual(group);
+    expect(Filters.updateGroup(filter, [0], (siblings) => [...siblings, next])).toEqual([
+      expr.not({ val: expr.or({ val: [first, Filters.negate(second), next] }) }),
+    ]);
+    expect(Filters.removeExpression(filter, [0, 0])).toEqual([second]);
+    expect(Filters.removeExpression(filter, [0, 1])).toEqual([Filters.negate(first)]);
+    expect(Filters.removeExpression(filter, [0])).toEqual([]);
+  });
+
+  it("keeps exclusions when adding another comparison on the same field", () => {
+    const exclude = Filters.negate(Filters.body.make("draft"));
+    const include = Filters.body.make("project");
+    expect(registry.setExpression([exclude], include, "and")).toEqual([exclude, include]);
+  });
+
   it("offers valid and invalid choices only in stream registries, including nested filters", () => {
     const streams = Filters.forStreams(registry);
 
@@ -520,7 +551,7 @@ describe("Filters definitions and Outline operations", () => {
   it("round-trips registry output through canonical URL and target codecs", () => {
     const filter = [
       Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-      Filters.enumOptions.make(id),
+      Model.makeTargetFilterExpr.not({ val: Filters.enumOptions.make(id) }),
       Filters.aliases.unarchived.make(),
     ];
 
@@ -566,6 +597,11 @@ describe("Filters definitions and Outline operations", () => {
     const label = Option.getOrThrow(withPresets.getLabel(presetExpr));
     expect(Filters.labelRecords(label)).toEqual([id]);
     expect(Filters.renderLabel(label, () => "Inbox")).toBe("Inbox");
+    const negated = Filters.negate(presetExpr);
+    expect(withPresets.findGroup(negated)).toEqual(Option.some(group));
+    const excluded = Option.getOrThrow(withPresets.getLabel(negated));
+    expect(Filters.labelRecords(excluded)).toEqual([id]);
+    expect(Filters.renderLabel(excluded, () => "Inbox")).toBe("NOT Inbox");
   });
 
   it("declares choice icons explicitly only on presence and validity choices", () => {

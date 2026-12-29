@@ -53,11 +53,13 @@ type Cmp =
 
 type FilterExpr =
   | { _tag: "cmp"; val: Cmp }
+  | { _tag: "not"; val: FilterExpr }
   | { _tag: "and" | "or"; val: readonly FilterExpr[] };
 
 type Filter = readonly FilterExpr[]; // Root is AND. [] matches everything.
 
 type TargetFilterExpr =
+  | { _tag: "not"; val: TargetFilterExpr }
   | { _tag: "cmp"; val: Exclude<Cmp, [PropTarget, "violation", boolean] | [RuleTarget, "violation", true] | ["rules" | "props", "violation", true]> }
   | { _tag: "and" | "or"; val: readonly TargetFilterExpr[] };
 

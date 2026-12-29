@@ -73,6 +73,7 @@ await api.showList("full", records);
 ```
 
 The filter array means AND. Nest `{ _tag: "or", val: [expr1, expr2] }` or `"and"` for alternatives and groups.
+Use `{ _tag: "not", val: expr }` to exclude matches of one comparison or group. Negating a title search includes untitled records.
 Use `["title", "=", "Kind"]` for an exact, case-sensitive title or `["title", "contains", "kin"]` for a literal substring. Like body search, `contains` ignores ASCII case.
 For notes, `["title", "exists", true]` selects pages and `false` selects ordinary notes.
 Check for duplicate titles before editing. Use `["id", "=", id]` for one record.

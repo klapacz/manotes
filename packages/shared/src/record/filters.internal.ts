@@ -272,6 +272,16 @@ export function create(opts: { groups: readonly Group[]; aliases: readonly Named
 
   const labels = [...named, ...cmp];
 
+  const getLabel = (expression: Model.FilterExpr): Option.Option<Label> => {
+    const label = Array.findFirst(labels, (entry) => entry.getLabel(expression));
+
+    if (Option.isSome(label) || !Predicate.isTagged(expression, "not")) return label;
+
+    return Option.map(getLabel(expression.val), (inner) => {
+      return Label.Parts({ val: [Label.Literal({ val: "NOT " }), inner] });
+    });
+  };
+
   const family = (expression: Model.FilterExpr) => {
     return Array.findFirst(named, (entry) => {
       return entry.family !== undefined && Option.isSome(entry.selection(expression));
@@ -293,12 +303,12 @@ export function create(opts: { groups: readonly Group[]; aliases: readonly Named
     groups: opts.groups,
     cmp,
     named,
-    getLabel: (expression: Model.FilterExpr) => {
-      return Array.findFirst(labels, (entry) => entry.getLabel(expression));
-    },
+    getLabel,
     findGroup: (expression: Model.FilterExpr) => {
+      const { expression: inner } = splitNegation(expression);
+
       return Array.findFirst(opts.groups, (group) => {
-        return group.entries.some((entry) => Option.isSome(entry.selection(expression)));
+        return group.entries.some((entry) => Option.isSome(entry.selection(inner)));
       });
     },
     setExpression: (
@@ -324,37 +334,75 @@ export function create(opts: { groups: readonly Group[]; aliases: readonly Named
 
 export type Registry = ReturnType<typeof create>;
 
+// NOT belongs to the same editor row as its operand and consumes no path index.
+export function splitNegation(input: Model.FilterExpr) {
+  let expression = input;
+  let negated = false;
+
+  while (Predicate.isTagged(expression, "not")) {
+    negated = !negated;
+    expression = expression.val;
+  }
+
+  return { expression, negated };
+}
+
+export function negate(expression: Model.FilterExpr): Model.FilterExpr {
+  if (Predicate.isTagged(expression, "not")) return expression.val;
+
+  return Model.makeFilterExpr.not({ val: expression });
+}
+
+// Restore the implicit root AND so toggling twice still matches the saved stream.
+export function negateRoot(filter: Model.Filter): Model.Filter {
+  const [first] = filter;
+
+  if (!first || filter.length > 1) return [negate(Model.makeFilterExpr.and({ val: filter }))];
+
+  const next = negate(first);
+
+  return Predicate.isTagged(next, "and") ? next.val : [next];
+}
+
 export function updateGroup(
   filter: Model.Filter,
   path: readonly number[],
   update: (children: Model.Filter) => Model.Filter,
 ): Model.Filter {
-  if (!path.length) return update(filter);
   const [index, ...rest] = path;
 
-  return Array.map(filter, (expression, position) => {
-    return position === index && !Predicate.isTagged(expression, "cmp")
-      ? Model.makeFilterExpr[expression._tag]({
-          val: updateGroup(expression.val, rest, update),
-        })
-      : expression;
+  if (index === undefined) return update(filter);
+
+  return Array.map(filter, (row, position) => {
+    if (position !== index) return row;
+    const { expression, negated } = splitNegation(row);
+
+    if (Predicate.isTagged(expression, "cmp")) return row;
+
+    const children = updateGroup(expression.val, rest, update);
+    const group = Model.makeFilterExpr[expression._tag]({ val: children });
+
+    return negated ? negate(group) : group;
   });
 }
 
 export function removeExpression(filter: Model.Filter, path: readonly number[]): Model.Filter {
   const [index, ...rest] = path;
 
-  return Array.flatMap(filter, (expression, position) => {
-    if (position !== index) return [expression];
+  return Array.flatMap(filter, (row, position) => {
+    if (position !== index) return [row];
 
     if (!rest.length) return [];
 
-    if (Predicate.isTagged(expression, "cmp")) return [expression];
+    const { expression, negated } = splitNegation(row);
+
+    if (Predicate.isTagged(expression, "cmp")) return [row];
     const children = removeExpression(expression.val, rest);
 
-    return children.length < 2
-      ? children
-      : [Model.makeFilterExpr[expression._tag]({ val: children })];
+    if (children.length < 2) return negated ? Array.map(children, negate) : children;
+    const group = Model.makeFilterExpr[expression._tag]({ val: children });
+
+    return [negated ? negate(group) : group];
   });
 }
 

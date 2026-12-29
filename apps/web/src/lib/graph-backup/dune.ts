@@ -114,6 +114,7 @@ function convertExpression(expression: Expression): Model.FilterExpr {
         return Model.makeFilterExpr.and({ val: Array.map(expr.val, convertExpression) });
       },
       or: (expr) => Model.makeFilterExpr.or({ val: Array.map(expr.val, convertExpression) }),
+      not: (expr) => Model.makeFilterExpr.not({ val: convertExpression(expr.val) }),
       cmp: (expr) => {
         if (expr.val[0] !== "date") return Model.makeFilterExpr.cmp({ val: expr.val });
         const date = Model.PropValue.cases.date.make({ val: expr.val[2] });

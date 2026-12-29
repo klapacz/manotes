@@ -63,7 +63,7 @@ describe("canonical stream settings", () => {
     }
   });
 
-  it("derives display defaults and ignores OR branches when prefilling", () => {
+  it("derives display defaults and ignores OR and NOT when prefilling", () => {
     expect(StreamSettings.changedDisplay({ ...StreamSettings.defaultDisplay, filter: [] })).toEqual(
       [],
     );
@@ -74,6 +74,7 @@ describe("canonical stream settings", () => {
       StreamSettings.requiredComparisons([
         expr.cmp({ val: ["_tag", "=", "note"] }),
         expr.cmp({ val: ["title", "exists", false] }),
+        expr.not({ val: expr.and({ val: [Filters.body.make("excluded")] }) }),
         expr.or({
           val: [
             expr.cmp({
@@ -95,6 +96,9 @@ describe("canonical stream settings", () => {
   it("retains violation in stream filters but rejects it in saved target filters", () => {
     for (const target of ["rules", "props", ["prop", parent], ["rule", parent]] as const) {
       const filter = [expr.and({ val: [expr.cmp({ val: [target, "violation", true] })] })];
+      const negated = [expr.not({ val: expr.or({ val: filter }) })];
+      expect(Schema.decodeSync(Model.Filter)(negated)).toEqual(negated);
+      expect(Schema.is(Model.TargetFilter)(negated)).toBe(false);
       expect(Schema.decodeSync(Model.Filter)(filter)).toEqual(filter);
       expect(() => Schema.decodeUnknownSync(Model.TargetFilter)(filter)).toThrow();
       expect(Schema.is(Model.FilterCmp)([target, "violation", false])).toBe(

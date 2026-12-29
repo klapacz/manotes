@@ -19,6 +19,40 @@ const boolean = (value: { val: boolean }) => Model.PropValue.cases.bool.make(val
 const createdAt = DateTime.makeUnsafe("2026-10-15T12:00:00Z");
 
 describe("record filter expressions", () => {
+  it("negates the whole expression and includes untitled records in the complement", async () => {
+    await withRecords(async (executor, database) => {
+      database.prepare("UPDATE records SET title = NULL WHERE id = 'body'").run();
+      const title = expr.cmp({ val: ["title", "contains", "alpha"] });
+      const prop = expr.cmp({ val: ["_tag", "=", "prop"] });
+      const either = expr.or({ val: [title, prop] });
+      const ids = (val: Model.FilterExpr) => findIds(executor, [expr.not({ val })]);
+
+      expect(await ids(title)).toEqual(["body", "prop"]);
+      expect(await ids(either)).toEqual(["body"]);
+      expect(await ids(expr.not({ val: either }))).toEqual(["alpha", "prop"]);
+      expect(await ids(expr.and({ val: [] }))).toEqual([]);
+      expect(await ids(expr.or({ val: [] }))).toEqual(["alpha", "body", "prop"]);
+    });
+  });
+
+  it("negates property matches after applying defaults and checking all paths", async () => {
+    await withRecords(async (executor, database) => {
+      const insert = database.prepare(
+        "INSERT INTO props (recordId, path, propId, value) VALUES (?, ?, ?, ?)",
+      );
+
+      insert.run("alpha", "[]", "flag", JSON.stringify(boolean({ val: false })));
+      insert.run("alpha", '["group"]', "flag", JSON.stringify(boolean({ val: true })));
+      insert.run("body", "[]", "flag", JSON.stringify(boolean({ val: false })));
+      const flag = expr.cmp({ val: [["prop", id("flag")], "=", boolean({ val: true })] });
+      const filter = [expr.not({ val: flag })];
+
+      expect(await findIds(executor, filter)).toEqual(["body"]);
+      database.prepare("UPDATE records SET prop_default = NULL WHERE id = 'flag'").run();
+      expect(await findIds(executor, filter)).toEqual(["body", "prop"]);
+    });
+  });
+
   it("inverts property violations across paths and keeps unavailable definitions unmatched", async () => {
     await withRecords(async (executor, database) => {
       const propId = id("flag");
@@ -54,6 +88,9 @@ describe("record filter expressions", () => {
       const valid = [expr.or({ val: [expr.and({ val: [validity(false)] })] })];
 
       expect(await findIds(executor, [validity(true)], metadata)).toEqual(["alpha", "body"]);
+      expect(await findIds(executor, [expr.not({ val: validity(true) })], metadata)).toEqual([
+        "prop",
+      ]);
       // An unset property has no saved-value violation, even when it has a default.
       expect(await findIds(executor, valid, metadata)).toEqual(["prop"]);
       expect(await findIds(executor, valid)).toEqual([]);
@@ -185,6 +222,23 @@ describe("record filter expressions", () => {
       );
 
       expect(rows.map(({ id }) => id)).toEqual(["alpha", "body"]);
+    });
+  });
+
+  it("does not promote title hits from excluded search terms", async () => {
+    await withRecords(async (executor) => {
+      const excluded = expr.not({ val: Filters.body.make("alpha") });
+
+      const rows = await Effect.runPromise(
+        executor.execute(
+          Query.select({ id: Tables.records.id }).pipe(
+            Query.from(Tables.records),
+            Query.where(RecordFilter.titleMatchPredicate([excluded, Filters.body.make("draft")])),
+          ),
+        ),
+      );
+
+      expect(rows.map(({ id }) => id)).toEqual(["body"]);
     });
   });
 

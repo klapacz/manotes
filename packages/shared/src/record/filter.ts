@@ -39,6 +39,7 @@ export function titleMatchPredicate(filter: Model.Filter): RecordPredicate {
     (predicate, expression) => {
       const hit = Match.value(expression).pipe(
         Match.tag("and", "or", ({ val }) => titleMatchPredicate(val)),
+        Match.tag("not", () => Query.literal(false)),
         Match.tag("cmp", ({ val }) => {
           return Match.value(val).pipe(
             Match.when(["body", "contains", Match.string], ([, , text]) => {
@@ -146,6 +147,8 @@ export function propertyPredicate(propId: Model.RecordId, value: Model.PropValue
 function expressionPredicate(expression: Model.FilterExpr, metadata: Metadata): RecordPredicate {
   return Match.value(expression).pipe(
     Match.tag("and", ({ val }) => filterPredicate(val, metadata)),
+    // A missing title can yield SQL NULL. It belongs in the complement too.
+    Match.tag("not", ({ val }) => Query.isDistinctFrom(expressionPredicate(val, metadata), true)),
     Match.tag("or", ({ val }) => {
       return Array.reduce<Model.FilterExpr, RecordPredicate>(
         val,

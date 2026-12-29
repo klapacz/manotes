@@ -51,13 +51,13 @@ export function enumOptionsPreset(parentId: Model.RecordId): Settings {
   };
 }
 
-/** Comparisons required by every match, for creation defaults. Never chooses an OR branch. */
+/** Only positive, required comparisons can supply creation defaults. */
 export function requiredComparisons(filter: Model.Filter): readonly Model.FilterCmp[] {
   return Array.flatMap(filter, (expression) => {
     return Match.value(expression).pipe(
       Match.tag("cmp", ({ val }) => [val]),
       Match.tag("and", ({ val }) => requiredComparisons(val)),
-      Match.tag("or", () => []),
+      Match.tag("or", "not", () => []),
       Match.exhaustive,
     );
   });

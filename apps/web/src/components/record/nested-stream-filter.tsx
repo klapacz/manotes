@@ -10,7 +10,16 @@ import type { JSX } from "@solidjs/web";
 import { Filters } from "@manotes/shared/record/filters";
 import { Option, Predicate } from "effect";
 import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
-import { ChevronDown, ChevronRight, FunnelPlus, ListPlus, Pencil, Plus, X } from "@lucide/solid";
+import {
+  Ban,
+  ChevronDown,
+  ChevronRight,
+  FunnelPlus,
+  ListPlus,
+  Pencil,
+  Plus,
+  X,
+} from "@lucide/solid";
 import { createFilterLabels, useFilters, usePresets } from "../../lib/filters";
 import { cx } from "../../lib/cva";
 import { Button } from "../ui/button";
@@ -110,6 +119,8 @@ export function NestedStreamFilterEditor(props: {
             expanded={expanded()}
             onExpand={expand}
             onChange={changeGroup}
+            negated={false}
+            onNegate={() => props.onChange(Filters.negateRoot(props.filter))}
             onToggleOperator={() => {
               return props.onChange(rootGroup()?.val ?? [expr.or({ val: props.filter })]);
             }}
@@ -157,6 +168,8 @@ type GroupRowsProps = {
   heading?: JSX.Element;
   expanded: boolean;
   onExpand: () => void;
+  negated: boolean;
+  onNegate: () => void;
   onToggleOperator: () => void;
   onChange: (path: readonly number[], update: (children: Filter) => Filter) => void;
   onEdit?: (expression: Expr) => void;
@@ -168,13 +181,18 @@ type GroupRowsProps = {
 function GroupRows(props: GroupRowsProps) {
   let addButton: HTMLButtonElement | undefined;
   const detailed = () => !props.root || props.expanded;
+  const singleRoot = () => props.root && props.operator === "and" && props.expressions.length === 1;
 
   return (
     <div class={detailed() ? "flex min-w-0 flex-col" : "flex min-w-0 items-start gap-2"}>
       <Show when={!detailed()}>{props.heading}</Show>
       <Show when={detailed()}>
         <div class="flex min-w-0 flex-wrap items-center gap-1">
-          <Show when={!props.root} fallback={props.heading}>
+          <Show when={props.root}>{props.heading}</Show>
+          <Show when={!props.root || props.expressions.length > 1}>
+            <NegateButton active={props.negated} onClick={props.onNegate} />
+          </Show>
+          <Show when={!props.root}>
             <span class="flex h-7 min-w-0 items-center text-sm font-medium">
               <Show when={props.label} fallback="Group">
                 {(label) => <FilterLabel label={label()} />}
@@ -235,6 +253,7 @@ function GroupRows(props: GroupRowsProps) {
                 expanded={props.expanded}
                 onExpand={props.onExpand}
                 onToggleJoin={props.onToggleOperator}
+                onNegateRoot={singleRoot() ? props.onNegate : undefined}
                 onReplace={(next) => {
                   return props.onChange(props.path, (siblings) => {
                     return siblings.map((child, i) => (i === index ? next : child));
@@ -299,16 +318,33 @@ function ExpressionRow(props: {
   expanded: boolean;
   onExpand: () => void;
   onToggleJoin: () => void;
+  onNegateRoot?: () => void;
   onReplace: (expression: Expr) => void;
   onRemove: () => void;
   onChange: GroupRowsProps["onChange"];
   onRemoveExpression: GroupRowsProps["onRemoveExpression"];
   onFocusFilter?: () => void;
 }) {
-  const label = () => Option.getOrUndefined(props.filters.getLabel(props.expression));
-  const isGroup = () => !Predicate.isTagged(props.expression, "cmp");
-  const children = () => (Predicate.isTagged(props.expression, "cmp") ? [] : props.expression.val);
-  const operator = () => (Predicate.isTagged(props.expression, "or") ? "or" : "and");
+  const row = createMemo(() => Filters.splitNegation(props.expression));
+  const expression = () => row().expression;
+  const negated = () => row().negated;
+
+  const toggleNegation = () => {
+    if (props.onNegateRoot) return props.onNegateRoot();
+    props.onReplace(Filters.negate(props.expression));
+  };
+
+  const replace = (next: Expr) => props.onReplace(negated() ? Filters.negate(next) : next);
+  const label = () => Option.getOrUndefined(props.filters.getLabel(expression()));
+  const isGroup = () => !Predicate.isTagged(expression(), "cmp");
+
+  const children = () => {
+    const group = expression();
+
+    return Predicate.isTagged(group, "cmp") ? [] : group.val;
+  };
+
+  const operator = () => (Predicate.isTagged(expression(), "or") ? "or" : "and");
 
   const title = () => {
     return (
@@ -321,7 +357,7 @@ function ExpressionRow(props: {
 
   const titleText = createFilterLabels(() => [title()]);
 
-  const editable = () => Option.isSome(props.filters.findGroup(props.expression));
+  const editable = () => Option.isSome(props.filters.findGroup(expression()));
 
   return (
     <div
@@ -350,6 +386,9 @@ function ExpressionRow(props: {
         when={isGroup() && props.expanded}
         fallback={
           <ButtonGroup.Root class="inline-flex h-7 max-w-full min-w-0 items-center divide-x divide-border-subtle rounded-md border border-border-subtle bg-bg text-sm shadow-xs">
+            <Show when={props.expanded || negated()}>
+              <NegateButton active={negated()} onClick={toggleNegation} />
+            </Show>
             <Show
               when={editable()}
               fallback={
@@ -369,8 +408,8 @@ function ExpressionRow(props: {
               <FilterPicker
                 label={isGroup() ? "Edit named filter" : "Edit filter"}
                 filters={props.filters}
-                value={props.expression}
-                onSelect={props.onReplace}
+                value={expression()}
+                onSelect={replace}
                 onClear={props.onRemove}
                 class="h-full min-w-0 shrink rounded-none border-0 bg-transparent px-2 shadow-none"
               >
@@ -416,20 +455,40 @@ function ExpressionRow(props: {
             filters={props.filters}
             onChange={props.onChange}
             onRemoveExpression={props.onRemoveExpression}
-            onEdit={props.onReplace}
+            negated={negated()}
+            onNegate={toggleNegation}
+            onEdit={replace}
             onRemoveGroup={props.onRemove}
             onFocusFilter={props.onFocusFilter}
             expanded={props.expanded}
             onExpand={props.onExpand}
             onToggleOperator={() => {
-              return props.onReplace(
-                expr[operator() === "and" ? "or" : "and"]({ val: children() }),
-              );
+              return replace(expr[operator() === "and" ? "or" : "and"]({ val: children() }));
             }}
           />
         </section>
       </Show>
     </div>
+  );
+}
+
+function NegateButton(props: { active: boolean; onClick: () => void }) {
+  const label = () => (props.active ? "Remove negation" : "Negate filter");
+
+  return (
+    <Button
+      variant={props.active ? "secondary" : "ghost"}
+      size={props.active ? "xs" : "icon-xs"}
+      class="h-7 text-xs font-medium"
+      aria-label={label()}
+      aria-pressed={props.active ? "true" : "false"}
+      title={label()}
+      onClick={props.onClick}
+    >
+      <Show when={props.active} fallback={<Ban />}>
+        NOT
+      </Show>
+    </Button>
   );
 }
 

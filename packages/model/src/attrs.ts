@@ -96,6 +96,7 @@ export type FilterCmp = typeof FilterCmp.Type;
 export type FilterExpr<Cmp = FilterCmp> =
   | { readonly _tag: "and"; readonly val: readonly FilterExpr<Cmp>[] }
   | { readonly _tag: "or"; readonly val: readonly FilterExpr<Cmp>[] }
+  | { readonly _tag: "not"; readonly val: FilterExpr<Cmp> }
   | { readonly _tag: "cmp"; readonly val: Cmp };
 
 export const FilterExpr = filterExpr(FilterCmp);
@@ -127,6 +128,7 @@ export function filterExpr<
   > = Schema.TaggedUnion({
     and: { val: Schema.Array(Schema.suspend(() => expr)) },
     or: { val: Schema.Array(Schema.suspend(() => expr)) },
+    not: { val: Schema.suspend(() => expr) },
     cmp: { val: cmp },
   });
 
