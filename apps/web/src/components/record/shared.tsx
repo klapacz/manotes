@@ -34,6 +34,7 @@ import { QueryEngine } from "../../lib/query-engine";
 import { MenuQuery } from "../../lib/menu-query";
 import { omit, type ParentProps } from "solid-js";
 import { MatchTag } from "../../lib";
+import { FileRecord } from "./file-record";
 import { Focus } from "./focus";
 import { RecordProps } from "./record-props";
 import { RecordPropsEntries } from "./record-props.entries";
@@ -160,6 +161,9 @@ function PaneActions(props: PaneActionsProps) {
             <MicIcon />
           </Button>
         )}
+      </Show>
+      <Show when={props.onCreate && PaneSchema.Pane.guards.stream(ctx.pane())}>
+        <FileRecord.UploadButton />
       </Show>
       <Show when={props.onCreate}>
         {(onCreate) => (

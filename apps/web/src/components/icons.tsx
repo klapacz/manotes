@@ -11,6 +11,7 @@ export {
   ChevronsUpDown as ChevronsUpDownIcon,
   Database as DatabaseIcon,
   Download as DownloadIcon,
+  Upload as UploadIcon,
   Ellipsis as EllipsisIcon,
   History as HistoryIcon,
   House as HouseIcon,

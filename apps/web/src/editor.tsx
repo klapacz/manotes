@@ -17,6 +17,7 @@ import {
 import { defineAppExtension } from "./editor.extension";
 import { LiveDocAtom } from "./lib/live-doc.atom";
 import { defineReadonly } from "prosekit/extensions/readonly";
+import { FileRecord } from "./components/record/file-record";
 import { PropertyDef } from "./components/record/property-def";
 import { RuleDef } from "./components/record/rule-def";
 import { PresetDef } from "./components/record/preset-def";
@@ -115,6 +116,9 @@ function ReadyEditor(props: Props & { readonly doc: Y.Doc }) {
           style={props.style}
         />
         <Errored fallback={null}>
+          <Show when={(props.attached ?? true) && attrs.file()}>
+            {(file) => <FileRecord.Root recordId={props.recordId} extension={file().extension} />}
+          </Show>
           <Show when={attrs.definition()}>
             {(definition) => (
               <PropertyDef.Root recordId={props.recordId} doc={props.doc} attrs={definition()} />

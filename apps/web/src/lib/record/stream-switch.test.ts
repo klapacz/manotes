@@ -68,6 +68,18 @@ describe("StreamSwitch.matchStream", () => {
     );
   });
 
+  it("recognizes the Files stream by its unarchived file filter", () => {
+    const files: Model.Filter = [
+      cmp({ val: ["_tag", "=", "file"] }),
+      Filters.aliases.unarchived.make(),
+    ];
+
+    expect(StreamSwitch.matchStream(files, presets)).toMatchObject({
+      value: "system:files",
+      label: "Files",
+    });
+  });
+
   it("returns undefined for unmatched filters", () => {
     expect(StreamSwitch.matchStream([], presets)).toBeUndefined();
     expect(

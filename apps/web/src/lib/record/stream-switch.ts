@@ -48,6 +48,11 @@ export const systemStreams = [
     label: "Agents",
     settings: StreamSettings.systemStreams.clients,
   }),
+  Choice.system({
+    value: "system:files",
+    label: "Files",
+    settings: StreamSettings.systemStreams.files,
+  }),
 ] as const;
 
 export function presetChoice(preset: PresetRecordRepo.Def) {

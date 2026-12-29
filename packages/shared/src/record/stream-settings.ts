@@ -41,6 +41,11 @@ export const systemStreams = {
     sort: "updated",
     view: "full",
   },
+  files: {
+    filter: [cmp({ val: ["_tag", "=", "file"] }), Filters.aliases.unarchived.make()],
+    sort: "updated",
+    view: "full",
+  },
 } as const satisfies Record<string, Settings>;
 
 export function enumOptionsPreset(parentId: Model.RecordId): Settings {

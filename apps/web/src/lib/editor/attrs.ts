@@ -1,3 +1,4 @@
+import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { Effect, Predicate, Stream } from "effect";
 import { createMemo, type Accessor } from "solid-js";
@@ -71,7 +72,19 @@ export function use(opts: { doc: Accessor<Y.Doc | undefined> }) {
     return { client_key, client_access };
   });
 
-  return { editable, definition, rule, preset, client };
+  const file = createMemo(() => {
+    const snapshot = record()?.attrs;
+
+    if (!snapshot) return undefined;
+
+    const ext = snapshot.props?.[BuiltinAttrs.extId];
+
+    if (!Predicate.isTagged(snapshot, "file")) return undefined;
+
+    return { extension: ext && Predicate.isTagged(ext, "text") ? ext.val : undefined };
+  });
+
+  return { editable, definition, rule, preset, client, file };
 }
 
 export * as EditorAttrs from "./attrs";
