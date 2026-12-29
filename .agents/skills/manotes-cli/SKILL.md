@@ -46,7 +46,11 @@ await api.showList("short", await api.list({ limit: 10 }));
 JS
 ```
 
-Each run sees the latest main snapshot plus this client's unmerged edits. Await related writes in one script.
+By default, `--target client` sees main plus this client's unmerged edits. Use
+`manotes execute --graph <name> --target main` to read only merged data. Main rejects writes.
+Each read sees the current main state, so a merge can become visible between calls.
+
+On the client branch, await related writes in one script.
 Success saves them together on the client branch. In your reply, say the changes are **pending in Review** until merged.
 An uncaught script error discards every write from that run. Earlier successful runs remain.
 After a timeout or disconnect, check the records before retrying. The script may have succeeded.

@@ -10,14 +10,16 @@ const key = Buffer.from(keyBase64, "base64");
 const [command, arg] = process.argv.slice(2);
 
 if (command === "seal" && arg) {
-  const script = fs.readFileSync(arg, "utf8");
+  const source = fs.readFileSync(arg, "utf8");
+  // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- Downloaded scripts run without @manotes/api.
+  const target = { _tag: "client", readonly: false };
   const requestId = crypto.randomUUID();
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(`request:${requestId}`));
 
   const ciphertext = Buffer.concat([
-    cipher.update(JSON.stringify({ script }), "utf8"),
+    cipher.update(JSON.stringify({ target, source }), "utf8"),
     cipher.final(),
     cipher.getAuthTag(),
   ]);

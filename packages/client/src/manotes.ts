@@ -1,4 +1,5 @@
 import type * as Api from "@manotes/api";
+import type { McpRelay } from "@manotes/api/mcp/relay";
 import { Console, Context, Data, Effect, Layer, Schema } from "effect";
 import { Aead, SecureRandom } from "effect/crypto";
 import { HttpClient } from "effect/http";
@@ -30,12 +31,19 @@ type Config = { readonly graph: string };
 
 type OutputSchema = Schema.ConstraintCodec<unknown, Schema.Json | void, unknown, unknown>;
 
-type AtomicOptions<Input, Output extends OutputSchema> = {
+type ReadApi = Pick<Api.Methods, "list" | "listProps" | "showList">;
+
+type AtomicOptions<Input, Output extends OutputSchema, Target extends McpRelay.Target> = {
+  /** Defaults to the client's writable branch. Main reads exclude pending edits. */
+  readonly target?: Target;
   readonly input?: Input;
   /** Decoded locally after the device publishes the script's writes. */
   readonly output: Output;
   /** Runs in QuickJS. Pass local values through input instead of capturing them. */
-  readonly run: (api: Api.Methods, input: NoInfer<Input>) => Promise<NoInfer<Output["Encoded"]>>;
+  readonly run: (
+    api: Target["readonly"] extends false ? Api.Methods : ReadApi,
+    input: NoInfer<Input>,
+  ) => Promise<NoInfer<Output["Encoded"]>>;
 };
 
 export class Service extends Context.Service<Service>()("Manotes.Service", {
@@ -48,10 +56,11 @@ export class Service extends Context.Service<Service>()("Manotes.Service", {
     const atomic = Effect.fn("Manotes.atomic")(function* <
       Output extends OutputSchema,
       const Input extends Schema.Json | undefined = undefined,
-    >(options: AtomicOptions<Input, Output>) {
+      const Target extends McpRelay.Target = typeof McpRelay.client,
+    >(options: AtomicOptions<Input, Output, Target>) {
       const script = yield* AtomicScript.serialize(options);
 
-      const answer = yield* ClientRelay.execute(graph, script).pipe(
+      const answer = yield* ClientRelay.execute(graph, script, options.target).pipe(
         Effect.provideService(HttpClient.HttpClient, http),
         Effect.provideService(Aead.Aead, aead),
         Effect.provideService(SecureRandom.SecureRandom, random),

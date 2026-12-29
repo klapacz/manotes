@@ -1,7 +1,19 @@
 import { Schema } from "effect";
 
+export const Target = Schema.TaggedUnion({
+  client: { readonly: Schema.Literal(false) },
+  main: { readonly: Schema.Literal(true) },
+});
+
+export type Target = typeof Target.Type;
+
+export const client = Target.cases.client.make({ readonly: false });
+
+export const main = Target.cases.main.make({ readonly: true });
+
 export const RequestPayload = Schema.Struct({
-  script: Schema.String,
+  target: Target,
+  source: Schema.String,
 });
 
 export const RequestPayloadFromJson = Schema.fromJsonString(RequestPayload);

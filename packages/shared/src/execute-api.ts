@@ -9,6 +9,7 @@ import { DB } from "./db.service";
 import { OpLogWriter } from "./op-log-writer.service";
 import { OpLog } from "./op-log.service";
 import { Materializer } from "./materializer.service";
+import { MaterializationCheckpointRepo } from "./materialization-checkpoint.repo";
 import { RecordRepo } from "./record.repo";
 import { RECORD_SCHEMA } from "./prosemirror/app-schema";
 import { getProsemirrorXmlFragment } from "./prosemirror/yjs";
@@ -38,21 +39,36 @@ export type HostApi = {
   ) => Promise<Model.RecordId>;
 };
 
+export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* () {
+  const log = yield* OpLog.Service;
+  const checkpoint = yield* MaterializationCheckpointRepo.Service;
+
+  // The worker already runs the main materializer. Wait for it instead of running a second one.
+  const waitForMain = Effect.gen(function* () {
+    const seq = yield* log.getMaxLocalSeq().exec;
+    yield* checkpoint.waitUntilAtLeast(seq);
+  });
+
+  const reads = yield* makeReads(waitForMain);
+  const rejectWrite = () => Promise.reject(new OpLogWriter.ReadOnlyError());
+
+  const api: HostApi = {
+    ...reads,
+    editRecord: rejectWrite,
+    createRecord: rejectWrite,
+  };
+
+  return api;
+});
+
 export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   const db = yield* DB.Service;
   const recordRepo = yield* RecordRepo.Service;
   const log = yield* OpLog.Service;
   const writer = yield* OpLogWriter.Service;
   const materializer = yield* Materializer.Service;
-  const defs = yield* PropDef.Service;
-  const ruleRecords = yield* RuleRecord.Service;
   const attrs = yield* Attrs.Service;
-
-  const listProps = Effect.fn("ExecuteApi.listProps")(function* () {
-    yield* materializer.catchUp();
-
-    return yield* defs.listDefs().exec;
-  });
+  const reads = yield* makeReads(materializer.catchUp());
 
   const editRecord = Effect.fn("ExecuteApi.editRecord")(function* (
     id: Model.RecordId,
@@ -135,20 +151,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   });
 
   return {
-    list: (options?: Api.ListOpts, signal?: AbortSignal) => {
-      return Effect.runPromise(
-        materializer
-          .catchUp()
-          .pipe(
-            Effect.andThen(CliList.list(options)),
-            Effect.provideService(RecordRepo.Service, recordRepo),
-            Effect.provideService(PropDef.Service, defs),
-            Effect.provideService(RuleRecord.Service, ruleRecords),
-          ),
-        { signal },
-      );
-    },
-    listProps: (signal?: AbortSignal) => Effect.runPromise(listProps(), { signal }),
+    ...reads,
     editRecord: (id, ops, signal) => {
       return Effect.runPromise(
         editRecord(id, ops).pipe(Effect.provideService(Attrs.Service, attrs)),
@@ -162,6 +165,35 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
       );
     },
   } satisfies HostApi;
+});
+
+const makeReads = Effect.fnUntraced(function* (beforeRead: Effect.Effect<void, unknown>) {
+  const records = yield* RecordRepo.Service;
+  const defs = yield* PropDef.Service;
+  const rules = yield* RuleRecord.Service;
+
+  const list = Effect.fn("ExecuteApi.list")(function* (options?: Api.ListOpts) {
+    yield* beforeRead;
+
+    return yield* CliList.list(options).pipe(
+      Effect.provideService(RecordRepo.Service, records),
+      Effect.provideService(PropDef.Service, defs),
+      Effect.provideService(RuleRecord.Service, rules),
+    );
+  });
+
+  const listProps = Effect.fn("ExecuteApi.listProps")(function* () {
+    yield* beforeRead;
+
+    return yield* defs.listDefs().exec;
+  });
+
+  const reads: Pick<HostApi, "list" | "listProps"> = {
+    list: (options, signal) => Effect.runPromise(list(options), { signal }),
+    listProps: (signal) => Effect.runPromise(listProps(), { signal }),
+  };
+
+  return reads;
 });
 
 function resolveOps(ops: readonly Api.UpdateOp[]) {

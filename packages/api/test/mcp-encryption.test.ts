@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import { afterAll, expect, it } from "vite-plus/test";
 import { McpEncryption } from "../src/mcp/encryption";
+import { McpRelay } from "../src/mcp/relay";
 
 const runtime = ManagedRuntime.make(
   Aead.layerWebCrypto.pipe(Layer.provideMerge(SecureRandom.layerWebCrypto)),
@@ -19,7 +20,7 @@ it("generates fresh 32-byte keys and round-trips encrypted text", async () => {
   expect(second.length).toBe(32);
   expect(second).not.toEqual(first);
 
-  const plaintext = JSON.stringify({ script: "console.log('cześć 👋')", iat: 1_700_000_000 });
+  const plaintext = JSON.stringify({ target: McpRelay.client, source: "console.log('cześć 👋')" });
   const aad = "request:req-1";
 
   const envelope = await runtime.runPromise(McpEncryption.encrypt({ key: first, plaintext, aad }));

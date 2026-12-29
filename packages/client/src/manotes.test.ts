@@ -18,6 +18,27 @@ const sandbox = new CodemodeSandbox({
 afterAll(() => sandbox.close());
 
 describe("Manotes.atomic", () => {
+  it("sends a read-only main target inside the encrypted request", async () => {
+    const manotes = await client(
+      TestRelay.make((script, target) => {
+        expect(script).toContain("api.list()");
+        expect(target).toEqual(ClientRelay.targets.main);
+
+        return Effect.succeed({ output: [], error: null, value: [] });
+      }),
+    );
+
+    const records = await Effect.runPromise(
+      manotes.atomic({
+        target: ClientRelay.targets.main,
+        output: Schema.Array(Api.Record),
+        run: async (api) => api.list(),
+      }),
+    );
+
+    expect(records).toEqual([]);
+  });
+
   it("runs dependent calls in one relay request and decodes the returned value", async () => {
     const send = vi.fn(execute);
     const manotes = await client(TestRelay.make(send));
@@ -139,6 +160,13 @@ function client(http = TestRelay.make(execute)) {
 }
 
 function typeChecks(manotes: typeof Manotes.Service.Service) {
+  manotes.atomic({
+    target: ClientRelay.targets.main,
+    output: Schema.Void,
+    // @ts-expect-error main does not expose writes
+    run: async (api) => api.editRecord("note", []),
+  });
+
   manotes.atomic({
     output: Schema.FiniteFromString,
     // @ts-expect-error the callback must return the encoded string, not the decoded number

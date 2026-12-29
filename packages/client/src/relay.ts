@@ -25,9 +25,12 @@ export class RelayError extends Data.TaggedError("ClientRelay.RelayError")<{
   }
 }
 
+export const targets = { client: McpRelay.client, main: McpRelay.main };
+
 export const execute = Effect.fn("ClientRelay.execute")(function* (
   graph: ClientConfig.GraphEntry,
-  script: string,
+  source: string,
+  target: McpRelay.Target = targets.client,
 ) {
   const random = yield* SecureRandom.SecureRandom;
   const http = yield* HttpClient.HttpClient;
@@ -36,7 +39,7 @@ export const execute = Effect.fn("ClientRelay.execute")(function* (
 
   const envelope = yield* McpEncryption.encrypt({
     key,
-    plaintext: encodeRequest({ script }),
+    plaintext: encodeRequest({ target, source }),
     aad: McpRelay.requestAad(requestId),
   }).pipe(Effect.map(encodeEnvelope));
 

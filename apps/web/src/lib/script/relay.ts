@@ -82,7 +82,8 @@ export const layer = Layer.effect(
 
       const run = ScriptRun.run({
         clientId: matched.value.client.id,
-        source: payload.value.script,
+        target: payload.value.target,
+        source: payload.value.source,
         label: "agent",
       });
 

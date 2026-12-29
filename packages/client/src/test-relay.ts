@@ -24,7 +24,9 @@ export const offline = HttpClient.make((request) => {
   );
 });
 
-export function make(execute: (script: string) => Effect.Effect<McpRelay.AnswerPayload>) {
+export function make(
+  execute: (script: string, target: McpRelay.Target) => Effect.Effect<McpRelay.AnswerPayload>,
+) {
   return HttpClient.make((request) => {
     return Effect.gen(function* () {
       expect(request.method).toBe("POST");
@@ -43,7 +45,8 @@ export function make(execute: (script: string) => Effect.Effect<McpRelay.AnswerP
         aad: McpRelay.requestAad(requestId),
       }).pipe(Effect.orDie);
 
-      const response = yield* execute(decodeScript(plaintext).script);
+      const script = decodeScript(plaintext);
+      const response = yield* execute(script.source, script.target);
 
       const answerEnvelope = yield* McpEncryption.encrypt({
         key,

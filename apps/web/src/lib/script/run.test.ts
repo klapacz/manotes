@@ -7,13 +7,18 @@ import { GraphSyncMessages } from "@manotes/shared/graph-sync/contract/messages"
 import { GraphSyncRelay } from "@manotes/shared/graph-sync/relay";
 import { McpEncryption } from "@manotes/api/mcp/encryption";
 import { McpRelay } from "@manotes/api/mcp/relay";
-import { Console, Context, Deferred, Effect, Fiber, Layer, Option, Schema } from "effect";
+import { Console, Deferred, Effect, Fiber, Layer, Option, Schema } from "effect";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { BranchService } from "../branch.service";
 import { ScriptRelay } from "./relay";
 import { ScriptRun } from "./run";
 
-const mockMakeApi = vi.fn();
+const mainApi: HostApi = {
+  list: vi.fn(),
+  listProps: vi.fn(),
+  editRecord: vi.fn(),
+  createRecord: vi.fn(),
+};
 
 const mockRun = vi.fn();
 
@@ -22,18 +27,6 @@ const mockOpen = vi.fn();
 const mockPublish = vi.fn();
 
 const mockRelease = vi.fn();
-
-vi.mock("@manotes/shared/execute-api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@manotes/shared/execute-api")>();
-
-  return {
-    ...actual,
-    ExecuteApi: {
-      ...actual.ExecuteApi,
-      makeApi: (...args: unknown[]) => mockMakeApi(...args),
-    },
-  };
-});
 
 vi.mock("@manotes/shared/execute-script", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@manotes/shared/execute-script")>();
@@ -50,6 +43,7 @@ vi.mock("@manotes/shared/execute-script", async (importOriginal) => {
 const mockBranchServiceLayer = Layer.succeed(
   BranchService.Service,
   BranchService.Service.of({
+    main: mainApi,
     open: (clientId) => mockOpen(clientId),
   }),
 );
@@ -57,7 +51,10 @@ const mockBranchServiceLayer = Layer.succeed(
 const clientId = Model.RecordId.make("client-a");
 
 const runScript = (source: string, label: string) => {
-  return Effect.provide(ScriptRun.run({ clientId, source, label }), mockBranchServiceLayer);
+  return Effect.provide(
+    ScriptRun.run({ clientId, source, label, target: McpRelay.client }),
+    mockBranchServiceLayer,
+  );
 };
 
 describe("ScriptRun.run", () => {
@@ -70,59 +67,67 @@ describe("ScriptRun.run", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockMakeApi.mockReturnValue(Effect.succeed(dummyApi));
     mockOpen.mockReturnValue(
-      Effect.acquireRelease(
-        Effect.succeed({ context: Context.empty(), publish: mockPublish }),
-        () => Effect.sync(mockRelease),
-      ),
+      Effect.acquireRelease(Effect.succeed({ api: dummyApi, publish: mockPublish }), () => {
+        return Effect.sync(mockRelease);
+      }),
     );
     mockPublish.mockReturnValue(Effect.void);
   });
 
-  it("routes a relay script to the client record whose key matched", async () => {
-    mockRun.mockReturnValue(Effect.void);
-    const otherId = Model.RecordId.make("client-b");
-    const key = new Uint8Array(32).fill(2);
+  it.each([McpRelay.client, McpRelay.main])(
+    "routes a $_tag request after matching the client key",
+    async (target) => {
+      mockRun.mockReturnValue(Effect.void);
+      const otherId = Model.RecordId.make("client-b");
+      const key = new Uint8Array(32).fill(2);
 
-    const clients = Layer.succeed(ClientRecordRepo.Service, {
-      listKeys: () => {
-        return Effect.succeed([
-          { id: clientId, key: new Uint8Array(32).fill(1) },
-          { id: otherId, key },
-        ]);
-      },
-    });
+      const clients = Layer.succeed(ClientRecordRepo.Service, {
+        listKeys: () => {
+          return Effect.succeed([
+            { id: clientId, key: new Uint8Array(32).fill(1) },
+            { id: otherId, key },
+          ]);
+        },
+      });
 
-    await Effect.runPromise(
-      Effect.gen(function* () {
-        const relay = yield* GraphSyncRelay.Handler;
-        const requestId = "test-run";
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const relay = yield* GraphSyncRelay.Handler;
+          const requestId = "test-run";
 
-        const envelope = yield* McpEncryption.encrypt({
-          key,
-          aad: McpRelay.requestAad(requestId),
-          plaintext: JSON.stringify({ script: "await api.list()" }),
-        });
+          const envelope = yield* McpEncryption.encrypt({
+            key,
+            aad: McpRelay.requestAad(requestId),
+            plaintext: JSON.stringify({ target, source: "await api.list()" }),
+          });
 
-        const answer = yield* relay.handle(
-          new GraphSyncMessages.RelayRequest({
-            requestId,
-            envelope: Schema.encodeSync(McpEncryption.EnvelopeFromJson)(envelope),
-          }),
-        );
+          const answer = yield* relay.handle(
+            new GraphSyncMessages.RelayRequest({
+              requestId,
+              envelope: Schema.encodeSync(McpEncryption.EnvelopeFromJson)(envelope),
+            }),
+          );
 
-        expect(Option.isSome(answer)).toBe(true);
-      }).pipe(
-        Effect.provide(ScriptRelay.layer),
-        Effect.provide(clients),
-        Effect.provide(mockBranchServiceLayer),
-        Effect.provide(BrowserCrypto.layer),
-      ),
-    );
+          expect(Option.isSome(answer)).toBe(true);
+        }).pipe(
+          Effect.provide(ScriptRelay.layer),
+          Effect.provide(clients),
+          Effect.provide(mockBranchServiceLayer),
+          Effect.provide(BrowserCrypto.layer),
+        ),
+      );
 
-    expect(mockOpen).toHaveBeenCalledExactlyOnceWith(otherId);
-  });
+      if (McpRelay.Target.guards.main(target)) {
+        expect(mockRun).toHaveBeenCalledWith("await api.list()", "agent", mainApi);
+        expect(mockOpen).not.toHaveBeenCalled();
+        expect(mockPublish).not.toHaveBeenCalled();
+      } else {
+        expect(mockOpen).toHaveBeenCalledExactlyOnceWith(otherId);
+        expect(mockRun).toHaveBeenCalledWith("await api.list()", "agent", dummyApi);
+      }
+    },
+  );
 
   it("publishes the branch and keeps a false return value separate from logs", async () => {
     const script = "console.log('hello world'); return false;";
@@ -200,7 +205,11 @@ describe("ScriptRun.run", () => {
   });
 
   it("releases the fork if ExecuteApi.makeApi fails", async () => {
-    mockMakeApi.mockReturnValue(Effect.fail(new Error("Failed to initialize database API")));
+    mockOpen.mockReturnValue(
+      Effect.acquireRelease(Effect.void, () => Effect.sync(mockRelease)).pipe(
+        Effect.andThen(Effect.fail(new Error("Failed to initialize database API"))),
+      ),
+    );
 
     await expect(Effect.runPromise(runScript("console.log(1)", "agent"))).rejects.toThrow(
       "Failed to initialize database API",

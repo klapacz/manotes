@@ -62,6 +62,12 @@ const execute = Command.make(
   "execute",
   {
     graph: graphFlag,
+    target: Flag.Literals("target", ["client", "main"]).pipe(
+      Flag.withDefault("client"),
+      Flag.withDescription(
+        "Client includes pending edits and allows writes (default). Main is read-only.",
+      ),
+    ),
     script: Argument.File("script", { mustExist: true }).pipe(
       Argument.optional,
       Argument.withDescription(
@@ -69,7 +75,7 @@ const execute = Command.make(
       ),
     ),
   },
-  Effect.fn("Cli.execute")(function* ({ graph, script }) {
+  Effect.fn("Cli.execute")(function* ({ graph, target, script }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const stdio = yield* Stdio.Stdio;
@@ -80,7 +86,7 @@ const execute = Command.make(
       onSome: (file) => fs.readFileString(path.resolve(file)),
     });
 
-    const answer = yield* ClientRelay.execute(entry, source);
+    const answer = yield* ClientRelay.execute(entry, source, ClientRelay.targets[target]);
 
     for (const line of answer.output) yield* Console.log(line);
 

@@ -2,6 +2,7 @@ import type * as Model from "@manotes/model";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { DB } from "@manotes/shared/db.service";
+import { ExecuteApi } from "@manotes/shared/execute-api";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { BacklinkService } from "@manotes/shared/materializer/backlink/service";
 import { Materializer } from "@manotes/shared/materializer.service";
@@ -17,6 +18,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
     const config = yield* DB.Config;
     const clientBranches = yield* ClientBranch.Service;
     const mainSqlite = yield* SqliteWasmClient.SqliteClient;
+    const main = yield* ExecuteApi.makeMainApi();
 
     const forkSql = SqlLive.forkScoped().pipe(
       Effect.provideService(DB.Config, config),
@@ -48,14 +50,22 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
       const materializer = Context.get(context, Materializer.Service);
       yield* materializer.catchUp();
 
-      return { context, publish: draft.publish };
+      const api = yield* ExecuteApi.makeApi().pipe(Effect.provideContext(context));
+
+      return { api, publish: draft.publish };
     });
 
-    return { open };
+    return { main, open };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
-    Layer.provide(ClientBranch.Service.layer),
+    Layer.provide([
+      ClientBranch.Service.layer,
+      MaterializationCheckpointRepo.Service.layer,
+      RecordRepo.Service.layer,
+      PropDef.Service.layer,
+      RuleRecord.Service.layer,
+    ]),
   );
 }
 

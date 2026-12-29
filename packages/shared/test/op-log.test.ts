@@ -784,6 +784,45 @@ describe("oplog/projection split and buffered OpLog", () => {
     );
   });
 
+  it("reads live main without pending edits and rejects writes even with a main writer present", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const clientId = Model.RecordId.make("alpha");
+        const materializer = yield* Materializer.Service;
+        const api = yield* ExecuteApi.makeMainApi();
+
+        const run = (source: string) => {
+          return ExecuteScript.run(source, "agent", api).pipe(
+            Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
+          );
+        };
+
+        yield* runDraftScript(
+          yield* branches.fork(clientId),
+          'await api.createRecord({ _tag: "note", id: "42" }, [{ kind: "body.append", markdown: "Pending" }]);',
+        );
+        yield* Effect.forkScoped(materializer.start());
+        const list = "return (await api.list()).map(record => record.id)";
+        expect(yield* run(list)).toEqual([]);
+        expect(yield* run("return (await api.listProps()).length")).toBeGreaterThan(0);
+
+        const review = Option.getOrThrow((yield* branches.preview(clientId)).review);
+        yield* review.merge();
+        expect(yield* run(list)).toEqual(["42"]);
+
+        const create = yield* Effect.flip(run('await api.createRecord({ _tag: "note" }, [])'));
+
+        const edit = yield* Effect.flip(
+          run('await api.editRecord("42", [{ kind: "body.append", markdown: "Edit" }])'),
+        );
+
+        expect(create.message).toContain("This branch is read-only.");
+        expect(edit.message).toContain("This branch is read-only.");
+      }),
+    );
+  });
+
   it("previews main plus client edits and merges only the reviewed heads", async () => {
     await runTest(
       Effect.gen(function* () {

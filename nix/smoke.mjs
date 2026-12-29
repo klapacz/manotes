@@ -25,10 +25,10 @@ const server = http.createServer((req, res) => {
     assert.equal(req.method, "POST");
     assert.equal(req.url, `/relay/${token}`);
     const { requestId, envelope } = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    const { script } = JSON.parse(decrypt(envelope, `request:${requestId}`));
+    const request = decrypt(envelope, `request:${requestId}`);
 
     const answerEnvelope = encrypt(
-      JSON.stringify({ output: [`ran:${script.trim()}`], error: null }),
+      JSON.stringify({ output: [request], error: null }),
       `answer:${requestId}`,
     );
 
@@ -98,11 +98,24 @@ try {
     (await run(["url", "--graph", "smoke"])).trim(),
     `http://127.0.0.1:${address.port}/open/nix-smoke`,
   );
-  assert.equal((await run(["execute", "--graph", "smoke"], "Żółw 🐢")).trim(), "ran:Żółw 🐢");
+
+  const execute = async (args, input) => {
+    return JSON.parse(await run(["execute", "--graph", "smoke", ...args], input));
+  };
+
+  const client = await execute([], "Żółw 🐢");
+  assert.equal(client.source, "Żółw 🐢");
+  assert.equal(client.target._tag, "client");
+  assert.equal(client.target.readonly, false);
+  assert.deepEqual(await execute(["--target", "client"], "Żółw 🐢"), client);
+  const main = await execute(["--target", "main"], "read");
+  assert.equal(main.source, "read");
+  assert.equal(main.target._tag, "main");
+  assert.equal(main.target.readonly, true);
 
   const scriptPath = path.join(directory, "script with spaces.js");
   writeFileSync(scriptPath, "from-file");
-  assert.equal((await run(["execute", "--graph", "smoke", scriptPath])).trim(), "ran:from-file");
+  assert.equal((await execute([scriptPath])).source, "from-file");
 
   console.log(
     "Installed CLI passed help, shared config add, URL formatting, and encrypted relay execution.",
