@@ -5,10 +5,16 @@ function isAbortError(error: unknown) {
   return error instanceof DOMException && error.name === "AbortError";
 }
 
-function makeLockHold() {
+function makeLockHold(released: () => Promise<void>) {
   // Returning a promise from the callback keeps the lock held until it resolves.
   const { promise: hold, resolve } = Promise.withResolvers<void>();
-  const release = Effect.sync(() => resolve());
+
+  // An immediate exclusive request must not race the previous lock's release.
+  const release = Effect.promise(() => {
+    resolve();
+
+    return released();
+  });
 
   return { hold, release };
 }
@@ -22,13 +28,16 @@ export const acquireWebLock = Effect.fn("WebLock.acquire")(function* ({
 }) {
   return yield* Effect.acquireRelease(
     Effect.callback<Effect.Effect<void>>((resume, signal) => {
-      navigator.locks
+      const request: Promise<void> = navigator.locks
         .request(lockName, { mode, signal }, async (lock) => {
+          // A grant can already be queued when the waiting fiber is interrupted.
+          if (signal.aborted) return;
+
           if (!lock) {
             return resume(Effect.die(new Error(`Web Locks returned null lock for ${lockName}.`)));
           }
 
-          const lockHold = makeLockHold();
+          const lockHold = makeLockHold(() => request);
           resume(Effect.succeed(lockHold.release));
 
           return lockHold.hold;
@@ -39,6 +48,8 @@ export const acquireWebLock = Effect.fn("WebLock.acquire")(function* ({
         });
     }),
     (release) => release,
+    // Closing a follower runtime must cancel its wait for the leader tab.
+    { interruptible: true },
   );
 });
 
@@ -49,11 +60,11 @@ export const tryAcquireExclusiveWebLock = Effect.fn("WebLock.tryAcquire")(functi
 }) {
   return yield* Effect.acquireRelease(
     Effect.callback<Option.Option<Effect.Effect<void>>>((resume) => {
-      navigator.locks
+      const request: Promise<void> = navigator.locks
         .request(lockName, { ifAvailable: true, mode: "exclusive" }, async (lock) => {
           if (!lock) return resume(Effect.succeed(Option.none()));
 
-          const lockHold = makeLockHold();
+          const lockHold = makeLockHold(() => request);
           resume(Effect.succeed(Option.some(lockHold.release)));
 
           return lockHold.hold;

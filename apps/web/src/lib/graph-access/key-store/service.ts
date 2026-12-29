@@ -1,4 +1,4 @@
-import { Effect, HashMap, Layer, Schema, Context, Stream, SubscriptionRef, Option } from "effect";
+import { Effect, HashMap, Layer, Schema, Context, SubscriptionRef, Option } from "effect";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
 import { SqlClient } from "effect/sql";
 import { LocalRegistry } from "../local-registry";
@@ -7,6 +7,8 @@ import { GraphAccessLocalRegistryLayer } from "../local-registry/layer";
 type GraphKeyId = string;
 
 type UnwrappedGraphKey = Uint8Array;
+
+export type Memory = HashMap.HashMap<GraphKeyId, UnwrappedGraphKey>;
 
 const encodeWrappedGraphKey = Schema.encodeEffect(Schema.Uint8ArrayFromBase64);
 
@@ -18,9 +20,7 @@ export class Service extends Context.Service<Service>()("GraphAccess.KeyStore.Se
   make: Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
 
-    const ref = yield* SubscriptionRef.make<HashMap.HashMap<GraphKeyId, UnwrappedGraphKey>>(
-      HashMap.empty(),
-    );
+    const ref = yield* SubscriptionRef.make<Memory>(HashMap.empty());
 
     const set = Effect.fn("GraphAccessKeyStore.set")(function* (
       envelope: GraphEncryption.GraphKeyEnvelope,
@@ -32,11 +32,11 @@ export class Service extends Context.Service<Service>()("GraphAccess.KeyStore.Se
 
     const get = Effect.fn("GraphAccessKeyStore.get")(function* (
       envelope: GraphEncryption.GraphKeyEnvelope,
+      memory?: Memory,
     ) {
       const key = yield* toGraphKeyId(envelope);
-      const map = yield* SubscriptionRef.get(ref);
-
-      const memoryKey = HashMap.get(map, key);
+      const keys = memory ?? (yield* SubscriptionRef.get(ref));
+      const memoryKey = HashMap.get(keys, key);
 
       if (Option.isSome(memoryKey)) return memoryKey;
 
@@ -65,30 +65,12 @@ export class Service extends Context.Service<Service>()("GraphAccess.KeyStore.Se
       yield* SubscriptionRef.update(ref, HashMap.remove(key));
     });
 
-    const changes = Effect.fn("GraphAccessKeyStore.changes")(function* (
-      envelope: GraphEncryption.GraphKeyEnvelope,
-    ) {
-      const key = yield* toGraphKeyId(envelope);
-
-      const memory = SubscriptionRef.changes(ref).pipe(Stream.map((map) => HashMap.get(map, key)));
-
-      const saved = LocalRegistry.Repo.findRememberedKeyReactive({ envelope }).pipe(
-        Stream.provideService(SqlClient.SqlClient, sql),
-        Stream.map(Option.map(({ rememberedGraphKey }) => rememberedGraphKey)),
-      );
-
-      return Stream.zipLatest(memory, saved).pipe(
-        Stream.map(([memoryKey, savedKey]) => Option.orElse(memoryKey, () => savedKey)),
-        Stream.changes,
-      );
-    });
-
     return {
       set,
       get,
       remove,
       remember,
-      changes,
+      memory: SubscriptionRef.changes(ref),
     };
   }),
 }) {

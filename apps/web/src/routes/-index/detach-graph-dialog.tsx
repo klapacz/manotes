@@ -27,16 +27,19 @@ type Props<T extends ValidComponent = typeof Button> = {
 export function DetachGraphDialog<T extends ValidComponent = typeof Button>(props: Props<T>) {
   const [open, setOpen] = createSignal(false);
 
-  const [detachResult, detach] = useAtom(() => GraphAccessCommands.Atom.detach, {
-    mode: "promiseExit",
-  });
-
   // SAFETY: Erasing the trigger's polymorphic parameter lets Solid remove graph; remaining props are forwarded unchanged to DialogTrigger.
   const local = props as Props;
   const triggerProps = omit(local, "graph");
 
+  const [detachResult, detach] = useAtom(
+    () => GraphAccessCommands.Atom.detach(local.graph.localGraphId),
+    {
+      mode: "promiseExit",
+    },
+  );
+
   async function handleDetach() {
-    const exit = await detach({ localGraphId: local.graph.localGraphId });
+    const exit = await detach();
 
     if (Exit.isFailure(exit)) return;
 
@@ -73,6 +76,9 @@ export function DetachGraphDialog<T extends ValidComponent = typeof Button>(prop
                     when={error()}
                     fallback="Failed to detach graph."
                     cases={{
+                      "GraphAccess.GraphInUse": () => {
+                        return "Close this graph in other tabs and try again.";
+                      },
                       "GraphAccess.LocalGraphNotFoundError": () => {
                         return "That graph is no longer available on this device.";
                       },

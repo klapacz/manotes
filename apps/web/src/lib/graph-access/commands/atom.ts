@@ -1,4 +1,5 @@
 import { Effect } from "effect";
+import { Atom } from "effect/reactivity";
 import { GraphAccessRt } from "../graph-access-rt";
 import { GraphAccessCommandsDelete } from "./delete";
 import { GraphAccessCommandsProvision } from "./provision";
@@ -33,15 +34,15 @@ export const upload = GraphAccessRt.atom.fn(
   }),
 );
 
-export type DetachInput = GraphAccessCommandsSync.DetachInput;
+export const detach = Atom.family((localGraphId: string) => {
+  return GraphAccessRt.atom.fn(
+    Effect.fn("GraphAccessCommandsAtom.detach")(function* () {
+      const service = yield* GraphAccessCommandsSync.Service;
 
-export const detach = GraphAccessRt.atom.fn(
-  Effect.fn("GraphAccessCommandsAtom.detach")(function* (opts: DetachInput) {
-    const service = yield* GraphAccessCommandsSync.Service;
-
-    return yield* service.detach(opts);
-  }),
-);
+      return yield* service.detach({ localGraphId });
+    }),
+  );
+});
 
 export type UnlockCloudGraphInput = GraphAccessCommandsUnlock.UnlockCloudGraphInput;
 

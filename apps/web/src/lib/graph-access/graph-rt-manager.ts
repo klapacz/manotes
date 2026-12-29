@@ -5,8 +5,8 @@ import {
   HashMap,
   Layer,
   Option,
+  RcMap,
   SynchronizedRef,
-  Stream,
   Context,
   Match,
 } from "effect";
@@ -14,6 +14,7 @@ import { GraphAccessResolution } from "./resolution/service";
 import { GraphLayer } from "./graph-layer";
 import { ManagedRt } from "../managed-rt";
 import { GraphRtFingerprint } from "./graph-rt-fingerprint";
+import { GraphRtLock } from "./graph-rt-lock";
 import { LocalRegistry } from "./local-registry";
 import { SessionService } from "./session/service";
 
@@ -33,6 +34,7 @@ export class Service extends Context.Service<Service>()("GraphRtManager.Service"
 
     const sessionService = yield* SessionService.Service;
     const ref = yield* SynchronizedRef.make(HashMap.empty<string, Entry>());
+    const locks = yield* RcMap.make({ lookup: GraphRtLock.acquireShared });
 
     const getCached = Effect.fn("GraphRtManager.getCached")(function* (localGraphId: string) {
       const entries = yield* SynchronizedRef.get(ref);
@@ -63,10 +65,20 @@ export class Service extends Context.Service<Service>()("GraphRtManager.Service"
       );
     });
 
-    const makeState = Effect.fn("GraphRtManager.makeState")(function* (
+    yield* Effect.addFinalizer(() => clear());
+
+    const find = (localGraphId: string) => {
+      return open(localGraphId, GraphAccessResolution.find(localGraphId));
+    };
+
+    const open = Effect.fn("GraphRtManager.open")(function* (
       localGraphId: string,
-      resolution: GraphAccessResolution.Resolution,
+      read: ReturnType<typeof GraphAccessResolution.find>,
     ) {
+      // Detach can change the graph from cloud to local while we wait for this lock.
+      yield* RcMap.get(locks, localGraphId);
+      const resolution = yield* read;
+
       if (GraphAccessResolution.Resolution.$is("Missing")(resolution)) {
         yield* remove(localGraphId);
 
@@ -80,7 +92,7 @@ export class Service extends Context.Service<Service>()("GraphRtManager.Service"
       }
 
       return yield* makeReadyState(resolution);
-    });
+    }, Effect.scoped);
 
     const makeReadyState = Effect.fn("GraphRtManager.makeReadyState")(function* (
       resolution: GraphAccessResolution.ResolutionReady,
@@ -111,7 +123,9 @@ export class Service extends Context.Service<Service>()("GraphRtManager.Service"
             sessionService,
           });
 
-          const rt = yield* ManagedRt.createScoped(layer);
+          // Retain the same lock until the runtime closes, after open releases its own reference.
+          const lock = Layer.effectDiscard(RcMap.get(locks, resolution.record.localGraphId));
+          const rt = yield* ManagedRt.createScoped(layer.pipe(Layer.provide(lock)));
 
           return [
             { rt, previous: existing },
@@ -127,23 +141,14 @@ export class Service extends Context.Service<Service>()("GraphRtManager.Service"
 
     const findReactive = Effect.fn("GraphRtManager.findReactive")((localGraphId: string) => {
       return Effect.succeed(
-        GraphAccessResolution.findReactive(localGraphId).pipe(
-          Stream.mapEffect((resolution) => makeState(localGraphId, resolution)),
-        ),
+        GraphAccessResolution.findReactiveWith(localGraphId, (read) => open(localGraphId, read)),
       );
-    });
-
-    const find = Effect.fn("GraphRtManager.find")(function* (localGraphId: string) {
-      const resolution = yield* GraphAccessResolution.find(localGraphId);
-
-      return yield* makeState(localGraphId, resolution);
     });
 
     return {
       getCached,
       remove,
       clear,
-      makeState,
       findReactive,
       find,
     };

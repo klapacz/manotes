@@ -1,4 +1,6 @@
 import { Effect, Layer, Option, Context } from "effect";
+import { GraphRtManager } from "../graph-rt-manager";
+import { GraphRtLock } from "../graph-rt-lock";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
 import { GraphAccessErrors } from "../errors";
 import { KeyStore } from "../key-store/service";
@@ -18,6 +20,7 @@ export type DetachInput = {
 export class Service extends Context.Service<Service>()("GraphAccess.Commands.Sync.Service", {
   make: Effect.gen(function* () {
     const keyStore = yield* KeyStore.Service;
+    const manager = yield* GraphRtManager.Service;
 
     const upload = Effect.fn("GraphAccessCommandsSync.upload")(function* ({
       localGraphId,
@@ -74,6 +77,10 @@ export class Service extends Context.Service<Service>()("GraphAccess.Commands.Sy
     const detach = Effect.fn("GraphAccessCommandsSync.detach")(function* ({
       localGraphId,
     }: DetachInput) {
+      // Stop this tab's worker. Keep all other runtimes out until the registry is local.
+      yield* manager.remove(localGraphId);
+      yield* GraphRtLock.tryAcquireExclusive(localGraphId);
+
       const originalGraph = yield* LocalRegistry.Repo.findGraph({ localGraphId });
 
       if (Option.isNone(originalGraph)) {
@@ -101,12 +108,13 @@ export class Service extends Context.Service<Service>()("GraphAccess.Commands.Sy
       yield* keyStore.remove(originalGraph.value.graphKeyEnvelope).pipe(Effect.ignore);
 
       return detached;
-    });
+    }, Effect.scoped);
 
     return { upload, detach };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(
+    Layer.provide(GraphRtManager.Service.layer),
     Layer.provide(KeyStore.Service.layer),
     Layer.provide(SessionService.Service.layer),
   );

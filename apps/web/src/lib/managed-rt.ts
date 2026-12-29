@@ -28,7 +28,8 @@ export const createScoped = Effect.fn("ManagedRt.createScoped")(function* <R, ER
   const scope = yield* Scope.make();
   const memoMap = yield* Layer.makeMemoMap;
   const services = yield* Layer.buildWithMemoMap(layer, memoMap, scope);
-  const atom = Atom.context({ memoMap })(layer);
+  // Idle atoms can outlive the runtime. Only its scope should own the worker and locks.
+  const atom = Atom.context({ memoMap })(Layer.succeedContext(services));
 
   const provide = <A, E>(effect: Effect.Effect<A, E, R>) => {
     return Effect.provideContext(effect, services);

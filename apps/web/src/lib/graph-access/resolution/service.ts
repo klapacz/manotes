@@ -3,8 +3,6 @@ import { KeyStore } from "../key-store/service";
 import { LocalRegistry } from "../local-registry";
 import { SessionService } from "../session/service";
 import { SessionApiContract } from "@manotes/shared/session/api";
-import type { SchemaError } from "effect/Schema";
-import type { SqlError } from "effect/sql/SqlError";
 
 export type Resolution = Data.TaggedEnum<{
   Missing: {};
@@ -21,18 +19,47 @@ export type ResolutionReady = Types.ExtractTag<Resolution, "CloudUnlocked" | "Lo
 export const Resolution = Data.taggedEnum<Resolution>();
 
 export const find = Effect.fn("GraphAccessResolution.find")(function* (localGraphId: string) {
-  const keyStore = yield* KeyStore.Service;
   const sessionService = yield* SessionService.Service;
+  const session = yield* sessionService.find;
 
-  const [sessionOpt, recordOption] = yield* Effect.all([
-    sessionService.find,
-    LocalRegistry.Repo.findGraph({ localGraphId }),
-  ]);
+  return yield* resolve(LocalRegistry.Repo.findGraph({ localGraphId }), { session });
+});
 
-  return yield* Result.match(resolveWithoutKeyLookup(recordOption, sessionOpt), {
+export const findReactive = (localGraphId: string) => {
+  return findReactiveWith(localGraphId, (read) => read);
+};
+
+export const findReactiveWith = <A, E, R>(
+  localGraphId: string,
+  run: (read: ReturnType<typeof resolve>) => Effect.Effect<A, E, R>,
+) => {
+  return Stream.unwrap(
+    Effect.gen(function* () {
+      const keyStore = yield* KeyStore.Service;
+      const sessionService = yield* SessionService.Service;
+
+      return Stream.zipLatest(sessionService.stream.find, keyStore.memory).pipe(
+        Stream.switchMap(([session, keys]) => {
+          return LocalRegistry.Repo.findGraphReactive(localGraphId, (query) => {
+            return run(resolve(query, { session, keys }));
+          });
+        }),
+      );
+    }),
+  );
+};
+
+const resolve = Effect.fn("GraphAccessResolution.resolve")(function* (
+  query: ReturnType<typeof LocalRegistry.Repo.findGraph>,
+  { session, keys }: { session: Option.Option<SessionApiContract.Session>; keys?: KeyStore.Memory },
+) {
+  const keyStore = yield* KeyStore.Service;
+  const recordOption = yield* query;
+
+  return yield* Result.match(resolveWithoutKeyLookup(recordOption, session), {
     onSuccess: Effect.succeed,
     onFailure: (record) => {
-      return keyStore.get(record.graphKeyEnvelope).pipe(
+      return keyStore.get(record.graphKeyEnvelope, keys).pipe(
         Effect.map(
           Option.match({
             onNone: () => Resolution.CloudLocked({ record }),
@@ -43,37 +70,6 @@ export const find = Effect.fn("GraphAccessResolution.find")(function* (localGrap
     },
   });
 });
-
-export const findReactive = Effect.fn("GraphAccessResolution.findReactive")(function* (
-  localGraphId: string,
-) {
-  const keyStore = yield* KeyStore.Service;
-  const sessionService = yield* SessionService.Service;
-
-  return Stream.zipLatest(
-    LocalRegistry.Repo.findGraphReactive(localGraphId),
-    sessionService.stream.find,
-  ).pipe(
-    Stream.switchMap(
-      ([recordOption, sessionOpt]): Stream.Stream<Resolution, SchemaError | SqlError, never> => {
-        return Result.match(resolveWithoutKeyLookup(recordOption, sessionOpt), {
-          onSuccess: Stream.succeed,
-          onFailure: (record) => {
-            return keyStore.changes(record.graphKeyEnvelope).pipe(
-              Stream.unwrap,
-              Stream.map(
-                Option.match({
-                  onNone: () => Resolution.CloudLocked({ record }),
-                  onSome: (graphKey) => Resolution.CloudUnlocked({ record, graphKey }),
-                }),
-              ),
-            );
-          },
-        });
-      },
-    ),
-  );
-}, Stream.unwrap);
 
 type ResolveWithoutKeyLookupResult = Result.Result<
   Types.ExtractTag<Resolution, "Missing" | "Local">,

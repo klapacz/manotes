@@ -4,9 +4,7 @@ import { GraphNavbar } from "../components/graph-navbar";
 import { MatchAsyncResult, MatchTag, createSyncedAtom } from "../lib";
 import { GraphRt } from "../lib/graph-rt";
 import { GraphRtRouter } from "../lib/graph-access/graph-rt-router";
-import { GraphRtManager } from "../lib/graph-access/graph-rt-manager";
 import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
-import { Stream } from "effect";
 import { GraphDestination } from "../lib/graph-access/graph-destination";
 
 export const Route = createFileRoute("/$graph")({
@@ -18,12 +16,7 @@ function RouteComponent() {
   const returnTo = GraphDestination.useCurrent();
   const localGraphIdAtom = createSyncedAtom(() => params().graph);
 
-  const stateAtom = GraphAccessRt.atom.atom((get) => {
-    return GraphRtManager.Service.use((manager) => {
-      return manager.findReactive(get(localGraphIdAtom));
-    }).pipe(Stream.unwrap);
-  });
-
+  const stateAtom = GraphAccessRt.graphState(localGraphIdAtom);
   const state = useAtomValue(() => stateAtom);
 
   return (

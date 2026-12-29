@@ -1,5 +1,5 @@
 import { BrowserCrypto } from "@effect/platform-browser";
-import { Layer, ManagedRuntime } from "effect";
+import { Layer, ManagedRuntime, Stream } from "effect";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { GraphAccessCommandsDelete } from "./commands/delete";
 import { GraphAccessCommandsProvision } from "./commands/provision";
@@ -35,5 +35,16 @@ const memoMap = Layer.makeMemoMapUnsafe();
 export const atom = Atom.context({ memoMap })(GraphAccessLayer);
 
 export const managed = ManagedRuntime.make(GraphAccessLayer, { memoMap });
+
+export const graphState = (localGraphId: Atom.Atom<string>) => {
+  // An idle route would reopen the runtime when detach updates the registry.
+  return atom
+    .atom((get) => {
+      return GraphRtManager.Service.use((manager) => {
+        return manager.findReactive(get(localGraphId));
+      }).pipe(Stream.unwrap);
+    })
+    .pipe(Atom.setIdleTTL(0));
+};
 
 export * as GraphAccessRt from "./graph-access-rt";

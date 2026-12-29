@@ -1,5 +1,5 @@
 import { SqlClient, SqlSchema } from "effect/sql";
-import { Array, Effect, Option, Stream, Schema } from "effect";
+import { Effect, Option, Stream, Schema } from "effect";
 import { LocalRegistrySchema } from "./schema";
 import { LocalRegistryErrors } from "./errors";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
@@ -85,6 +85,15 @@ export const findGraph = SqlSchema.findOneOption({
   }),
 });
 
+export const findGraphReactive = <A, E, R>(
+  localGraphId: string,
+  run: (query: ReturnType<typeof findGraph>) => Effect.Effect<A, E, R>,
+) => {
+  const query = findGraph({ localGraphId });
+
+  return Stream.unwrap(SqlClient.SqlClient.useSync((sql) => sql.reactive(["graphs"], run(query))));
+};
+
 const RememberedKeyRequest = Schema.Struct({
   envelope: Schema.fromJsonString(GraphEncryption.GraphKeyEnvelopeSchema),
 });
@@ -110,15 +119,6 @@ export const findRememberedKey = SqlSchema.findOneOption({
     `;
   }),
 });
-
-export const findRememberedKeyReactive = Effect.fn("LocalRegistryRepo.findRememberedKeyReactive")(
-  function* (input: typeof RememberedKeyRequest.Type) {
-    const sql = yield* SqlClient.SqlClient;
-
-    return sql.reactive(["graphs"], findRememberedKey(input));
-  },
-  Stream.unwrap,
-);
 
 export const saveRememberedKey = SqlSchema.findOne({
   Request: Schema.Struct({
@@ -257,27 +257,6 @@ export const findGraphByGraphId = SqlSchema.findOneOption({
     `;
   }),
 });
-
-export const findGraphReactive = Effect.fn("LocalRegistryRepo.findGraphReactive")(function* (
-  localGraphId: string,
-) {
-  const sql = yield* SqlClient.SqlClient;
-
-  return sql
-    .reactive(
-      ["graphs"],
-      sql<LocalRegistrySchema.RawRecord>`
-        SELECT ${sql.literal(GRAPH_COLUMNS)}
-        FROM graphs
-        WHERE localGraphId = ${localGraphId}
-        LIMIT 1
-      `,
-    )
-    .pipe(
-      Stream.mapEffect((rows) => LocalRegistrySchema.decodeArray(rows)),
-      Stream.map(Array.head),
-    );
-}, Stream.unwrap);
 
 export const reactiveListGraph = Effect.fn("LocalRegistryRepo.reactiveListGraph")(function* ({
   accountId,
