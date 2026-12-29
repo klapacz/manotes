@@ -19,7 +19,16 @@ export const date = {
   prop_default: null,
 } satisfies Model.PropDef<"date">;
 
-export const defs: readonly Model.PropDef[] = [archived, date];
+export const extId = Model.RecordId.make("builtin:ext");
+
+export const ext = {
+  id: extId,
+  title: "Extension",
+  prop_type: "text",
+  prop_default: null,
+} satisfies Model.PropDef<"text">;
+
+export const defs: readonly Model.PropDef[] = [archived, date, ext];
 
 export function find(id: Model.RecordId) {
   return Array.findFirst(defs, (def) => def.id === id);

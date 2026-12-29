@@ -1,3 +1,4 @@
+import { jsonFromNode } from "prosekit/core";
 import * as Model from "@manotes/model";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Filters } from "@manotes/shared/record/filters";
@@ -6,11 +7,13 @@ import { Data, Effect, Layer, Predicate } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { describe, expect, it, vi } from "vite-plus/test";
 import * as Y from "yjs";
+import { RecordFiles } from "../../lib/record-files";
 import { MaterializedOpService } from "../../lib/materialized-op.service";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { AttrsSchema } from "@manotes/shared/attrs.schema";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
+import type { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { YSchema } from "@manotes/shared/y-schema";
 import { ProsemirrorMaterializer } from "@manotes/shared/prosemirror-materializer.utils";
@@ -29,6 +32,22 @@ vi.mock("../../lib", () => ({
   },
 }));
 
+function materialize(input: OpLogWriter.Input) {
+  return Effect.succeed({
+    id: Model.RecordId.make(input.recordId),
+    title: null,
+    content: { type: "doc", content: [{ type: "paragraph" }] },
+    text: "",
+    date: "2026-10-08",
+    materializedYUpdate: input.payload,
+    createdAt: input.createdAt,
+    updatedAt: input.createdAt,
+    lastAppliedLocalSeq: 1,
+  });
+}
+
+const upload = vi.fn(materialize);
+
 vi.mock("../../lib/atom-solid", () => ({
   useAtom: (
     bound: () => (
@@ -44,23 +63,12 @@ vi.mock("../../lib/atom-solid", () => ({
             Effect.provideService(
               MaterializedOpService.Service,
               MaterializedOpService.Service.of({
-                create: (input) => {
-                  return Effect.sync(() => {
-                    expectBlankPayload(input.payload);
+                edit: (input) => {
+                  expectBlankPayload(input.payload);
 
-                    return {
-                      id: Model.RecordId.make(input.recordId),
-                      title: null,
-                      content: { type: "doc", content: [{ type: "paragraph" }] },
-                      text: "",
-                      date: "2026-10-08",
-                      materializedYUpdate: input.payload,
-                      createdAt: input.createdAt,
-                      updatedAt: input.createdAt,
-                      lastAppliedLocalSeq: 1,
-                    };
-                  });
+                  return materialize(input);
                 },
+                upload,
               }),
             ),
           ),
@@ -233,6 +241,52 @@ describe("blank record creation", () => {
       doc.destroy();
     }
   });
+
+  it.each([
+    ["Wszywka - Vocal v3.wav", "Wszywka - Vocal v3", "wav"],
+    ["take.v2.MP3", "take.v2", "MP3"],
+    [".env.local", ".env", "local"],
+    [".env", ".env", undefined],
+    ["README", "README", undefined],
+    ["take.", "take.", undefined],
+  ] as const)(
+    "stores %s by ID with an editable H1 and optional extension",
+    async (name, title, extension) => {
+      const file = new File(["fixture"], name);
+      const save = vi.spyOn(RecordFiles, "save").mockReturnValue(Effect.succeed(undefined));
+      const onCreated = vi.fn<(record: RecordRepo.Record) => void>();
+      const { doc, attrs } = RecordDoc.make();
+      upload.mockClear();
+
+      try {
+        useCreateRecord()({ upload: file }, onCreated);
+        await vi.waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+        const record = onCreated.mock.calls[0]![0];
+        expect(save).toHaveBeenCalledWith({ recordId: record.id, file });
+        expect(upload).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ recordId: record.id }),
+        );
+        Y.applyUpdate(doc, record.materializedYUpdate!);
+        const data = Effect.runSync(YSchema.exportStrict(attrs));
+        expect(data._tag).toBe("file");
+
+        if (extension === undefined) {
+          expect(data.props).toEqual({});
+        } else {
+          expect(data.props).toEqual({
+            [BuiltinAttrs.extId]: Model.PropValue.cases.text.make({ val: extension }),
+          });
+        }
+
+        const body = ProsemirrorMaterializer.yDocToProseMirrorNode({ yDoc: doc });
+        expect(ProsemirrorMaterializer.findFirstH1Text(jsonFromNode(body))).toBe(title);
+        expect(MdSerialize.serialize(body).trim()).toBe(`# ${title}`);
+      } finally {
+        save.mockRestore();
+        doc.destroy();
+      }
+    },
+  );
 
   it("persists an empty paragraph before editor preload and only writes builtin:date when provided", async () => {
     const onCreated = vi.fn<(record: RecordRepo.Record) => void>();

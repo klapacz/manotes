@@ -23,7 +23,7 @@ import { OpFilter } from "./op.filter";
 // Seven parameters per row, staying below SQLite's 999-parameter limit on older builds.
 const INSERT_BATCH_SIZE = 120;
 
-export type Insert = Omit<OplogTables.EditOp, "localSeq"> | Omit<OplogTables.MergeOp, "localSeq">;
+export type Insert = Omit<OplogTables.RecordOp, "localSeq"> | Omit<OplogTables.MergeOp, "localSeq">;
 
 export type FindOptions = {
   readonly filter?: Filters.Optional<OpFilter.Filter>;
@@ -77,6 +77,14 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
 
     const find = db.read("OplogOpRepo.find")((options: FindOptions = {}) => {
       return selectOpsPlan(options).pipe(EffectDB.query, EffectDB.flatMap(OplogTables.decodeOps));
+    });
+
+    const findRecordOps = Effect.fn("OplogOpRepo.findRecordOps")(function* (
+      filter: Filters.Optional<OpFilter.Filter>,
+    ) {
+      const ops = yield* find({ filter }).exec;
+
+      return Array.filter(ops, (op) => !OplogTables.Op.guards.merge(op));
     });
 
     const findHeads = Effect.fn("OplogOpRepo.findHeads")(function* (filter: {
@@ -264,6 +272,7 @@ export class Service extends Context.Service<Service>()("OpRepo.Service", {
       countPending,
       find,
       findHeads,
+      findRecordOps,
       getBatchMaxLocalSeq,
       getLastCommitSeq,
       getMaxLocalSeq,

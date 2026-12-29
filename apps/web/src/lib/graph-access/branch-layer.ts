@@ -1,6 +1,7 @@
 import { Layer } from "effect";
 import type { SecureRandom } from "effect/crypto";
 import { Attrs } from "@manotes/shared/attrs.service";
+import type { DB } from "@manotes/shared/db.service";
 import { EnumOptionRepo } from "@manotes/shared/enum-option.repo";
 import { MaterializationCheckpointRepo } from "@manotes/shared/materialization-checkpoint.repo";
 import { Materializer } from "@manotes/shared/materializer.service";
@@ -38,6 +39,10 @@ export function makePreview(log: Layer.Layer<OpLog.Service>) {
 }
 
 // Creating a client record also needs the graph's random source for its key.
-export type Services = Layer.Success<typeof services> | OpLog.Service | SecureRandom.SecureRandom;
+export type Services =
+  | Layer.Success<typeof services>
+  | OpLog.Service
+  | DB.Config
+  | SecureRandom.SecureRandom;
 
 export * as BranchLayer from "./branch-layer";

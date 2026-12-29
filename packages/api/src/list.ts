@@ -24,6 +24,7 @@ const commonFields = {
 
 export const Record = Schema.TaggedUnion({
   note: commonFields,
+  file: commonFields,
   prop: {
     ...commonFields,
     prop_type: Schema.NullOr(Model.PropType),

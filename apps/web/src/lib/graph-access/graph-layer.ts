@@ -3,6 +3,7 @@ import { BrowserCrypto } from "@effect/platform-browser";
 import { Effect, Layer, References } from "effect";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { GraphSyncConfiguration } from "@manotes/shared/graph-sync/config";
+import { FileSyncCheckpointRepo } from "../file-sync-checkpoint.repo";
 import { GraphWorkerClient } from "../graph-worker.client";
 import { BrowserExtensionTabRecordService } from "../browser-extension/tab-record/service";
 import { BranchLayer } from "./branch-layer";
@@ -33,13 +34,14 @@ export const make = (opts: SetupOpts) => {
       return Layer.mergeAll(
         ClientBranch.Service.layer,
         GraphBackup.Service.layer,
+        FileSyncCheckpointRepo.Service.layer,
         BrowserExtensionTabRecordService.Service.layer,
         GraphWorkerClient.Service.layer,
         GraphSyncSessionWatcher.Service.layer,
         Layer.succeed(References.MinimumLogLevel, "Debug"),
       ).pipe(
         Layer.provideMerge(BranchLayer.main),
-        Layer.provide(graphSyncConfigLayer),
+        Layer.provideMerge(graphSyncConfigLayer),
         Layer.provideMerge(GraphDatabase.layer(opts)),
         Layer.provideMerge(sessionServiceLayer),
       );

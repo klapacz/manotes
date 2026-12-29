@@ -14,7 +14,15 @@ export type RecordId = typeof RecordId.Type;
  *
  * Filters, list results and stored records share the same set of tags.
  */
-export const RecordTag = Schema.Literals(["note", "prop", "owned", "rule", "preset", "client"]);
+export const RecordTag = Schema.Literals([
+  "note",
+  "file",
+  "prop",
+  "owned",
+  "rule",
+  "preset",
+  "client",
+]);
 
 export type RecordTag = typeof RecordTag.Type;
 

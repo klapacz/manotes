@@ -110,6 +110,7 @@ const readItem = Effect.fn("CliList.readItem")(function* (opts: {
   };
 
   return yield* Match.value(opts.row._tag).pipe(
+    Match.when("file", () => Effect.succeed(Api.Record.cases.file.make(common))),
     Match.when("note", () => Effect.succeed(Api.Record.cases.note.make(common))),
     Match.when("owned", () => {
       return Effect.succeed(
@@ -275,6 +276,7 @@ function formatAssignedPropValue(value: Model.PropValue, label: string | null): 
 
 function formatSettings(item: Api.Record): string {
   return Match.value(item).pipe(
+    Match.tag("file", () => ""),
     Match.tag("note", () => ""),
     Match.tag("prop", (item) => {
       const lines = [

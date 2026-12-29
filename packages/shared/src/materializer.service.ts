@@ -28,7 +28,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
     const materialize = Effect.fnUntraced(function* (input: {
       readonly record: RecordRepo.Record | undefined;
-      readonly edits: ReadonlyArray<OplogTables.EditOp>;
+      readonly edits: ReadonlyArray<OplogTables.RecordOp>;
       readonly upToLocalSeq: number;
     }) {
       if (!Array.isReadonlyArrayNonEmpty(input.edits)) return;

@@ -683,7 +683,7 @@ function makeNote() {
 function save(doc: Y.Doc, recordId: Model.RecordId) {
   return Effect.gen(function* () {
     const writer = yield* OpLogWriter.Service;
-    yield* writer.create({
+    yield* writer.edit({
       recordId,
       payload: Y.encodeStateAsUpdate(doc),
       createdAt: DateTime.makeUnsafe("2026-10-14T10:00:00Z"),

@@ -24,11 +24,17 @@ const layer = GraphSyncEncryption.Service.layer.pipe(
       Layer.provideMerge(SecureRandom.layerWebCrypto),
     ),
   ),
-  Layer.provide(Layer.succeed(GraphSyncContext.Context, { graphId: "graph-1", graphKey })),
+  Layer.provide(
+    Layer.succeed(GraphSyncContext.Context, {
+      graphId: "graph-1",
+      graphKey,
+      publishFile: () => Effect.die("Unexpected file upload"),
+    }),
+  ),
 );
 
 it("rejects unsupported envelope versions before decryption", async () => {
-  const bytes = encode({ version: 2, iv: "", ciphertext: "" });
+  const bytes = encode({ version: 1, iv: "", ciphertext: "" });
 
   const result = await Effect.runPromise(
     GraphSyncEncryptionSchema.decodeEnvelope(bytes).pipe(Effect.result),
@@ -37,7 +43,7 @@ it("rejects unsupported envelope versions before decryption", async () => {
   expect(result._tag).toBe("Failure");
 });
 
-it("encrypts branch and parent IDs and authenticates version 1 metadata", async () => {
+it("encrypts branch and parent IDs and authenticates version 2 metadata", async () => {
   await Effect.runPromise(
     Effect.gen(function* () {
       const encryption = yield* GraphSyncEncryption.Service;
@@ -60,11 +66,11 @@ it("encrypts branch and parent IDs and authenticates version 1 metadata", async 
       });
 
       const envelope = yield* encryption.encryptOpBody({ ...metadata, body });
-      expect(envelope.version).toBe(1);
+      expect(envelope.version).toBe(2);
 
       const aad = yield* GraphSyncEncryptionSchema.encodeAuthenticatedMetadata({
         ...metadata,
-        version: 1,
+        version: 2,
       });
 
       const { iv, ciphertext } = envelope;

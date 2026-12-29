@@ -35,7 +35,7 @@ export class Service extends Context.Service<Service>()(
           },
         ]);
 
-        return yield* materializedOpService.create({
+        return yield* materializedOpService.edit({
           recordId,
           payload,
           createdAt: yield* DateTime.now,

@@ -7,6 +7,7 @@ import { GraphEncryption } from "@manotes/shared/graph-encryption";
 import { GraphRegistryRpc } from "@manotes/shared/graph-registry/contract";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
 import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/service";
+import { GraphSyncMachineErrors } from "@manotes/shared/graph-sync/machine/errors";
 import { GraphSyncOpLog } from "@manotes/shared/graph-sync/op-log.service";
 import { GraphSync } from "@manotes/shared/graph-sync/service";
 import { GraphSyncStatus } from "@manotes/shared/graph-sync/status";
@@ -82,7 +83,7 @@ const seed = Effect.gen(function* () {
 
   yield* Effect.gen(function* () {
     const backups = yield* GraphBackup.Service;
-    yield* backups.restore(bundle);
+    yield* backups.restore(bundle, NodeTestRuntime.unexpectedFile);
     yield* syncGraph({
       origin,
       token: Redacted.value(session.sessionToken),
@@ -137,6 +138,14 @@ const syncGraph = Effect.fn("SharedScriptsSeed.syncGraph")(function* (input: {
           graphId: input.graphId,
           graphKey: input.graphKey,
           origin: input.origin,
+          publishFile: (recordId) => {
+            return Effect.fail(
+              new GraphSyncMachineErrors.FilePublishFailed({
+                recordId,
+                cause: "The demo seed does not support file uploads.",
+              }),
+            );
+          },
         }),
         Layer.succeed(Socket.WebSocketConstructor, (url, options) => {
           const client: Socket.WebSocketClientOptions = Predicate.isObject(options)

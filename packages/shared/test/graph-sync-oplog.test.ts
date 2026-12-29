@@ -1,3 +1,4 @@
+import * as Y from "yjs";
 import * as Model from "@manotes/model";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { DB } from "@manotes/shared/db.service";
@@ -11,7 +12,7 @@ import { OpRepo } from "@manotes/shared/oplog/op.repo";
 import { ParentRepo } from "@manotes/shared/oplog/parent.repo";
 import { Array, Context, DateTime, Effect, Layer, Option, Stream } from "effect";
 import { Reactivity } from "effect/reactivity";
-import { expect, it } from "vite-plus/test";
+import { expect, expectTypeOf, it } from "vite-plus/test";
 import { NodeTestRuntime } from "./node-runtime";
 
 const main = OplogTables.BranchId.make("main");
@@ -23,6 +24,65 @@ const note = {
   payload: new Uint8Array([0, 0]),
   createdAt: DateTime.makeUnsafe("2026-05-01T10:00:00Z"),
 };
+
+it("holds back a file introduction on a draft until its bytes are uploaded", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const recordId = Model.RecordId.make("take");
+      const cause = { status: 503 };
+      let online = false;
+      const calls: Model.RecordId[] = [];
+
+      const laptop = yield* makeDevice((id) => {
+        calls.push(id);
+
+        if (online) return Effect.void;
+
+        return Effect.fail(new GraphSyncMachineErrors.FilePublishFailed({ recordId: id, cause }));
+      });
+
+      const phone = yield* makeDevice();
+      const doc = new Y.Doc();
+      doc.getMap("attrs").set("_tag", "file");
+
+      const upload = yield* laptop.graph.upload({
+        ...note,
+        branchId: draft,
+        recordId,
+        payload: Y.encodeStateAsUpdate(doc),
+      });
+
+      doc.destroy();
+      const failure = yield* Effect.flip(laptop.sync.getPendingCommit());
+      expectTypeOf(failure._tag).not.toEqualTypeOf<string>();
+      expect(failure).toBeInstanceOf(GraphSyncMachineErrors.FilePublishFailed);
+      expect(failure).toMatchObject({ recordId, cause });
+      expect(yield* laptop.sync.hasPending().exec).toBe(true);
+      online = true;
+      yield* phone.sync.applyCommittedOps(yield* commitPending(laptop.sync));
+      expect(calls).toEqual([recordId, recordId]);
+      expect(yield* phone.opRepo.find().exec).toEqual([{ ...upload, commitSeq: 1 }]);
+
+      // A regular edit can contain the entire file document. Only the tag triggers publication.
+      online = false;
+      yield* laptop.graph.edit({ ...note, branchId: draft, recordId, payload: upload.payload });
+      yield* laptop.graph.merge({
+        sourceHeads: yield* laptop.opRepo.findHeads({ branchId: draft }),
+        targetBranchId: main,
+      });
+      yield* phone.sync.applyCommittedOps(yield* commitPending(laptop.sync));
+      expect(calls).toEqual([recordId, recordId]);
+
+      const ops = yield* phone.graph.visibleEdits({
+        branchId: main,
+        afterLocalSeq: 0,
+        upToLocalSeq: 3,
+      });
+
+      expect(ops.map((op) => op._tag)).toEqual(["upload", "edit"]);
+    }).pipe(Effect.scoped),
+  );
+});
 
 it("keeps offline edits as siblings when a device pulls before pushing", async () => {
   await Effect.runPromise(
@@ -218,7 +278,11 @@ function committedOp({
   return new GraphSyncMessages.CommittedOp({ id, streamRef, payload, createdAt, commitSeq });
 }
 
-const makeDevice = Effect.fnUntraced(function* () {
+const makeDevice = Effect.fnUntraced(function* (
+  publishFile: (typeof GraphSyncContext.Context.Service)["publishFile"] = () => {
+    return Effect.die("Unexpected file upload");
+  },
+) {
   const services = yield* Layer.build(
     Layer.mergeAll(
       GraphSyncOpLog.Service.layer,
@@ -229,6 +293,7 @@ const makeDevice = Effect.fnUntraced(function* () {
       Layer.provide(NodeTestRuntime.dbLayer),
       Layer.provide(
         Layer.succeed(GraphSyncContext.Context, {
+          publishFile,
           graphId: "graph",
           graphKey: new Uint8Array(32).fill(7),
         }),

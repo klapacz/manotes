@@ -7,7 +7,7 @@ export default defineConfig({
         test: {
           name: "node",
           environment: "node",
-          include: ["src/**/*.{test,spec}.ts", "src/**/*.{test,spec}.tsx"],
+          include: ["src/**/*.{test,spec}.ts", "src/**/*.{test,spec}.tsx", "test/**/*.test.ts"],
           exclude: ["node_modules/**", "src/lib/atom-bridge.test.ts"],
         },
       },

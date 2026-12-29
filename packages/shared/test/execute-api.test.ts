@@ -338,7 +338,7 @@ describe("ExecuteApi.editRecord", () => {
           Remote pending.
         `;
 
-        const pending = yield* writer.create({
+        const pending = yield* writer.edit({
           recordId: RECORD_ID,
           payload: deltaFromMarkdown(seeded.update, pendingMarkdown),
           createdAt: yield* DateTime.now,
@@ -640,7 +640,7 @@ describe("ExecuteApi.createRecord", () => {
         const log = yield* OpLog.Service;
         const writer = yield* OpLogWriter.Service;
         const before = yield* recordRepo.getById(RECORD_ID);
-        yield* writer.create({
+        yield* writer.edit({
           recordId: Model.RecordId.make("unmaterialized"),
           payload: fullUpdateFromMarkdown("Existing."),
           createdAt: yield* DateTime.now,
@@ -1482,7 +1482,7 @@ describe("ExecuteApi.list", () => {
       Effect.gen(function* () {
         const opRepo = yield* OpRepo.Service;
         const writer = yield* OpLogWriter.Service;
-        yield* writer.create({
+        yield* writer.edit({
           recordId: RECORD_ID,
           payload: fullUpdateFromMarkdown("# Interrupted\n\nPending body."),
           createdAt: yield* DateTime.now,
@@ -1577,7 +1577,7 @@ function seedRecord(recordId: Model.RecordId, markdown: string, commitSeq = 1) {
     const writer = yield* OpLogWriter.Service;
     const materializer = yield* Materializer.Service;
 
-    const edit = yield* writer.create({
+    const edit = yield* writer.edit({
       recordId,
       payload: update,
       createdAt: yield* DateTime.now,
@@ -1605,7 +1605,7 @@ const seedPropsRecord = Effect.fn("ExecuteApiTest.seedPropsRecord")(function* (
   const writer = yield* OpLogWriter.Service;
   const materializer = yield* Materializer.Service;
 
-  const edit = yield* writer.create({
+  const edit = yield* writer.edit({
     recordId,
     payload: Y.encodeStateAsUpdate(doc),
     createdAt: yield* DateTime.now,

@@ -1,6 +1,7 @@
 /**
  * Defines domain errors raised while running the graph sync machine.
  */
+import type * as Model from "@manotes/model";
 import { Data, Schema } from "effect";
 import { GraphSyncMessages } from "../contract/messages";
 import { GraphSyncModel } from "./model";
@@ -25,6 +26,15 @@ export class NextCommitSeqMismatchError extends Data.TaggedError(
 }> {
   get message(): string {
     return `Expected next commit sequence ${this.expected}, got ${this.actual}`;
+  }
+}
+
+export class FilePublishFailed extends Data.TaggedError("GraphSync.FilePublishFailed")<{
+  readonly recordId: Model.RecordId;
+  readonly cause: unknown;
+}> {
+  override get message() {
+    return `Could not publish file ${this.recordId}.`;
   }
 }
 

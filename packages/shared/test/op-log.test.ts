@@ -52,7 +52,7 @@ describe("operation parents and branch heads", () => {
 
         const opRepo = yield* OpRepo.Service;
 
-        const first = yield* writer.create({
+        const first = yield* writer.edit({
           recordId,
           createdAt,
           payload: encodeParagraph("Garden"),
@@ -70,7 +70,11 @@ describe("operation parents and branch heads", () => {
           yield* branches.fork(clientId),
           'await api.editRecord("garden", [{ kind: "body.append", markdown: "Thyme" }]);',
         );
-        const backup = yield* backups.exportBackup({ sourceGraphDisplayName });
+
+        const backup = yield* backups.exportBackup({
+          sourceGraphDisplayName,
+          readFile: NodeTestRuntime.unexpectedFile,
+        });
 
         return yield* GraphBackupSchema.encodeFile(backup);
       }),
@@ -90,9 +94,15 @@ describe("operation parents and branch heads", () => {
         expect(backup.sourceGraphDisplayName).toBe(sourceGraphDisplayName);
         expect(backup.ops.map((op) => op._tag)).toEqual(["edit", "edit", "merge", "edit"]);
 
-        yield* backups.restore(backup);
+        yield* backups.restore(backup, NodeTestRuntime.unexpectedFile);
         yield* materializer.catchUp();
-        expect((yield* backups.exportBackup({ sourceGraphDisplayName })).ops).toEqual(backup.ops);
+
+        const exported = yield* backups.exportBackup({
+          sourceGraphDisplayName,
+          readFile: NodeTestRuntime.unexpectedFile,
+        });
+
+        expect(exported.ops).toEqual(backup.ops);
         expect(yield* opRepo.getLastCommitSeq()).toBe(0);
         expect(yield* opRepo.countPending()).toBe(backup.ops.length);
         const garden = yield* records.getById(recordId);
@@ -131,9 +141,14 @@ describe("operation parents and branch heads", () => {
           events,
         });
 
-        yield* backups.restore(backup);
+        yield* backups.restore(backup, NodeTestRuntime.unexpectedFile);
         expect(yield* opRepo.findHeads({ branchId: main })).toEqual(["1000"]);
-        const exported = yield* backups.exportBackup({ sourceGraphDisplayName: "Dust" });
+
+        const exported = yield* backups.exportBackup({
+          sourceGraphDisplayName: "Dust",
+          readFile: NodeTestRuntime.unexpectedFile,
+        });
+
         expect(exported.ops).toEqual(backup.ops);
       }),
     );
@@ -285,7 +300,7 @@ describe("operation parents and branch heads", () => {
           d.id,
         ]);
 
-        const next = yield* writer.create({
+        const next = yield* writer.edit({
           recordId,
           createdAt,
           payload: encodeParagraph("Next"),
@@ -393,16 +408,16 @@ describe("operation parents and branch heads", () => {
           createdAt,
         };
 
-        const first = yield* writer.create(note);
+        const first = yield* writer.edit(note);
         expect(yield* parents.find(first.id)).toEqual([]);
-        const second = yield* writer.create({ ...note, id: OplogTables.OpId.make("local") });
+        const second = yield* writer.edit({ ...note, id: OplogTables.OpId.make("local") });
         yield* opRepo.markCommitted({ opId: second.id, commitSeq: 1 });
         expect(yield* parents.find(OplogTables.OpId.make("local"))).toEqual([first.id]);
 
         const graph = yield* OpGraph.Service;
         yield* graph.append({ op: edit("remote", main), parentIds: [] });
 
-        const next = yield* writer.create({ ...note, recordId: Model.RecordId.make("other") });
+        const next = yield* writer.edit({ ...note, recordId: Model.RecordId.make("other") });
         expect(yield* parents.find(next.id)).toEqual(["local", "remote"]);
         expect(yield* opRepo.findHeads({ branchId: main })).toEqual([next.id]);
       }),
@@ -649,7 +664,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
         const recordId = Model.RecordId.make("note");
 
-        const edit = yield* writer.create({
+        const edit = yield* writer.edit({
           recordId,
           createdAt,
           payload: encodeParagraph("Main"),
@@ -717,10 +732,10 @@ describe("oplog/projection split and buffered OpLog", () => {
           payload: encodeParagraph("Note"),
         };
 
-        const first = yield* writer.create(edit);
-        const second = yield* writer.create(edit);
+        const first = yield* writer.edit(edit);
+        const second = yield* writer.edit(edit);
         yield* opRepo.markCommitted({ opId: second.id, commitSeq: 1 });
-        const third = yield* writer.create(edit);
+        const third = yield* writer.edit(edit);
         yield* opRepo.markCommitted({ opId: third.id, commitSeq: 2 });
 
         expect(yield* opRepo.find({ filter: { pending: true }, limit: 10 }).exec).toEqual([first]);
@@ -747,6 +762,7 @@ describe("oplog/projection split and buffered OpLog", () => {
 
         expect(rows.map((row) => row.name)).toEqual([
           "backlinks",
+          "file_sync_checkpoint",
           "materialization_checkpoint",
           "props",
           "records",
@@ -771,7 +787,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         });
 
         const save = Effect.gen(function* () {
-          yield* writer.create({
+          yield* writer.edit({
             recordId: id,
             createdAt: yield* DateTime.now,
             payload: Y.encodeStateAsUpdate(client.doc),
@@ -852,7 +868,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const createdAt = yield* DateTime.now;
         const pending = branches.streamPending();
 
-        yield* writer.create({ recordId, createdAt, payload: encodeParagraph("Original") });
+        yield* writer.edit({ recordId, createdAt, payload: encodeParagraph("Original") });
         yield* runDraftScript(
           yield* branches.fork(clientId),
           `
@@ -889,7 +905,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         expect(later.before?.doc.textContent).toBe("New");
         expect(later.after.doc.textContent).toContain("Later");
 
-        yield* writer.create({
+        yield* writer.edit({
           recordId: Model.RecordId.make("other"),
           createdAt,
           payload: encodeParagraph("Other"),
@@ -918,13 +934,13 @@ describe("oplog/projection split and buffered OpLog", () => {
         const mainId = Model.RecordId.make("existing");
 
         yield* graph.edit({ branchId, recordId, createdAt, payload: encodeParagraph("Draft") });
-        yield* writer.create({ recordId: mainId, createdAt, payload: encodeParagraph("Main") });
+        yield* writer.edit({ recordId: mainId, createdAt, payload: encodeParagraph("Main") });
         const preview = yield* branches.preview(clientId);
         const review = Option.getOrThrow(preview.review);
 
         // Both branches advance before the preview runtime opens.
         yield* graph.edit({ branchId, recordId, createdAt, payload: encodeParagraph("Later") });
-        yield* writer.create({ recordId: mainId, createdAt, payload: encodeParagraph("Later") });
+        yield* writer.edit({ recordId: mainId, createdAt, payload: encodeParagraph("Later") });
 
         const services = yield* Layer.build(draftLayer(review));
         yield* Effect.gen(function* () {
@@ -954,7 +970,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const clientId = Model.RecordId.make("alpha");
         const preview = yield* branches.preview(clientId);
 
-        yield* writer.create({
+        yield* writer.edit({
           recordId: Model.RecordId.make("note"),
           createdAt: yield* DateTime.now,
           payload: encodeParagraph("Main"),
@@ -995,7 +1011,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const recordId = Model.RecordId.make("garden");
         const createdAt = DateTime.makeUnsafe("2026-05-01T10:00:00.000Z");
 
-        yield* writer.create({ recordId, createdAt, payload: encodeParagraph("Garden") });
+        yield* writer.edit({ recordId, createdAt, payload: encodeParagraph("Garden") });
         yield* runDraftScript(
           yield* branches.fork(clientId),
           `
@@ -1005,7 +1021,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         `,
         );
 
-        const latest = yield* writer.create({
+        const latest = yield* writer.edit({
           recordId,
           createdAt,
           payload: encodeParagraph("Spring"),
@@ -1036,7 +1052,7 @@ describe("oplog/projection split and buffered OpLog", () => {
 
         const existingId = Model.RecordId.make("existing");
 
-        const original = yield* writer.create({
+        const original = yield* writer.edit({
           recordId: existingId,
           payload: encodeParagraph("Existing note"),
           createdAt,
@@ -1048,7 +1064,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         // Concurrent write to oplog after fork must stay invisible to the branch snapshot.
         const concurrentId = Model.RecordId.make("concurrent");
 
-        yield* writer.create({
+        yield* writer.edit({
           recordId: concurrentId,
           payload: encodeParagraph("Concurrent note"),
           createdAt: DateTime.add(createdAt, { minutes: 1 }),
@@ -1119,7 +1135,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const firstHeads = yield* opRepo.findHeads({ branchId });
         expect(firstHeads).toHaveLength(1);
 
-        const d = yield* writer.create({ recordId, createdAt, payload: encodeParagraph("Main") });
+        const d = yield* writer.edit({ recordId, createdAt, payload: encodeParagraph("Main") });
         const other = yield* branches.fork(Model.RecordId.make("beta"));
         const otherMarkdown = yield* readDraft(other);
         expect(otherMarkdown).toContain("Main");
@@ -1181,17 +1197,17 @@ describe("oplog/projection split and buffered OpLog", () => {
         const recordId = Model.RecordId.make("note");
         const createdAt = yield* DateTime.now;
         const payload = encodeParagraph("Main");
-        const original = yield* writer.create({ recordId, createdAt, payload });
+        const original = yield* writer.edit({ recordId, createdAt, payload });
         const draft = yield* branches.fork(Model.RecordId.make("alpha"));
         yield* Effect.gen(function* () {
           const writer = yield* OpLogWriter.Service;
-          yield* writer.create({
+          yield* writer.edit({
             id: OplogTables.OpId.make("first"),
             recordId,
             createdAt,
             payload,
           });
-          yield* writer.create({ id: original.id, recordId, createdAt, payload });
+          yield* writer.edit({ id: original.id, recordId, createdAt, payload });
         }).pipe(Effect.provide(draft.layer));
 
         yield* Effect.flip(draft.publish());
@@ -1221,7 +1237,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const alpha = yield* open("alpha");
         const beta = yield* open("beta");
 
-        const edit = yield* alpha.writer.create({
+        const edit = yield* alpha.writer.edit({
           recordId: Model.RecordId.make("note"),
           createdAt: yield* DateTime.now,
           payload: encodeParagraph("Alpha"),
@@ -1250,7 +1266,7 @@ describe("oplog/projection split and buffered OpLog", () => {
           createdAt,
         });
 
-        const main = yield* writer.create({
+        const main = yield* writer.edit({
           recordId,
           payload: encodeParagraph("Main"),
           createdAt,
@@ -1301,7 +1317,7 @@ describe("oplog/projection split and buffered OpLog", () => {
 
           yield* Effect.yieldNow;
 
-          const created = yield* writer.create({
+          const created = yield* writer.edit({
             recordId,
             payload: encodeParagraph("Arrived later"),
             createdAt,

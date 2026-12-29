@@ -97,7 +97,7 @@ describe("Archived builtin", () => {
               });
             }
 
-            yield* writer.create({
+            yield* writer.edit({
               recordId: Model.RecordId.make(input.id),
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
@@ -155,7 +155,7 @@ describe("Archived builtin", () => {
             defaultValue: Model.PropValue.cases.bool.make({ val: false }),
           });
           ProsemirrorEncode.initializeDocument({ doc, content: [{ type: "paragraph" }] });
-          yield* writer.create({
+          yield* writer.edit({
             recordId: Model.RecordId.make("untitled-prop"),
             createdAt,
             payload: Y.encodeStateAsUpdate(doc),
@@ -207,7 +207,7 @@ describe("Archived builtin", () => {
 
           const save = (id: Model.RecordId, doc: Y.Doc) => {
             return writer
-              .create({
+              .edit({
                 recordId: id,
                 createdAt,
                 payload: Y.encodeStateAsUpdate(doc),
@@ -337,7 +337,7 @@ describe("Archived builtin", () => {
 
           const save = (id: Model.RecordId, doc: Y.Doc) => {
             return writer
-              .create({
+              .edit({
                 recordId: id,
                 createdAt,
                 payload: Y.encodeStateAsUpdate(doc),
@@ -530,7 +530,7 @@ describe("Archived builtin", () => {
           };
 
           const save = (id: Model.RecordId, doc: Y.Doc) => {
-            return writer.create({
+            return writer.edit({
               recordId: id,
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
@@ -650,7 +650,7 @@ describe("Archived builtin", () => {
 
           const save = () => {
             return writer
-              .create({
+              .edit({
                 recordId: recordId,
                 createdAt,
                 payload: Y.encodeStateAsUpdate(doc),
@@ -677,6 +677,7 @@ describe("Archived builtin", () => {
               prop_default: Model.PropValue.cases.bool.make({ val: false }),
             },
             BuiltinAttrs.date,
+            { id: "builtin:ext", title: "Extension", prop_type: "text", prop_default: null },
           ]);
 
           const values = db.query(
@@ -760,7 +761,7 @@ describe("Archived builtin", () => {
               yield* link.pipe(YSchema.set("prop_targets", targets));
             }
 
-            yield* writer.create({
+            yield* writer.edit({
               recordId: Model.RecordId.make(value._tag),
               createdAt,
               payload: Y.encodeStateAsUpdate(doc),
@@ -835,7 +836,7 @@ describe("Archived builtin", () => {
 
           const save = () => {
             return writer
-              .create({
+              .edit({
                 recordId,
                 createdAt,
                 payload: Y.encodeStateAsUpdate(doc),
@@ -910,7 +911,7 @@ describe("Archived builtin", () => {
               payload: new Uint8Array([0, 0]),
             };
 
-            const createError = yield* writer.create(edit).pipe(Effect.flip);
+            const createError = yield* writer.edit(edit).pipe(Effect.flip);
             assert(SchemaIssue.isIssue(createError));
             expect(formatIssue(createError)).toContain("Record IDs cannot start with builtin:");
           }
@@ -918,7 +919,7 @@ describe("Archived builtin", () => {
           expect(yield* log.allVisibleEdits()).toEqual([]);
           expect(yield* records.findAllNotes().exec).toEqual([]);
 
-          yield* writer.create({
+          yield* writer.edit({
             recordId: Model.RecordId.make("ordinary"),
             createdAt,
             payload: new Uint8Array([0, 0]),
@@ -956,6 +957,7 @@ function makeDevice() {
       Layer.succeed(GraphSyncContext.Context, {
         graphId: "graph",
         graphKey: new Uint8Array(32).fill(7),
+        publishFile: () => Effect.die("Unexpected file upload"),
       }),
     ),
     Layer.provide(

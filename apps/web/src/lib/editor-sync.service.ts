@@ -75,7 +75,7 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
         ),
       );
 
-      yield* writer.create({
+      yield* writer.edit({
         payload: merged,
         createdAt: yield* DateTime.now,
         recordId: recordId,

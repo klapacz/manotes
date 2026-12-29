@@ -15,7 +15,6 @@ import {
 } from "effect";
 import * as Y from "yjs";
 import { OpLogSrcBuffered } from "./op-log-src.buffered";
-import { EffectTag } from "./effect/tag";
 import { RecordDoc } from "./record/doc";
 import { RecordDiffEngine, type RecordSnapshot } from "./record/diff";
 import { RecordRevisions } from "./record/revisions";
@@ -115,9 +114,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 
       if (opIds.length === 0) return [];
 
-      return yield* opRepo
-        .find({ filter: { opIds, tag: "edit" } })
-        .exec.pipe(EffectTag.filter("edit"));
+      return yield* opRepo.findRecordOps({ opIds });
     });
 
     const streamPending = () => {
@@ -184,15 +181,10 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         Array.sortWith((group) => group[0].localSeq, Order.Number),
       );
 
-      const mainEdits = yield* opRepo
-        .find({
-          filter: {
-            tag: "edit",
-            opIds: yield* opRepo.history({ heads: snapshot.mainHeads }),
-            recordIds: Array.map(groups, (group) => group[0].recordId),
-          },
-        })
-        .exec.pipe(EffectTag.filter("edit"));
+      const mainEdits = yield* opRepo.findRecordOps({
+        opIds: yield* opRepo.history({ heads: snapshot.mainHeads }),
+        recordIds: Array.map(groups, (group) => group[0].recordId),
+      });
 
       const mainEditsByRecord = Array.groupBy(mainEdits, (edit) => edit.recordId);
 
@@ -239,8 +231,8 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 export type Fork = Effect.Success<ReturnType<(typeof Service)["Service"]["fork"]>>;
 
 const previewRecord = Effect.fn("ClientBranch.previewRecord")(function* (input: {
-  readonly main: ReadonlyArray<OplogTables.EditOp>;
-  readonly updates: Array.NonEmptyReadonlyArray<OplogTables.EditOp>;
+  readonly main: ReadonlyArray<OplogTables.RecordOp>;
+  readonly updates: Array.NonEmptyReadonlyArray<OplogTables.RecordOp>;
 }) {
   const yDoc = yield* Effect.acquireRelease(
     Effect.sync(() => RecordDoc.make().doc),

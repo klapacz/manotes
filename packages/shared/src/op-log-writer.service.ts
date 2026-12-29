@@ -3,12 +3,13 @@ import { EffectOption } from "./effect/effect-option";
 import { OpGraph } from "./op-graph";
 import type { OplogTables } from "./oplog.tables";
 
-export type Create = Omit<OplogTables.NewEditInput, "branchId">;
+export type Input = Omit<OplogTables.NewRecordOpInput, "branchId">;
 
 type Graph = typeof OpGraph.Service.Service;
 
 export type Writer = {
-  readonly create: (input: Create) => ReturnType<Graph["edit"]>;
+  readonly edit: (input: Input) => ReturnType<Graph["edit"]>;
+  readonly upload: (input: Input) => ReturnType<Graph["upload"]>;
 };
 
 export class Service extends Context.Service<Service, Writer>()("OpLogWriter.Service") {}
@@ -31,7 +32,8 @@ export const main = Layer.effect(
     const graph = yield* OpGraph.Service;
 
     return Service.of({
-      create: (input) => graph.edit({ ...input, branchId: OpGraph.mainBranchId }),
+      edit: (input) => graph.edit({ ...input, branchId: OpGraph.mainBranchId }),
+      upload: (input) => graph.upload({ ...input, branchId: OpGraph.mainBranchId }),
     });
   }),
 ).pipe(Layer.provide(OpGraph.Service.layer));

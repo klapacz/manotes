@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import { Array, Context, DateTime, Effect, Layer, Struct } from "effect";
 import { OpGraph } from "../op-graph";
 import { OplogDB } from "../oplog-db.service";
@@ -12,25 +13,58 @@ export class Service extends Context.Service<Service>()("GraphBackup.Service", {
     const opRepo = yield* OpRepo.Service;
     const parents = yield* ParentRepo.Service;
 
-    const exportBackup = Effect.fn("GraphBackupService.exportBackup")(function* (input: {
-      readonly sourceGraphDisplayName: string;
-    }) {
-      const exportedAt = yield* DateTime.now;
+    const snapshot = Effect.fn("GraphBackupService.snapshot")(function* () {
       const ops = yield* opRepo.find().exec;
       const parentIdsByOp = yield* parents.findMany(Array.map(ops, (op) => op.id));
+
+      return Array.map(ops, (op) => {
+        return GraphBackupSchema.Op.make({ ...op, parentIds: parentIdsByOp.get(op.id) ?? [] });
+      });
+    }, db.transaction);
+
+    const exportBackup = Effect.fn("GraphBackupService.exportBackup")(function* <E, R>(input: {
+      readonly sourceGraphDisplayName: string;
+      readonly readFile: (id: Model.RecordId) => Effect.Effect<Uint8Array, E, R>;
+    }) {
+      const exportedAt = yield* DateTime.now;
+      const ops = yield* snapshot();
+
+      // The full log includes archived files and unmerged branches.
+      const uploads = Array.filter(ops, GraphBackupSchema.Op.guards.upload);
+
+      const files = yield* Effect.forEach(
+        uploads,
+        Effect.fnUntraced(function* (op) {
+          const bytes = yield* input.readFile(op.recordId);
+
+          return { recordId: op.recordId, bytes };
+        }),
+      );
 
       return {
         version: 3,
         exportedAt,
         sourceGraphDisplayName: input.sourceGraphDisplayName,
-        ops: Array.map(ops, (op) => ({
-          ...withoutSequenceNumbers(op),
-          parentIds: parentIdsByOp.get(op.id) ?? [],
-        })),
+        ops,
+        files,
       } satisfies GraphBackupSchema.Bundle;
-    }, db.transaction);
+    });
 
-    const restore = Effect.fn("GraphBackupService.restore")(function* (
+    const restore = Effect.fn("GraphBackupService.restore")(function* <E, R>(
+      backup: GraphBackupSchema.Bundle,
+      writeFile: (id: Model.RecordId, bytes: Uint8Array) => Effect.Effect<void, E, R>,
+    ) {
+      const checked = yield* GraphBackupSchema.Bundle.makeEffect(backup);
+
+      // Store every file before making its upload visible in the new graph.
+      yield* Effect.forEach(checked.files, (file) => writeFile(file.recordId, file.bytes), {
+        discard: true,
+      });
+
+      yield* restoreOps(checked);
+    });
+
+    const restoreOps = Effect.fn("GraphBackupService.restoreOps")(function* (
       backup: GraphBackupSchema.Bundle,
     ) {
       // The new graph has its own sync cursor. All restored operations start pending.
@@ -74,17 +108,14 @@ export function fromEvents(backup: GraphBackupSchema.EventBundle): GraphBackupSc
     exportedAt: backup.exportedAt,
     sourceGraphDisplayName: backup.sourceGraphDisplayName,
     ops,
+    files: [],
   });
 }
 
-// Omit fields per case to keep the edit and merge payload types distinct.
-const withoutSequenceNumbers = OplogTables.Op.match({
-  edit: Struct.omit(["localSeq", "commitSeq"]),
-  merge: Struct.omit(["localSeq", "commitSeq"]),
-});
-
+// Omit fields per case to keep record and merge payload types distinct.
 const withoutParents = GraphBackupSchema.Op.match({
   edit: Struct.omit(["parentIds"]),
+  upload: Struct.omit(["parentIds"]),
   merge: Struct.omit(["parentIds"]),
 });
 

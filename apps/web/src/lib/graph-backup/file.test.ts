@@ -15,11 +15,12 @@ describe("graph backup files", () => {
     payload: "AAA=",
   };
 
-  const read = (ops: readonly unknown[]) => {
+  const read = (ops: readonly unknown[], files: readonly unknown[] = []) => {
     const file = new File(
       [
         JSON.stringify({
           version: 3,
+          files,
           sourceGraphDisplayName: "Work",
           exportedAt: "2026-04-01T12:00:00.000Z",
           ops,
@@ -48,14 +49,36 @@ describe("graph backup files", () => {
 
     const backup = await Effect.runPromise(GraphBackupFile.readBackupFile(file));
     const encoded = await Effect.runPromise(GraphBackupSchema.encodeBundle(backup));
-    expect(encoded.ops).toEqual([root]);
+    expect(encoded).toMatchObject({ version: 3, files: [], ops: [root] });
   });
 
   it("reads a Dust backup with an unmerged branch", async () => {
     const draft = { ...root, id: "b", branchId: "client:alpha", parentIds: ["a"] };
-    const backup = await read([root, draft]);
+
+    const merge = {
+      ...root,
+      _tag: "merge",
+      id: "c",
+      parentIds: ["a", "b"],
+      recordId: null,
+      payload: null,
+    };
+
+    const pending = { ...draft, id: "d", parentIds: ["c"] };
+    const ops = [root, draft, merge, pending];
+    const backup = await read(ops);
     const encoded = await Effect.runPromise(GraphBackupSchema.encodeBundle(backup));
-    expect(encoded.ops).toEqual([root, draft]);
+    expect(encoded).toMatchObject({ version: 3, files: [], ops });
+  });
+
+  it("reads files independently of upload operations", async () => {
+    const upload = { ...root, _tag: "upload", branchId: "client:a" };
+    const file = { recordId: root.recordId, bytes: "" };
+
+    expect((await read([upload])).files).toEqual([]);
+    expect((await read([root], [file])).files).toEqual([
+      { recordId: root.recordId, bytes: new Uint8Array() },
+    ]);
   });
 
   it("rejects a corrupt draft update in the shared backup decoder", async () => {
@@ -63,6 +86,7 @@ describe("graph backup files", () => {
 
     const file = JSON.stringify({
       version: 3,
+      files: [],
       sourceGraphDisplayName: "Work",
       exportedAt: root.createdAt,
       ops: [root, draft],
@@ -85,11 +109,12 @@ describe("graph backup files", () => {
     await expect(read(ops)).rejects.toThrow();
   });
 
-  it("rejects unsupported backup versions", async () => {
+  it.each([1, 2, 4])("keeps version %i out of the current bundle decoder", async (version) => {
     await expect(
       Effect.runPromise(
         GraphBackupSchema.decodeBundle({
-          version: 1,
+          version,
+          files: [],
           exportedAt: "2026-04-01T12:00:00.000Z",
           sourceGraphDisplayName: "Work",
           ops: [],
@@ -102,6 +127,7 @@ describe("graph backup files", () => {
     const backup = await Effect.runPromise(
       GraphBackupSchema.decodeBundle({
         version: 3,
+        files: [],
         exportedAt: "2026-04-01T12:00:00.000Z",
         sourceGraphDisplayName: "   ",
         ops: [],
@@ -111,8 +137,8 @@ describe("graph backup files", () => {
     expect(
       GraphBackupFile.getSuggestedGraphName({
         backup,
-        fileName: "work-backup.manotes-events.json",
+        fileName: "work-backup.manotes.json",
       }),
-    ).toBe("work-backup.manotes-events");
+    ).toBe("work-backup.manotes");
   });
 });

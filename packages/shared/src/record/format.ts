@@ -46,6 +46,7 @@ export function propValueLabel(value: Model.PropValue): string {
 
 export function kindLabel(tag: Model.RecordTag): string | undefined {
   return Match.value(tag).pipe(
+    Match.when("file", () => "File"),
     Match.when("note", () => undefined),
     Match.when("prop", () => "Property"),
     Match.when("owned", () => "Enum option"),

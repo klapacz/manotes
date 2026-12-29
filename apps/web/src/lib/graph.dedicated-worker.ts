@@ -1,3 +1,6 @@
+import { OpRepo } from "@manotes/shared/oplog/op.repo";
+import { FileSyncCheckpointRepo } from "./file-sync-checkpoint.repo";
+import { FileSync } from "./file-sync";
 import { AudioMemoWorker } from "./audio-memo/worker";
 import { BranchService } from "./branch.service";
 import { ScriptRelay } from "./script/relay";
@@ -21,6 +24,7 @@ import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { GraphSync } from "@manotes/shared/graph-sync/service";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
 import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/service";
+import { GraphSyncMachineErrors } from "@manotes/shared/graph-sync/machine/errors";
 import { GraphSyncOpLog } from "@manotes/shared/graph-sync/op-log.service";
 import { GraphDedicatedRpc, GraphDedicatedInitialMessage } from "./graph.worker-rpc";
 import { SyncStatusCloud, SyncStatusLocal } from "@manotes/shared/graph-sync/status.schema";
@@ -103,6 +107,26 @@ function makeRpcHandler(
       const removeAudioMemo = ({ path }: { path: string }) => audioMemos.remove(path);
 
       if (graphSyncConfig.mode === "cloud") {
+        const dbConfig = yield* DB.Config;
+
+        const syncContext = GraphSyncContext.Context.of({
+          graphId: graphSyncConfig.graphId,
+          graphKey: graphSyncConfig.graphKey,
+          publishFile: (recordId) => {
+            return FileSync.publish({ config: graphSyncConfig, recordId }).pipe(
+              Effect.provideService(DB.Config, dbConfig),
+              Effect.mapError(
+                (cause) => new GraphSyncMachineErrors.FilePublishFailed({ recordId, cause }),
+              ),
+            );
+          },
+        });
+
+        yield* FileSync.start(graphSyncConfig).pipe(
+          Effect.provide(OpRepo.Service.layer),
+          Effect.forkScoped,
+        );
+
         const syncStatusRef = yield* SubscriptionRef.make(
           new SyncStatusCloud({
             mode: "cloud",
@@ -119,13 +143,7 @@ function makeRpcHandler(
           Layer.provideMerge(
             Layer.mergeAll(
               ScriptRelay.layer,
-              Layer.succeed(
-                GraphSyncContext.Context,
-                GraphSyncContext.Context.of({
-                  graphId: graphSyncConfig.graphId,
-                  graphKey: graphSyncConfig.graphKey,
-                }),
-              ),
+              Layer.succeed(GraphSyncContext.Context, syncContext),
               Layer.succeed(GraphSyncStatus.Ref, syncStatusRef),
             ),
           ),
@@ -200,6 +218,7 @@ function buildServiceLayer(opts: {
     RuleRecord.Service.layer,
     BacklinkService.Service.layer,
     MaterializationCheckpointRepo.Service.layer,
+    FileSyncCheckpointRepo.Service.layer,
     MaterializedOpService.Service.layer,
     Materializer.Service.layer,
     BranchService.Service.layer,

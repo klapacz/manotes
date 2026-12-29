@@ -1,5 +1,6 @@
 import { Data, Effect, Layer, Context } from "effect";
 
+import { RecordFiles } from "../../record-files";
 import { AudioMemoFiles } from "../../audio-memo/files";
 import { OPFS } from "../../opfs.service";
 import { GraphRtManager } from "../graph-rt-manager";
@@ -33,6 +34,7 @@ export class Service extends Context.Service<Service>()("GraphAccess.Commands.De
           );
 
           yield* AudioMemoFiles.removeGraph(localGraphId);
+          yield* RecordFiles.removeGraph(localGraphId);
 
           yield* OPFS.removeEntryFromOpfsRoot(GraphDBResolution.getPath(localGraphId), {
             recursive: true,

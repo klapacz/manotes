@@ -15,13 +15,14 @@ import { Routes } from "./routes.ts";
 
 const layerCloudflareBindings = Layer.mergeAll(
   Cloudflare.KV.ReadWriteNamespaceBinding,
+  Cloudflare.R2.ReadWriteBucketBinding,
   Cloudflare.Email.SendBinding,
 );
 
 const layerAppServices = AuthService.layer.pipe(
   Layer.provide(Layer.mergeAll(EmailService.layer, OtpService.layer)),
   Layer.provideMerge(SessionKvService.layer),
-  Layer.provide(layerCloudflareBindings),
+  Layer.provideMerge(layerCloudflareBindings),
   Layer.provide(SecureRandom.layerWebCrypto),
 );
 

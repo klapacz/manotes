@@ -275,6 +275,7 @@ const kind = comparison({
         label: "Record kinds",
         choices: [
           { label: "Documents", value: "note" },
+          { label: "Files", value: "file" },
           { label: "Properties", value: "prop" },
           { label: "Owned records", value: "owned" },
           { label: "Rules", value: "rule" },

@@ -15,6 +15,7 @@ import {
   pipe,
 } from "effect";
 import * as Y from "yjs";
+import { BuiltinAttrs } from "./builtin-attrs";
 import { AttrsSchema } from "./attrs.schema";
 import { RecordDoc } from "./record/doc";
 import { YSchema } from "./y-schema";
@@ -57,6 +58,7 @@ type SavedValues = {
 
 export class Service extends Context.Service<Service>()("Attrs.Service", {
   make: Effect.sync(() => ({
+    initializeFile,
     initializeProp,
     initializeEnumOption,
     initializeRule,
@@ -330,6 +332,24 @@ const clearGroupProp = Effect.fn("Attrs.clearGroupProp")(function* (opts: {
   if (Option.isNone(values)) return;
 
   yield* values.value.pipe(YSchema.clear({ propId: opts.propId }));
+});
+
+const initializeFile = Effect.fn("Attrs.initializeFile")(function* (opts: {
+  readonly doc: Y.Doc;
+  readonly recordId: Model.RecordId;
+  readonly extension: string | undefined;
+}) {
+  const { attrs } = RecordDoc.fromDoc({ doc: opts.doc });
+  yield* attrs.pipe(YSchema.set("_tag", "file"));
+
+  if (!opts.extension) return;
+
+  yield* setProp({
+    doc: opts.doc,
+    recordId: opts.recordId,
+    propId: BuiltinAttrs.extId,
+    value: Model.PropValue.cases.text.make({ val: opts.extension }),
+  });
 });
 
 const initializeProp = Effect.fn("Attrs.initializeProp")(function* (opts: {

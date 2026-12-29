@@ -20,7 +20,7 @@ it("imports untitled Notes and titled Pages presets with Notes as default", asyn
       const file = yield* GraphBackupSchema.encodeFile(bundle);
       const imported = yield* GraphBackupSchema.decodeFile(file);
       const backups = yield* GraphBackup.Service;
-      yield* backups.restore(imported);
+      yield* backups.restore(imported, NodeTestRuntime.unexpectedFile);
       yield* (yield* Materializer.Service).catchUp();
 
       const repo = yield* PresetRecordRepo.Service;

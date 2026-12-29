@@ -46,8 +46,11 @@ const YjsUpdate = Schema.Uint8ArrayFromBase64.pipe(
   }),
 );
 
+const recordOp = { ...common, recordId: RecordSchema.CreateId, payload: YjsUpdate };
+
 export const Op = Schema.TaggedUnion({
-  edit: { ...common, recordId: RecordSchema.CreateId, payload: YjsUpdate },
+  edit: recordOp,
+  upload: recordOp,
   merge: { ...common, recordId: Schema.Null, payload: Schema.Null },
 });
 
@@ -82,6 +85,12 @@ export const Bundle = Schema.Struct({
   version: Schema.Literal(3),
   ...metadata,
   ops: Operations,
+  files: Schema.Array(
+    Schema.Struct({
+      recordId: RecordSchema.CreateId,
+      bytes: Schema.Uint8ArrayFromBase64,
+    }),
+  ),
 });
 
 export type Bundle = typeof Bundle.Type;

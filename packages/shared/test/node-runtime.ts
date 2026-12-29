@@ -18,6 +18,8 @@ import { Context, Effect, Layer } from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 
+export const unexpectedFile = () => Effect.die("Unexpected file in a file-free fixture");
+
 export const nodeSandbox = ExecuteScript.Sandbox.of({
   make: (options) => new CodemodeSandbox(options),
 });
@@ -58,6 +60,7 @@ export const dbLayer = Layer.effectContext(
           "props",
           "rule_expects",
           "materialization_checkpoint",
+          "file_sync_checkpoint",
           "backlinks",
         ]).pipe(
           Effect.provide(context),

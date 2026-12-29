@@ -32,6 +32,7 @@ const common = {
 
 const records = Schema.TaggedUnion({
   note: common,
+  file: common,
   prop: common,
   owned: common,
   rule: common,
@@ -193,6 +194,7 @@ export const Attrs = Schema.Union([
     client_key: Schema.Uint8ArrayFromBase64,
     client_access: Schema.optionalKey(Model.TargetFilter),
   }),
+  records.cases.file,
 ]);
 
 export type Attrs = typeof Attrs.Type;

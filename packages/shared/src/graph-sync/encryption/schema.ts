@@ -3,7 +3,7 @@ import { Msgpack } from "../../msgpack";
 import { OplogTables } from "../../oplog.tables";
 import { Schema, Struct } from "effect";
 
-export const currentVersion = 1;
+export const currentVersion = 2;
 
 const Version = Schema.Literal(currentVersion);
 
@@ -26,8 +26,11 @@ const ancestry = {
   parentIds: Schema.Array(OplogTables.OpId),
 };
 
+const recordOp = { ...ancestry, recordId: RecordSchema.CreateId, payload: Schema.Uint8Array };
+
 export const BodySchema = Schema.TaggedUnion({
-  edit: { ...ancestry, recordId: RecordSchema.CreateId, payload: Schema.Uint8Array },
+  edit: recordOp,
+  upload: recordOp,
   merge: { ...ancestry, recordId: Schema.Null, payload: Schema.Null },
 });
 
@@ -42,6 +45,12 @@ export function makeBody(input: {
   return OplogTables.Op.match(input.op, {
     edit: (op) => {
       return BodySchema.cases.edit.make({ ...common, ...Struct.pick(op, ["recordId", "payload"]) });
+    },
+    upload: (op) => {
+      return BodySchema.cases.upload.make({
+        ...common,
+        ...Struct.pick(op, ["recordId", "payload"]),
+      });
     },
     merge: () => BodySchema.cases.merge.make({ ...common, recordId: null, payload: null }),
   });

@@ -1,6 +1,8 @@
 import * as Model from "@manotes/model";
 import { Schema } from "effect";
 
+export const maxFileSize = 50_000_000;
+
 export const SetPropOp = Schema.Struct({
   kind: Schema.Literal("prop.set"),
   propId: Model.RecordId,

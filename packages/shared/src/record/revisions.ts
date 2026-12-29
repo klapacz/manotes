@@ -11,7 +11,7 @@ import { RecordDoc } from "./doc";
 export const DEFAULT_REVISION_GAP_MS = 5_000;
 
 export type EditGroup = {
-  readonly edits: Array.NonEmptyReadonlyArray<OplogTables.EditOp>;
+  readonly edits: Array.NonEmptyReadonlyArray<OplogTables.RecordOp>;
   readonly startedAt: DateTime.Utc;
   readonly endedAt: DateTime.Utc;
   readonly firstLocalSeq: number;
@@ -34,14 +34,14 @@ export type RecordRevision = {
  * separated by more than `gapMs` milliseconds.
  */
 export function groupEdits(
-  edits: ReadonlyArray<OplogTables.EditOp>,
+  edits: ReadonlyArray<OplogTables.RecordOp>,
   options?: { readonly gapMs?: number },
 ): readonly EditGroup[] {
   if (!Array.isReadonlyArrayNonEmpty(edits)) return [];
 
   const gapMs = options?.gapMs ?? DEFAULT_REVISION_GAP_MS;
 
-  const initial: Array.NonEmptyReadonlyArray<Array.NonEmptyReadonlyArray<OplogTables.EditOp>> = [
+  const initial: Array.NonEmptyReadonlyArray<Array.NonEmptyReadonlyArray<OplogTables.RecordOp>> = [
     Array.of(Array.headNonEmpty(edits)),
   ];
 
@@ -66,7 +66,7 @@ export function groupEdits(
  * returning revisions newest-first with the initial creation at the bottom.
  */
 export const reconstruct = Effect.fn("RecordRevisions.reconstruct")(function* (
-  edits: ReadonlyArray<OplogTables.EditOp>,
+  edits: ReadonlyArray<OplogTables.RecordOp>,
   options?: { readonly gapMs?: number },
 ) {
   const groups = groupEdits(edits, options);
@@ -154,7 +154,7 @@ export const takeSnapshot = Effect.fn("RecordRevisions.takeSnapshot")(function* 
   };
 });
 
-function makeGroup(edits: Array.NonEmptyReadonlyArray<OplogTables.EditOp>): EditGroup {
+function makeGroup(edits: Array.NonEmptyReadonlyArray<OplogTables.RecordOp>): EditGroup {
   const first = Array.headNonEmpty(edits);
   const last = Array.lastNonEmpty(edits);
 

@@ -1,5 +1,6 @@
 import type * as Model from "@manotes/model";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
+import { DB } from "@manotes/shared/db.service";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { Context, Effect, Layer, Option } from "effect";
 import { SecureRandom } from "effect/crypto";
@@ -18,10 +19,12 @@ export const open = Effect.fn("BranchPreview.open")(function* (clientId: Model.R
 
   const review = preview.review.value;
   const scope = yield* Effect.scope;
+  const config = yield* DB.Config;
   const random = yield* SecureRandom.SecureRandom;
 
   const layer = BranchLayer.makePreview(review.layer).pipe(
     Layer.provideMerge(sql),
+    Layer.provideMerge(Layer.succeed(DB.Config, config)),
     Layer.provideMerge(Layer.succeed(SecureRandom.SecureRandom, random)),
   );
 

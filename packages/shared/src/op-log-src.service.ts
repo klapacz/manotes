@@ -23,7 +23,7 @@ export type Source = {
   readonly getMaxLocalSeq: () => EffectDB.ReadResult<number>;
   readonly visibleEdits: (
     range: Range,
-  ) => Effect.Effect<ReadonlyArray<OplogTables.EditOp>, VisibleEditsError>;
+  ) => Effect.Effect<ReadonlyArray<OplogTables.RecordOp>, VisibleEditsError>;
   readonly streamBatchMaxLocalSeq: (batch: Batch) => EffectDB.ReadResult<number>["stream"];
 };
 

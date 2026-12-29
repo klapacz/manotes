@@ -45,13 +45,13 @@ export class Service extends Context.Service<Service>()("OpLog.Service", {
       // Revisions use original edit order, even when a merge reveals an older edit.
       return updates.pipe(
         Stream.mapAccum(
-          () => Array.empty<OplogTables.EditOp>(),
+          () => Array.empty<OplogTables.RecordOp>(),
           (history, edits) => {
             if (edits.length === 0) return [history, [history]] as const;
 
             const next = Array.sortWith(
               Array.appendAll(history, edits),
-              (edit: OplogTables.EditOp) => edit.localSeq,
+              (edit: OplogTables.RecordOp) => edit.localSeq,
               Order.Number,
             );
 

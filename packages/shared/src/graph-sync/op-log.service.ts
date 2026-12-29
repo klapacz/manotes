@@ -1,5 +1,6 @@
 import { Array, Context, Effect, Layer, Option, Schema } from "effect";
 import type { NonEmptyReadonlyArray } from "effect/Array";
+import { GraphSyncContext } from "./context";
 import { OpGraph } from "../op-graph";
 import { OplogDB } from "../oplog-db.service";
 import { OplogTables } from "../oplog.tables";
@@ -19,6 +20,7 @@ export class Service extends Context.Service<Service>()("GraphSyncOpLog.Service"
     const opRepo = yield* OpRepo.Service;
     const parents = yield* ParentRepo.Service;
     const graph = yield* OpGraph.Service;
+    const sync = yield* GraphSyncContext.Context;
     const encryption = yield* GraphSyncEncryption.Service;
 
     const ensureLastCommitSeqEquals = Effect.fn("GraphSyncOpLog.ensureLastCommitSeqEquals")(
@@ -116,6 +118,9 @@ export class Service extends Context.Service<Service>()("GraphSyncOpLog.Service"
       const ops = yield* Effect.forEach(
         batch.value.pending,
         Effect.fnUntraced(function* (op) {
+          // Publish immutable bytes before the batch can leave this device.
+          if (OplogTables.Op.guards.upload(op)) yield* sync.publishFile(op.recordId);
+
           const streamRef = yield* encryption.deriveBranchStreamRef(op.branchId);
 
           const envelope = yield* encryption.encryptOpBody({

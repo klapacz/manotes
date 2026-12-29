@@ -8,7 +8,7 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
   readonly base: Pick<OpLogSrc.Source, "visibleEdits" | "streamBatchMaxLocalSeq">;
   readonly branchId: OplogTables.BranchId;
   readonly baseLocalSeq: number;
-  readonly draftEdits: ReadonlyArray<OplogTables.EditOp>;
+  readonly draftEdits: ReadonlyArray<OplogTables.RecordOp>;
 }) {
   const baseLocalSeq = input.baseLocalSeq;
 
@@ -19,10 +19,12 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
   }));
 
   const draftEndLocalSeq = baseLocalSeq + draft.length;
-  const buffer = yield* SubscriptionRef.make<ReadonlyArray<OplogTables.EditOp>>([]);
+  const buffer = yield* SubscriptionRef.make<ReadonlyArray<OplogTables.RecordOp>>([]);
   const pendingWrites = SubscriptionRef.get(buffer);
 
-  const position = (writes: ReadonlyArray<OplogTables.EditOp>) => draftEndLocalSeq + writes.length;
+  const position = (writes: ReadonlyArray<OplogTables.RecordOp>) => {
+    return draftEndLocalSeq + writes.length;
+  };
 
   const getMaxLocalSeq = () => ({
     exec: pendingWrites.pipe(
@@ -35,21 +37,31 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
     ),
   });
 
-  const create = Effect.fn("OpLogSrcBuffered.create")(function* (edit: OpLogWriter.Create) {
-    const op = yield* OplogTables.NewEdit.makeEffect({ ...edit, branchId: input.branchId });
-
-    return yield* SubscriptionRef.modify(buffer, (writes) => {
-      const created = { ...op, localSeq: draftEndLocalSeq + writes.length + 1 };
+  const append = <Op extends OplogTables.RecordOp>(makeOp: (localSeq: number) => Op) => {
+    return SubscriptionRef.modify(buffer, (writes) => {
+      const created = makeOp(position(writes) + 1);
 
       return [created, Array.append(writes, created)];
     });
+  };
+
+  const edit = Effect.fn("OpLogSrcBuffered.edit")(function* (fields: OpLogWriter.Input) {
+    const op = yield* OplogTables.NewEdit.makeEffect({ ...fields, branchId: input.branchId });
+
+    return yield* append((localSeq) => ({ ...op, localSeq }));
+  });
+
+  const upload = Effect.fn("OpLogSrcBuffered.upload")(function* (fields: OpLogWriter.Input) {
+    const op = yield* OplogTables.NewUpload.makeEffect({ ...fields, branchId: input.branchId });
+
+    return yield* append((localSeq) => ({ ...op, localSeq }));
   });
 
   const visibleEdits = Effect.fn("OpLogSrcBuffered.visibleEdits")(function* (
     range: OpLogSrc.Range,
   ) {
     const baseEdits = yield* Boolean.match(range.afterLocalSeq < baseLocalSeq, {
-      onFalse: () => Effect.succeed(Array.empty<OplogTables.EditOp>()),
+      onFalse: () => Effect.succeed(Array.empty<OplogTables.RecordOp>()),
       onTrue: () => {
         return input.base.visibleEdits({
           recordId: range.recordId,
@@ -61,7 +73,7 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
 
     if (range.upToLocalSeq <= baseLocalSeq) return baseEdits;
 
-    const matches = (edit: OplogTables.EditOp) => {
+    const matches = (edit: OplogTables.RecordOp) => {
       return (
         (range.recordId === undefined || edit.recordId === range.recordId) &&
         edit.localSeq > range.afterLocalSeq &&
@@ -108,7 +120,7 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
     streamBatchMaxLocalSeq,
   });
 
-  const writer = Layer.succeed(OpLogWriter.Service, { create });
+  const writer = Layer.succeed(OpLogWriter.Service, { edit, upload });
 
   const readOnly = OpLog.Service.layer.pipe(Layer.provide(source));
   const writable = Layer.merge(readOnly, writer);

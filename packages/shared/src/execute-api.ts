@@ -105,7 +105,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (access: Model.
         if (update === null) return;
 
         const createdAt = yield* DateTime.now;
-        const edit = yield* writer.create({ recordId: id, payload: update, createdAt });
+        const edit = yield* writer.edit({ recordId: id, payload: update, createdAt });
 
         // Reuse production derivation for body, attrs, and backlinks.
         // The next editRecord call sees this update even before Markdown is written.
@@ -143,7 +143,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (access: Model.
         });
 
         const createdAt = yield* DateTime.now;
-        const edit = yield* writer.create({ recordId: id, payload: update, createdAt });
+        const edit = yield* writer.edit({ recordId: id, payload: update, createdAt });
 
         yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: edit.localSeq });
 

@@ -102,7 +102,7 @@ const publish = Effect.fn("AudioMemoService.publish")(function* (
 
   const localSeq = yield* db.transaction(
     Effect.gen(function* () {
-      const edit = yield* writer.create({
+      const edit = yield* writer.edit({
         recordId,
         createdAt: recordedAt,
         payload,
@@ -129,7 +129,7 @@ const getCategoryRecordId = Effect.fn("AudioMemoService.getCategoryRecordId")(fu
   const createdAt = yield* DateTime.now;
 
   if (Option.isNone(category)) {
-    yield* writer.create({
+    yield* writer.edit({
       recordId: categoryId,
       createdAt,
       payload: ProsemirrorEncode.encodeDocument([

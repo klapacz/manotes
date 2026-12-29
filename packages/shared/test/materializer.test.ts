@@ -416,7 +416,7 @@ function appendEdit(doc: Y.Doc, recordId: Model.RecordId, createdAt?: DateTime.U
   return Effect.gen(function* () {
     const writer = yield* OpLogWriter.Service;
 
-    return yield* writer.create({
+    return yield* writer.edit({
       recordId,
       payload: Y.encodeStateAsUpdate(doc),
       createdAt: createdAt ?? (yield* DateTime.now),

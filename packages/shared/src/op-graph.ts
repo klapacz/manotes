@@ -30,12 +30,22 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
 
     const append = Effect.fn("OpGraph.append")(insertWithParents, db.transaction);
 
-    const edit = Effect.fn("OpGraph.edit")(function* (input: OplogTables.NewEditInput) {
+    const insertAtHeads = Effect.fnUntraced(function* (op: OplogTables.NewRecordOp) {
+      const parentIds = yield* opRepo.findHeads({ branchId: op.branchId });
+
+      return yield* insertWithParents({ op, parentIds });
+    });
+
+    const edit = Effect.fn("OpGraph.edit")(function* (input: OplogTables.NewRecordOpInput) {
       const op = yield* OplogTables.NewEdit.makeEffect(input);
 
-      const parentIds = yield* opRepo.findHeads({ branchId: input.branchId });
+      return yield* insertAtHeads(op).pipe(EffectTag.expect("edit"));
+    }, db.transaction);
 
-      return yield* insertWithParents({ op, parentIds }).pipe(EffectTag.expect("edit"));
+    const upload = Effect.fn("OpGraph.upload")(function* (input: OplogTables.NewRecordOpInput) {
+      const op = yield* OplogTables.NewUpload.makeEffect(input);
+
+      return yield* insertAtHeads(op).pipe(EffectTag.expect("upload"));
     }, db.transaction);
 
     const diff = Effect.fn("OpGraph.diff")(function* ({
@@ -64,11 +74,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
         Struct.pick(range, ["branchId", "afterLocalSeq", "upToLocalSeq"]),
       );
 
-      if (!crossesBranches) {
-        return yield* opRepo
-          .find({ filter: { ...range, tag: "edit" } })
-          .exec.pipe(EffectTag.filter("edit"));
-      }
+      if (!crossesBranches) return yield* opRepo.findRecordOps(range);
 
       const beforeHeads = yield* opRepo.findHeads({
         branchId: range.branchId,
@@ -85,9 +91,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
       // The cutoff applies to heads. A merge can reveal edits older than the checkpoint.
       const opIds = yield* diff({ sourceHeads: afterHeads, targetHeads: beforeHeads });
 
-      return yield* opRepo
-        .find({ filter: { opIds, recordId: range.recordId } })
-        .exec.pipe(EffectTag.filter("edit"));
+      return yield* opRepo.findRecordOps({ opIds, recordId: range.recordId });
     }, db.transaction);
 
     const merge = Effect.fn("OpGraph.merge")(function* ({
@@ -118,7 +122,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
       return Option.some(op.id);
     }, db.transaction);
 
-    return { append, edit, diff, visibleEdits, merge };
+    return { append, edit, upload, diff, visibleEdits, merge };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(

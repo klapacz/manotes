@@ -93,6 +93,7 @@
     "./record.schema": "./dist/record.schema.mjs",
     "./record/diff": "./dist/record/diff.mjs",
     "./record/doc": "./dist/record/doc.mjs",
+    "./record/file-name": "./dist/record/file-name.mjs",
     "./record/filter": "./dist/record/filter.mjs",
     "./record/filters": "./dist/record/filters.mjs",
     "./record/format": "./dist/record/format.mjs",

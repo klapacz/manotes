@@ -5,6 +5,7 @@ import { GraphEncryption } from "@manotes/shared/graph-encryption";
 import { GraphRt } from "../lib";
 import { KeyStore } from "../lib/graph-access/key-store/service";
 import { LocalRegistry } from "../lib/graph-access/local-registry";
+import { RecordFiles } from "../lib/record-files";
 import { GraphBackupFile } from "../lib/graph-backup/file";
 import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { PrimaryColor } from "../lib/primary-color";
@@ -41,6 +42,7 @@ const ExportBackup = GraphRt.bind((rt) => {
 
       const backup = yield* backups.exportBackup({
         sourceGraphDisplayName,
+        readFile: RecordFiles.readForBackup,
       });
 
       yield* GraphBackupFile.downloadBackupFile(backup);

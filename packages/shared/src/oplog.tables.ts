@@ -21,14 +21,21 @@ const common = {
   createdAt: Schema.DateTimeUtc,
 };
 
+const recordOp = { ...common, recordId: Model.RecordId, payload: Schema.Uint8Array };
+
 export const Op = Schema.TaggedUnion({
-  edit: { ...common, recordId: Model.RecordId, payload: Schema.Uint8Array },
+  edit: recordOp,
+  upload: recordOp,
   merge: { ...common, recordId: Schema.Null, payload: Schema.Null },
 });
 
 export type Op = typeof Op.Type;
 
 export type EditOp = typeof Op.cases.edit.Type;
+
+export type UploadOp = typeof Op.cases.upload.Type;
+
+export type RecordOp = EditOp | UploadOp;
 
 export type MergeOp = typeof Op.cases.merge.Type;
 
@@ -41,13 +48,19 @@ const newOp = {
   createdAt: Schema.DateTimeUtc,
 };
 
-export const NewEdit = Schema.TaggedStruct("edit", {
+const newRecordOp = {
   ...newOp,
   recordId: RecordSchema.CreateId,
   payload: Schema.Uint8Array,
-});
+};
 
-export type NewEditInput = Omit<Schema.Struct.MakeIn<typeof NewEdit.fields>, "_tag" | "commitSeq">;
+export const NewEdit = Schema.TaggedStruct("edit", newRecordOp);
+
+export const NewUpload = Schema.TaggedStruct("upload", newRecordOp);
+
+export type NewRecordOpInput = Omit<Schema.Struct.MakeIn<typeof newRecordOp>, "commitSeq">;
+
+export type NewRecordOp = typeof NewEdit.Type | typeof NewUpload.Type;
 
 export const NewMerge = Schema.TaggedStruct("merge", {
   ...newOp,
