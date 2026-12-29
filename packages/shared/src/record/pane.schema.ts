@@ -31,6 +31,7 @@ export type Id = typeof Id.Type;
 const PaneId = Id.pipe(Schema.withDecodingDefaultKey(Effect.sync(makeId)));
 
 export const Source = Schema.TaggedUnion({
+  client: { id: Model.RecordId },
   prop: { id: Model.RecordId },
   rule: { id: Model.RecordId },
   preset: { id: Model.RecordId },

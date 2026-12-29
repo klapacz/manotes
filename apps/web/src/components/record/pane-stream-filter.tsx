@@ -18,6 +18,7 @@ import { ReviewChangesButton } from "./pane-branches";
 import { PaneHeader, PaneRefresh, type RecordControls } from "./shared";
 import { PropScope } from "./prop-scope";
 import { RuleTargets } from "./rule-targets";
+import { ClientAccess } from "./client-access";
 import { PresetFilter } from "./preset-filter";
 
 const route = getRouteApi("/$graph/");
@@ -37,7 +38,12 @@ export function PaneStreamFilter(props: {
   const fid = Focus.useId();
   const [menu, setMenu] = createSignal<FilterMenu>({ open: false });
 
-  const showSwitcher = () => pane().source?._tag !== "prop" && pane().source?._tag !== "rule";
+  const targetOnly = () => {
+    const source = pane().source;
+
+    return source !== undefined && !PaneSchema.Source.guards.preset(source);
+  };
+
   const matchedStream = createMemo(() => StreamSwitch.matchStream(pane().filter, presets()));
 
   const changeFilter = (filter: Model.Filter) => {
@@ -82,7 +88,7 @@ export function PaneStreamFilter(props: {
   return (
     <NestedStreamFilterEditor
       filter={pane().filter}
-      targetOnly={pane().source?._tag === "prop" || pane().source?._tag === "rule"}
+      targetOnly={targetOnly()}
       hideFilters={pane().source === undefined && matchedStream() !== undefined}
       onChange={changeFilter}
       menu={menu()}
@@ -102,7 +108,7 @@ export function PaneStreamFilter(props: {
             record={props.record}
           >
             <HorizontalScroll class="-my-2 -ml-4 -mr-3 flex-1" contentClass="gap-2 py-2">
-              <Show when={showSwitcher()}>
+              <Show when={!targetOnly()}>
                 <StreamSwitcher presets={presets()} matched={matchedStream()} />
               </Show>
               {trigger}
@@ -135,6 +141,13 @@ export function PaneStreamFilter(props: {
                   rule: (source) => (
                     <RuleTargets.Header
                       ruleId={source().id}
+                      filter={pane().filter}
+                      onDiscard={changeFilter}
+                    />
+                  ),
+                  client: (source) => (
+                    <ClientAccess.Header
+                      clientId={source().id}
                       filter={pane().filter}
                       onDiscard={changeFilter}
                     />

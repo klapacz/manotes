@@ -62,6 +62,7 @@ export class Service extends Context.Service<Service>()("Attrs.Service", {
     initializeRule,
     initializePreset,
     initializeClient,
+    setClientAccess,
     setPresetFilter,
     setPresetDefault,
     setRuleStorage,
@@ -520,6 +521,21 @@ const initializeClient = Effect.fn("Attrs.initializeClient")(function* (opts: {
   const client = yield* attrs.pipe(YSchema.set("_tag", "client"));
   yield* client.pipe(YSchema.set("client_key", opts.key));
   yield* client.pipe(YSchema.upsertMap("props"));
+});
+
+const setClientAccess = Effect.fn("Attrs.setClientAccess")(function* (opts: {
+  readonly doc: Y.Doc;
+  readonly access: Model.TargetFilter;
+}) {
+  const { attrs } = RecordDoc.fromDoc(opts);
+
+  const client = yield* attrs.pipe(
+    YSchema.find("_tag"),
+    Effect.flatMap(Effect.fromOption),
+    Effect.flatMap(YSchema.expect("client")),
+  );
+
+  yield* client.pipe(YSchema.set("client_access", opts.access));
 });
 
 export * as Attrs from "./attrs.service";

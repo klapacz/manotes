@@ -39,7 +39,7 @@ export const layer = Layer.effect(
         return Option.none();
       }
 
-      const clients = yield* clientRepo.listKeys().pipe(Effect.orElseSucceed(() => []));
+      const clients = yield* clientRepo.listActive().pipe(Effect.orElseSucceed(() => []));
 
       if (!Array.isReadonlyArrayNonEmpty(clients)) {
         yield* Effect.logWarning("Dropped relay request with no active client keys");
@@ -80,8 +80,10 @@ export const layer = Layer.effect(
         return Option.none();
       }
 
+      // Queued scripts keep the access filter captured at authentication.
       const run = ScriptRun.run({
         clientId: matched.value.client.id,
+        access: matched.value.client.access,
         target: payload.value.target,
         source: payload.value.source,
         label: "agent",

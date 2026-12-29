@@ -22,6 +22,8 @@ const mainApi: HostApi = {
 
 const mockRun = vi.fn();
 
+const mockMain = vi.fn(() => Effect.succeed(mainApi));
+
 const mockOpen = vi.fn();
 
 const mockPublish = vi.fn();
@@ -43,8 +45,8 @@ vi.mock("@manotes/shared/execute-script", async (importOriginal) => {
 const mockBranchServiceLayer = Layer.succeed(
   BranchService.Service,
   BranchService.Service.of({
-    main: mainApi,
-    open: (clientId) => mockOpen(clientId),
+    main: mockMain,
+    open: (input) => mockOpen(input),
   }),
 );
 
@@ -52,7 +54,7 @@ const clientId = Model.RecordId.make("client-a");
 
 const runScript = (source: string, label: string) => {
   return Effect.provide(
-    ScriptRun.run({ clientId, source, label, target: McpRelay.client }),
+    ScriptRun.run({ clientId, access: [], source, label, target: McpRelay.client }),
     mockBranchServiceLayer,
   );
 };
@@ -82,11 +84,13 @@ describe("ScriptRun.run", () => {
       const otherId = Model.RecordId.make("client-b");
       const key = new Uint8Array(32).fill(2);
 
+      const access = [Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] })];
+
       const clients = Layer.succeed(ClientRecordRepo.Service, {
-        listKeys: () => {
+        listActive: () => {
           return Effect.succeed([
-            { id: clientId, key: new Uint8Array(32).fill(1) },
-            { id: otherId, key },
+            { id: clientId, key: new Uint8Array(32).fill(1), access: [] },
+            { id: otherId, key, access },
           ]);
         },
       });
@@ -120,10 +124,11 @@ describe("ScriptRun.run", () => {
 
       if (McpRelay.Target.guards.main(target)) {
         expect(mockRun).toHaveBeenCalledWith("await api.list()", "agent", mainApi);
+        expect(mockMain).toHaveBeenCalledExactlyOnceWith(access);
         expect(mockOpen).not.toHaveBeenCalled();
         expect(mockPublish).not.toHaveBeenCalled();
       } else {
-        expect(mockOpen).toHaveBeenCalledExactlyOnceWith(otherId);
+        expect(mockOpen).toHaveBeenCalledExactlyOnceWith({ clientId: otherId, access });
         expect(mockRun).toHaveBeenCalledWith("await api.list()", "agent", dummyApi);
       }
     },
@@ -151,7 +156,7 @@ describe("ScriptRun.run", () => {
       error: null,
       value: false,
     });
-    expect(mockOpen).toHaveBeenCalledWith(clientId);
+    expect(mockOpen).toHaveBeenCalledWith({ clientId, access: [] });
     expect(mockPublish).toHaveBeenCalledTimes(1);
     expect(mockRelease).toHaveBeenCalledTimes(1);
   });

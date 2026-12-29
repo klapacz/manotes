@@ -756,7 +756,7 @@ describe("oplog/projection split and buffered OpLog", () => {
     );
   });
 
-  it("keeps the active client record ID alongside its relay key", async () => {
+  it("reads client access and skips clients with malformed filters", async () => {
     await runTest(
       Effect.gen(function* () {
         const attrs = yield* Attrs.Service;
@@ -770,15 +770,27 @@ describe("oplog/projection split and buffered OpLog", () => {
           return Effect.sync(() => client.doc.destroy());
         });
 
-        yield* attrs.initializeClient({ doc: client.doc, key });
-        yield* writer.create({
-          recordId: id,
-          createdAt: yield* DateTime.now,
-          payload: Y.encodeStateAsUpdate(client.doc),
+        const save = Effect.gen(function* () {
+          yield* writer.create({
+            recordId: id,
+            createdAt: yield* DateTime.now,
+            payload: Y.encodeStateAsUpdate(client.doc),
+          });
+          yield* materializer.catchUp();
         });
-        yield* materializer.catchUp();
 
-        expect(yield* clients.listKeys()).toEqual([{ id, key }]);
+        yield* attrs.initializeClient({ doc: client.doc, key });
+        yield* save;
+        expect(yield* clients.listActive()).toEqual([{ id, key, access: [] }]);
+
+        const access = [Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] })];
+        yield* attrs.setClientAccess({ doc: client.doc, access });
+        yield* save;
+        expect(yield* clients.listActive()).toEqual([{ id, key, access }]);
+
+        client.doc.getMap("attrs").set("client_access", "invalid");
+        yield* save;
+        expect(yield* clients.listActive()).toEqual([]);
         expect(ClientBranch.branchIdFor(id)).toBe("client:alpha");
       }).pipe(Effect.provide(ClientRecordRepo.Service.layer)),
     );
@@ -809,6 +821,13 @@ describe("oplog/projection split and buffered OpLog", () => {
 
         const review = Option.getOrThrow((yield* branches.preview(clientId)).review);
         yield* review.merge();
+        expect(yield* run(list)).toEqual(["42"]);
+
+        const restricted = yield* ExecuteApi.makeMainApi([
+          Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "prop"] }),
+        ]);
+
+        expect(yield* Effect.promise(() => restricted.list())).toEqual([]);
         expect(yield* run(list)).toEqual(["42"]);
 
         const create = yield* Effect.flip(run('await api.createRecord({ _tag: "note" }, [])'));

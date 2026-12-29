@@ -9,6 +9,7 @@ import { ScriptSandbox } from "./sandbox";
 /** Publish the run's buffered writes to the client's branch only after the sandbox exits successfully. */
 export const run = Effect.fn("ScriptRun.run")(function* (input: {
   readonly clientId: Model.RecordId;
+  readonly access: Model.TargetFilter;
   readonly target: McpRelay.Target;
   readonly source: string;
   readonly label: string;
@@ -16,10 +17,12 @@ export const run = Effect.fn("ScriptRun.run")(function* (input: {
   const branches = yield* BranchService.Service;
 
   if (McpRelay.Target.guards.main(input.target)) {
-    return yield* execute(input.source, input.label, branches.main);
+    const api = yield* branches.main(input.access);
+
+    return yield* execute(input.source, input.label, api);
   }
 
-  const branch = yield* branches.open(input.clientId);
+  const branch = yield* branches.open({ clientId: input.clientId, access: input.access });
   const result = yield* execute(input.source, input.label, branch.api);
 
   if (result.error === null) yield* branch.publish();

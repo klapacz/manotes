@@ -128,7 +128,9 @@ function ReadyEditor(props: Props & { readonly doc: Y.Doc }) {
               <PresetDef.Root recordId={props.recordId} doc={props.doc} attrs={preset()} />
             )}
           </Show>
-          <Show when={attrs.client()}>{(client) => <ClientDef.Root attrs={client()} />}</Show>
+          <Show when={attrs.client()}>
+            {(client) => <ClientDef.Root recordId={props.recordId} attrs={client()} />}
+          </Show>
         </Errored>
         <RecordPropGroups.Root recordId={props.recordId} doc={props.doc} />
         <BacklinkMenu currentRecordId={props.recordId} />

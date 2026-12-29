@@ -935,6 +935,142 @@ describe("ExecuteApi.createRecord", () => {
 });
 
 describe("ExecuteApi.list", () => {
+  it("applies access before limits, including on negated filters and backlink lookups", async () => {
+    await runIntegration(
+      Effect.gen(function* () {
+        const hidden = Model.RecordId.make("hidden");
+        yield* seedRecord(RECORD_ID, "See [Secret](./hidden.md).");
+        yield* seedRecord(hidden, "# Secret\n\nSee [Plan](./record-1.md).", 2);
+
+        const expr = Model.makeTargetFilterExpr;
+        const access = [expr.not({ val: expr.cmp({ val: ["id", "=", hidden] }) })];
+        const api = yield* ExecuteApi.makeApi(access);
+        const items = yield* Effect.promise(() => api.list({ sort: "updated", limit: 1 }));
+
+        expect(items.map((item) => item.id)).toEqual([RECORD_ID]);
+        expect(items[0]?.markdown).toContain("[hidden](./hidden.md)");
+        expect(JSON.stringify(items)).not.toContain("Secret");
+
+        for (const direction of ["->", "<-"] as const) {
+          const filter = [expr.cmp({ val: [["link", direction, hidden], "exists", true] })];
+          const linked = yield* Effect.promise(() => api.list({ filter }));
+          expect(linked.map((item) => item.id)).toEqual([RECORD_ID]);
+        }
+
+        const filter = [expr.cmp({ val: ["id", "=", hidden] })];
+        expect(yield* Effect.promise(() => api.list({ filter }))).toEqual([]);
+      }),
+    );
+  });
+
+  it("keeps properties and rule expectations when Access excludes their definition records", async () => {
+    await runIntegration(
+      Effect.gen(function* () {
+        const attrs = yield* Attrs.Service;
+        const required = Model.RuleExpectation.cases.required.make({});
+        const salary = Model.RecordId.make("amount");
+        const related = Model.RecordId.make("related");
+        const rule = Model.RecordId.make("rule");
+        const value = Model.PropValue.cases.number.make({ val: 10000 });
+        const link = Model.PropValue.cases.link.make({ val: salary });
+
+        yield* seedPropsRecord(salary, "# Salary", (doc) => {
+          return attrs.initializeProp({ doc, defaultValue: value });
+        });
+        yield* seedPropsRecord(related, "# Related", (doc) => {
+          return attrs.initializeProp({ doc, defaultValue: link });
+        });
+        yield* seedPropsRecord(rule, "# Payroll", (doc) => {
+          return Effect.gen(function* () {
+            yield* attrs.initializeRule({ doc, targets: [] });
+            yield* attrs.setRuleStorage({ doc, storage: Model.RuleStorage.cases.group.make({}) });
+            yield* attrs.setRuleExpectation({ doc, propId: salary, value: required });
+          });
+        });
+        yield* seedPropsRecord(RECORD_ID, "# Plan", (doc) => {
+          return Effect.gen(function* () {
+            yield* attrs.setGroupProp({
+              doc,
+              recordId: RECORD_ID,
+              ruleId: rule,
+              propId: salary,
+              value,
+            });
+            yield* attrs.setProp({ doc, recordId: RECORD_ID, propId: related, value: link });
+          });
+        });
+
+        const expr = Model.makeTargetFilterExpr;
+
+        const access = [
+          expr.or({
+            val: [
+              expr.cmp({ val: ["id", "=", related] }),
+              expr.cmp({ val: [["prop", salary], "exists", true] }),
+            ],
+          }),
+        ];
+
+        const api = yield* ExecuteApi.makeApi(access);
+        const defs = yield* Effect.promise(() => api.listProps());
+        expect(defs.map((def) => def.id)).toContain("builtin:date");
+        expect(defs.map((def) => def.id)).toContain(related);
+        expect(defs.map((def) => def.id)).not.toContain(salary);
+
+        const items = yield* Effect.promise(() => api.list());
+        const note = items.find((item) => item.id === RECORD_ID);
+        expect(items).toHaveLength(2);
+        expect(items.map((item) => item.id)).not.toContain(rule);
+        expect(note?.props.groups).toMatchObject([
+          {
+            ruleId: rule,
+            label: "Payroll",
+            status: "Matching",
+            props: [
+              {
+                propId: salary,
+                label: "Salary",
+                expectation: required,
+                def: { id: salary, title: "Salary", prop_type: "number", prop_default: value },
+                value: { state: Attrs.ValueState.Valid({ value }), label: "10000" },
+              },
+            ],
+          },
+        ]);
+        expect(note?.props.top).toMatchObject([
+          {
+            propId: related,
+            value: {
+              state: Attrs.ValueState.Valid({ value: link }),
+              label: "Unavailable record",
+            },
+          },
+        ]);
+
+        // The note has an assignment and the related property inherits the same default.
+        const filter = [expr.cmp({ val: [["prop", salary], "=", value] })];
+        const matches = yield* Effect.promise(() => api.list({ filter }));
+        expect(matches).toEqual(items);
+
+        const violations = [Model.makeFilterExpr.cmp({ val: [["rule", rule], "violation", true] })];
+        const missing = yield* Effect.promise(() => api.list({ filter: violations }));
+        expect(missing.map((record) => record.id)).toEqual([related]);
+        expect(missing[0]?.props.groups).toMatchObject([
+          {
+            ruleId: rule,
+            props: [
+              {
+                propId: salary,
+                expectation: required,
+                value: { state: Attrs.ValueState.Unset() },
+              },
+            ],
+          },
+        ]);
+      }),
+    );
+  });
+
   it("matches exact titles and literal title substrings without searching the body", async () => {
     await runIntegration(
       Effect.gen(function* () {

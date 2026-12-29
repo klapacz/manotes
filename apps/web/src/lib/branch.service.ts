@@ -18,17 +18,26 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
     const config = yield* DB.Config;
     const clientBranches = yield* ClientBranch.Service;
     const mainSqlite = yield* SqliteWasmClient.SqliteClient;
-    const main = yield* ExecuteApi.makeMainApi();
+
+    const mainContext =
+      yield* Effect.context<Effect.Services<ReturnType<typeof ExecuteApi.makeMainApi>>>();
+
+    const main = (access: Model.TargetFilter) => {
+      return ExecuteApi.makeMainApi(access).pipe(Effect.provideContext(mainContext));
+    };
 
     const forkSql = SqlLive.forkScoped().pipe(
       Effect.provideService(DB.Config, config),
       Effect.provideService(SqliteWasmClient.SqliteClient, mainSqlite),
     );
 
-    const open = Effect.fn("BranchService.open")(function* (clientId: Model.RecordId) {
+    const open = Effect.fn("BranchService.open")(function* (input: {
+      readonly clientId: Model.RecordId;
+      readonly access: Model.TargetFilter;
+    }) {
       // Capture the oplog after copying main so the fork's checkpoint cannot be ahead.
       const sql = yield* forkSql;
-      const draft = yield* clientBranches.fork(clientId);
+      const draft = yield* clientBranches.fork(input.clientId);
 
       const branchLayer = Layer.mergeAll(
         DB.Service.layer,
@@ -50,7 +59,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
       const materializer = Context.get(context, Materializer.Service);
       yield* materializer.catchUp();
 
-      const api = yield* ExecuteApi.makeApi().pipe(Effect.provideContext(context));
+      const api = yield* ExecuteApi.makeApi(input.access).pipe(Effect.provideContext(context));
 
       return { api, publish: draft.publish };
     });

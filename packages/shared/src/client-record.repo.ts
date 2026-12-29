@@ -27,7 +27,7 @@ export class Service extends Context.Service<Service>()("ClientRecordRepo.Servic
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
 
-    const listKeys = Effect.fn("ClientRecordRepo.listKeys")(function* () {
+    const listActive = Effect.fn("ClientRecordRepo.listActive")(function* () {
       const rows = yield* db.query(clientRowsPlan);
 
       const clients = yield* Effect.forEach(
@@ -35,22 +35,21 @@ export class Service extends Context.Service<Service>()("ClientRecordRepo.Servic
         Effect.fnUntraced(function* (row) {
           if (row.materializedYUpdate === null) return Option.none();
 
-          const key = yield* readClientKey(row.materializedYUpdate).pipe(Effect.option);
-
-          return Option.map(key, (value) => ({ id: row.id, key: value }));
+          return yield* readClient(row.id, row.materializedYUpdate).pipe(Effect.option);
         }),
       );
 
       return Array.getSomes(clients);
     });
 
-    return { listKeys };
+    return { listActive };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(Layer.provide(DB.Service.layer));
 }
 
-const readClientKey = Effect.fn("ClientRecordRepo.readClientKey")(function* (
+const readClient = Effect.fn("ClientRecordRepo.readClient")(function* (
+  id: Model.RecordId,
   update: Uint8Array<ArrayBufferLike>,
 ) {
   const { doc, attrs } = yield* Effect.acquireRelease(
@@ -63,7 +62,7 @@ const readClientKey = Effect.fn("ClientRecordRepo.readClientKey")(function* (
 
   if (!Predicate.isTagged(parsed, "client")) return yield* Effect.fail("not-client");
 
-  return parsed.client_key;
+  return { id, key: parsed.client_key, access: parsed.client_access ?? [] };
 }, Effect.scoped);
 
 export * as ClientRecordRepo from "./client-record.repo";

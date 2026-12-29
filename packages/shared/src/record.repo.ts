@@ -246,12 +246,12 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       );
     });
 
-    const listLabels = Effect.fn("RecordRepo.listLabels")(function* (): Effect.fn.Return<
-      readonly Pick<Tables.Record, "id" | "title" | "text">[],
-      QueryError
-    > {
+    const listLabels = Effect.fn("RecordRepo.listLabels")(function* (
+      filter: Model.TargetFilter = [],
+    ): Effect.fn.Return<readonly Pick<Tables.Record, "id" | "title" | "text">[], QueryError> {
       return yield* Query.select(Struct.pick(Tables.records, ["id", "title", "text"])).pipe(
         Query.from(Tables.records),
+        Query.where(RecordFilter.filterPredicate(filter)),
         db.query,
       );
     });

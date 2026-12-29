@@ -64,11 +64,11 @@ export function use(opts: { doc: Accessor<Y.Doc | undefined> }) {
 
     if (!current) return undefined;
 
-    const { client_key } = current.attrs;
+    const { client_key, client_access } = current.attrs;
 
     if (!Predicate.isTagged(current.attrs, "client")) return undefined;
 
-    return { client_key };
+    return { client_key, client_access };
   });
 
   return { editable, definition, rule, preset, client };

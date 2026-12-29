@@ -39,7 +39,9 @@ export type HostApi = {
   ) => Promise<Model.RecordId>;
 };
 
-export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* () {
+export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* (
+  access: Model.TargetFilter = [],
+) {
   const log = yield* OpLog.Service;
   const checkpoint = yield* MaterializationCheckpointRepo.Service;
 
@@ -49,7 +51,7 @@ export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* () {
     yield* checkpoint.waitUntilAtLeast(seq);
   });
 
-  const reads = yield* makeReads(waitForMain);
+  const reads = yield* makeReads(waitForMain, access);
   const rejectWrite = () => Promise.reject(new OpLogWriter.ReadOnlyError());
 
   const api: HostApi = {
@@ -61,14 +63,14 @@ export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* () {
   return api;
 });
 
-export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
+export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (access: Model.TargetFilter = []) {
   const db = yield* DB.Service;
   const recordRepo = yield* RecordRepo.Service;
   const log = yield* OpLog.Service;
   const writer = yield* OpLogWriter.Service;
   const materializer = yield* Materializer.Service;
   const attrs = yield* Attrs.Service;
-  const reads = yield* makeReads(materializer.catchUp());
+  const reads = yield* makeReads(materializer.catchUp(), access);
 
   const editRecord = Effect.fn("ExecuteApi.editRecord")(function* (
     id: Model.RecordId,
@@ -167,7 +169,10 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* () {
   } satisfies HostApi;
 });
 
-const makeReads = Effect.fnUntraced(function* (beforeRead: Effect.Effect<void, unknown>) {
+const makeReads = Effect.fnUntraced(function* (
+  beforeRead: Effect.Effect<void, unknown>,
+  access: Model.TargetFilter,
+) {
   const records = yield* RecordRepo.Service;
   const defs = yield* PropDef.Service;
   const rules = yield* RuleRecord.Service;
@@ -175,7 +180,7 @@ const makeReads = Effect.fnUntraced(function* (beforeRead: Effect.Effect<void, u
   const list = Effect.fn("ExecuteApi.list")(function* (options?: Api.ListOpts) {
     yield* beforeRead;
 
-    return yield* CliList.list(options).pipe(
+    return yield* CliList.list(options, access).pipe(
       Effect.provideService(RecordRepo.Service, records),
       Effect.provideService(PropDef.Service, defs),
       Effect.provideService(RuleRecord.Service, rules),
@@ -185,7 +190,7 @@ const makeReads = Effect.fnUntraced(function* (beforeRead: Effect.Effect<void, u
   const listProps = Effect.fn("ExecuteApi.listProps")(function* () {
     yield* beforeRead;
 
-    return yield* defs.listDefs().exec;
+    return yield* defs.listDefs(access).exec;
   });
 
   const reads: Pick<HostApi, "list" | "listProps"> = {

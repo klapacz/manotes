@@ -157,6 +157,9 @@ function propAttrs<const Tag extends Model.PropType, const Value extends Schema.
  *     };
  * ```
  *
+ * Clients store their relay key and an optional client_access target filter.
+ * A missing or empty filter allows all records. Invalid filters disable the client.
+ *
  * RecordId is the shared branded record ID; numeric values must be finite. Dates use
  * PlainDateString. Target filters reject violation predicates at every nesting level.
  */
@@ -188,6 +191,7 @@ export const Attrs = Schema.Union([
   Schema.Struct({
     ...records.cases.client.fields,
     client_key: Schema.Uint8ArrayFromBase64,
+    client_access: Schema.optionalKey(Model.TargetFilter),
   }),
 ]);
 

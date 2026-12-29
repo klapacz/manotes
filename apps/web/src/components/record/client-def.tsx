@@ -1,4 +1,5 @@
 import { McpToken } from "@manotes/api/mcp/token";
+import type * as Model from "@manotes/model";
 import { Effect } from "effect";
 import { Base64 } from "effect/encoding";
 import { createMemo, Show } from "solid-js";
@@ -9,13 +10,15 @@ import { Button } from "../ui/button";
 import { DescriptionList } from "../ui/description-list";
 import { toast } from "../ui/sonner";
 import { Surface } from "../ui/surface";
+import { ClientAccess } from "./client-access";
 import { Focus } from "./focus";
 
 export type Snapshot = {
+  readonly client_access: Model.TargetFilter | undefined;
   readonly client_key: Uint8Array | undefined;
 };
 
-export function Root(props: { attrs: Snapshot }) {
+export function Root(props: { recordId: Model.RecordId; attrs: Snapshot }) {
   const focus = Focus.useNode();
   const graph = GraphRt.use();
   const [skillDownload, downloadSkill] = useAtom(DownloadSkill);
@@ -56,6 +59,12 @@ export function Root(props: { attrs: Snapshot }) {
       <Surface.Root highlighted={focus.highlightWithin()}>
         <Surface.Header>AGENT</Surface.Header>
         <DescriptionList.Root>
+          <DescriptionList.Row>
+            <DescriptionList.Term>Access</DescriptionList.Term>
+            <DescriptionList.Details>
+              <ClientAccess.Link clientId={props.recordId} access={props.attrs.client_access} />
+            </DescriptionList.Details>
+          </DescriptionList.Row>
           <DescriptionList.Row>
             <DescriptionList.Term>Key</DescriptionList.Term>
             <DescriptionList.Details>

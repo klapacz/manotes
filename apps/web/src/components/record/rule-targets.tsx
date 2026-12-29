@@ -1,22 +1,18 @@
 import * as Model from "@manotes/model";
-import { useAtom } from "../../lib/atom-solid";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { Filters } from "@manotes/shared/record/filters";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
-import { Effect, Match, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { createMemo, Show } from "solid-js";
 import type * as Y from "yjs";
-import { BranchRt, createAtomResultStore, createSyncedAtom, MatchTag } from "../../lib";
-import { SyncedAttrs } from "../../lib/editor/synced-attrs";
-import { RecordLink } from "../../lib/record/link-component";
-import { Alert } from "../ui/alert";
-import { Button } from "../ui/button";
-import { RecordLabel } from "./record-label";
-import { StreamFilterLink } from "./stream-filter-link";
-
+import { BranchRt, MatchTag } from "../../lib";
+import { useAtom } from "../../lib/atom-solid";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
+import { Button } from "../ui/button";
+import { FilterHeader } from "./filter-header";
+import { StreamFilterLink } from "./stream-filter-link";
 
 export function Links(props: { ruleId: Model.RecordId; targets: Model.TargetFilter | undefined }) {
   const openNext = PaneNavigate.useOpenNext();
@@ -48,92 +44,56 @@ export function Header(props: {
   filter: Model.Filter;
   onDiscard: (filter: Model.Filter) => void;
 }) {
-  const id = createSyncedAtom(() => props.ruleId);
-
-  const state = createAtomResultStore(
-    BranchRt.bind((rt) => rt.atom((get) => SyncedAttrs.watch({ id: get(id) }))),
-  );
-
+  const state = FilterHeader.useRecord(() => props.ruleId);
   const [mutation, save] = useAtom(Save);
 
   const rule = createMemo(() => {
-    return Match.value(state).pipe(
-      Match.when(
-        { _tag: "Success", value: { attrs: { _tag: Match.is("rule") } } },
-        ({ value }) => ({
-          doc: value.doc,
-          targets: value.attrs.rule_targets,
-        }),
-      ),
-      Match.orElse(() => undefined),
-    );
+    if (!Predicate.isTagged(state, "Success")) return undefined;
+
+    if (!Predicate.isTagged(state.value.attrs, "rule")) return undefined;
+
+    return state.value;
   });
 
-  const savedFilter = () => rule()?.targets ?? [];
+  const savedFilter = () => rule()?.attrs.rule_targets ?? [];
 
   // Compare schema fields without Solid store internals or cached object comparisons.
   const modified = () => {
-    return !Schema.toEquivalence(Model.Filter)(props.filter, savedFilter());
-  };
-
-  const saveChanges = () => {
-    const current = rule();
-
-    if (!current) return;
-
-    save({ doc: current.doc, targets: props.filter });
+    return rule() !== undefined && !Schema.toEquivalence(Model.Filter)(props.filter, savedFilter());
   };
 
   return (
-    <div class="px-4 pb-3 pane:px-0">
-      <Alert
-        variant={rule() && modified() ? "warning" : "default"}
-        class="flex flex-wrap items-center gap-2 px-3 py-2"
-      >
-        <span class="flex min-w-0 flex-1 gap-1">
-          <Show when={rule() && modified()} fallback="You're viewing matches for">
-            You modified matches for
-          </Show>
-          <RecordLink id={props.ruleId} class="min-w-0 hover:underline">
-            <RecordLabel.Root id={props.ruleId} />
-          </RecordLink>
-        </span>
-        <Show when={rule() && modified()}>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => props.onDiscard(savedFilter())}
-            disabled={mutation().waiting}
-          >
-            Discard
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            class="border-warning-border bg-warning-control text-warning-fg hover:bg-warning-control-hover"
-            onClick={saveChanges}
-            disabled={mutation().waiting}
-          >
-            Save
-          </Button>
+    <FilterHeader.Root modified={modified()}>
+      <FilterHeader.Title id={props.ruleId}>
+        <Show when={modified()} fallback="You're viewing matches for">
+          You modified matches for
         </Show>
-        <MatchTag
-          when={state}
-          cases={{
-            Loading: () => <span>Loading rule…</span>,
-            Error: () => <span class="text-error-fg">Unable to load rule.</span>,
-            Success: () => (
-              <Show when={!rule()}>
-                <span class="text-error-fg">Rule unavailable.</span>
-              </Show>
-            ),
-          }}
-        />
-        <Show when={AsyncResult.isFailure(mutation())}>
-          <span class="text-error-fg">Unable to save matches.</span>
-        </Show>
-      </Alert>
-    </div>
+      </FilterHeader.Title>
+      <Show when={modified() && rule()}>
+        {(current) => (
+          <FilterHeader.Actions
+            disabled={mutation().waiting}
+            onDiscard={() => props.onDiscard(savedFilter())}
+            onSave={() => save({ doc: current().doc, targets: props.filter })}
+          />
+        )}
+      </Show>
+      <MatchTag
+        when={state}
+        cases={{
+          Loading: () => <span>Loading rule…</span>,
+          Error: () => <span class="text-error-fg">Unable to load rule.</span>,
+          Success: () => (
+            <Show when={!rule()}>
+              <span class="text-error-fg">Rule unavailable.</span>
+            </Show>
+          ),
+        }}
+      />
+      <Show when={AsyncResult.isFailure(mutation())}>
+        <span class="text-error-fg">Unable to save matches.</span>
+      </Show>
+    </FilterHeader.Root>
   );
 }
 

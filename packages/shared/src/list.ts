@@ -11,7 +11,10 @@ import { RecordFormat } from "./record/format";
 import { RuleMatches } from "./rule-matches";
 import { RuleRecord } from "./rule-record.service";
 
-export const list = Effect.fn("CliList.list")(function* (opts: Api.ListOpts = {}) {
+export const list = Effect.fn("CliList.list")(function* (
+  opts: Api.ListOpts = {},
+  access: Model.TargetFilter = [],
+) {
   const ruleRecords = yield* RuleRecord.Service;
   const records = yield* RecordRepo.Service;
   const definitions = yield* PropDef.Service;
@@ -24,11 +27,12 @@ export const list = Effect.fn("CliList.list")(function* (opts: Api.ListOpts = {}
     { concurrency: "unbounded" },
   );
 
-  const rows = yield* records.list(opts, { rules, defs });
+  const filter = Array.appendAll(access, opts.filter ?? []);
+  const rows = yield* records.list({ ...opts, filter }, { rules, defs });
 
   if (rows.length === 0) return [];
 
-  const labelRows = yield* records.listLabels();
+  const labelRows = yield* records.listLabels(access);
 
   const labels = new Map(
     Array.map(labelRows, (row) => [row.id, RecordFormat.queryLabel(row)] as const),

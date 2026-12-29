@@ -48,6 +48,20 @@ graphs from sand; keep their CLI directories separate too.
 The flake also exports [`bots`](packages/client/examples/bots/README.md) for syncing
 bot instructions to local `AGENTS.md` files.
 
+## Agent access
+
+Open **Access** on an agent record to choose which records it can read on main
+and its client branch. An empty filter allows all records. The filter applies
+before sorting and limiting results. It also limits which definitions `listProps()`
+returns. Visible records keep their properties, definitions, rule groups and
+expectations even when the agent cannot query the corresponding records directly.
+Links to records outside Access keep their IDs but omit their titles.
+
+Filters and validation still use the full graph. For example, an agent that knows
+a hidden record's ID can find visible notes linked from it. A property comparison
+can also match a default from a hidden definition. Access does not restrict
+creation or editing. Changes still go to Review.
+
 ## Contributing
 
 Feel free to open an issue if you would like to suggest or add something. PRs for larger changes without prior discussion in an issue will
