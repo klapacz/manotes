@@ -64,13 +64,13 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       const branchId = branchIdFor(clientId);
       const base = yield* readBase(branchId);
 
-      // The captured heads fix the history, so we can load edits outside the transaction.
-      const draftEdits = yield* unmergedEdits({
+      // The captured heads fix the history, so we can load ops outside the transaction.
+      const draftOps = yield* unmergedRecordOps({
         sourceHeads: base.clientHeads,
         targetHeads: base.mainHeads,
       });
 
-      return { branchId, ...base, draftEdits } as const;
+      return { branchId, ...base, draftOps } as const;
     });
 
     const fork = Effect.fn("ClientBranch.fork")(function* (clientId: Model.RecordId) {
@@ -80,7 +80,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         base: log,
         branchId: snapshot.branchId,
         baseLocalSeq: snapshot.baseLocalSeq,
-        draftEdits: snapshot.draftEdits,
+        draftOps: snapshot.draftOps,
       });
 
       const publish = Effect.fn("ClientBranch.publish")(function* () {
@@ -88,12 +88,12 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
 
         if (writes.length === 0) return;
 
-        // Only the first edit joins the heads seen at fork time. Later edits form a chain.
+        // Only the first op joins the heads seen at fork time. Later ops form a chain.
         yield* Effect.reduce(
           writes,
           () => Array.appendAll(snapshot.mainHeads, snapshot.clientHeads),
-          Effect.fnUntraced(function* (parentIds, edit) {
-            const op = Struct.omit(edit, ["localSeq"]);
+          Effect.fnUntraced(function* (parentIds, write) {
+            const op = Struct.omit(write, ["localSeq"]);
             yield* graph.append({ op, parentIds });
 
             return [op.id];
@@ -104,7 +104,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
       return { layer: buffered.writable, publish };
     });
 
-    const unmergedEdits = Effect.fnUntraced(function* (heads: {
+    const unmergedRecordOps = Effect.fnUntraced(function* (heads: {
       readonly sourceHeads: ReadonlyArray<OplogTables.OpId>;
       readonly targetHeads: ReadonlyArray<OplogTables.OpId>;
     }) {
@@ -152,10 +152,10 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
     const preview = Effect.fn("ClientBranch.preview")(function* (clientId: Model.RecordId) {
       const snapshot = yield* snapshotFor(clientId);
 
-      // Watch the same cutoffs as the frozen diff, even if an edit arrives during replay.
+      // Watch the same cutoffs as the frozen diff, even if an op arrives during replay.
       const clientSeq = opRepo.getMaxLocalSeq({ branchId: snapshot.branchId }).stream;
 
-      if (snapshot.draftEdits.length === 0) {
+      if (snapshot.draftOps.length === 0) {
         const dirty = clientSeq.pipe(
           Stream.map((clientSeq) => clientSeq > snapshot.clientLocalSeq),
           Stream.changes,
@@ -173,23 +173,23 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         Stream.changes,
       );
 
-      // Numeric record IDs enumerate first in an object. Keep the order of the first edits.
+      // Numeric record IDs enumerate first in an object. Keep the order of the first ops.
       const groups = pipe(
-        snapshot.draftEdits,
-        Array.groupBy((edit) => edit.recordId),
+        snapshot.draftOps,
+        Array.groupBy((op) => op.recordId),
         Record.values,
         Array.sortWith((group) => group[0].localSeq, Order.Number),
       );
 
-      const mainEdits = yield* opRepo.findRecordOps({
+      const mainOps = yield* opRepo.findRecordOps({
         opIds: yield* opRepo.history({ heads: snapshot.mainHeads }),
         recordIds: Array.map(groups, (group) => group[0].recordId),
       });
 
-      const mainEditsByRecord = Array.groupBy(mainEdits, (edit) => edit.recordId);
+      const mainOpsByRecord = Array.groupBy(mainOps, (op) => op.recordId);
 
       const changes = yield* Effect.forEach(groups, (updates) => {
-        const main = Record.get(mainEditsByRecord, updates[0].recordId).pipe(
+        const main = Record.get(mainOpsByRecord, updates[0].recordId).pipe(
           Option.getOrElse(() => []),
         );
 
@@ -214,7 +214,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         base: log,
         branchId: snapshot.branchId,
         baseLocalSeq: snapshot.baseLocalSeq,
-        draftEdits: snapshot.draftEdits,
+        draftOps: snapshot.draftOps,
       });
 
       return { review: Option.some({ changes, merge, layer: buffered.readOnly }), dirty };
@@ -242,14 +242,14 @@ const previewRecord = Effect.fn("ClientBranch.previewRecord")(function* (input: 
   const first = input.main[0] ?? input.updates[0];
   const createdDate = toLocalDateString(first.createdAt);
 
-  for (const edit of input.main) Y.applyUpdate(yDoc, edit.payload);
+  for (const op of input.main) Y.applyUpdate(yDoc, op.payload);
 
   const before = yield* Boolean.match(input.main.length > 0, {
     onTrue: () => RecordRevisions.takeSnapshot({ yDoc, createdDate }),
     onFalse: () => Effect.succeed(null),
   });
 
-  for (const edit of input.updates) Y.applyUpdate(yDoc, edit.payload);
+  for (const op of input.updates) Y.applyUpdate(yDoc, op.payload);
   const after = yield* RecordRevisions.takeSnapshot({ yDoc, createdDate });
 
   if (before && RecordDiffEngine.snapshotEquals(before, after)) return Option.none();

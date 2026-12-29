@@ -14,7 +14,7 @@ import { ProsemirrorMaterializer } from "./prosemirror-materializer.utils";
 const LIVE_BATCH_SIZE = 100;
 
 // During catch-up, a larger batch lets us materialize each record once
-// even when its edits are interleaved with edits to other records.
+// even when its ops are interleaved with ops to other records.
 const CATCH_UP_BATCH_SIZE = 10_000;
 
 export class Service extends Context.Service<Service>()("Materializer.Service", {
@@ -28,20 +28,20 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
     const materialize = Effect.fnUntraced(function* (input: {
       readonly record: RecordRepo.Record | undefined;
-      readonly edits: ReadonlyArray<OplogTables.RecordOp>;
+      readonly ops: ReadonlyArray<OplogTables.RecordOp>;
       readonly upToLocalSeq: number;
     }) {
-      if (!Array.isReadonlyArrayNonEmpty(input.edits)) return;
+      if (!Array.isReadonlyArrayNonEmpty(input.ops)) return;
 
-      const recordId = input.edits[0].recordId;
+      const recordId = input.ops[0].recordId;
 
       const yDoc = yield* applyMaterializationUpdates(
         input.record?.materializedYUpdate ?? null,
-        input.edits,
+        input.ops,
       );
 
       const materialized = buildMaterializedRecordFields({ yDoc });
-      const timestamps = timestampBounds(input.edits, input.record);
+      const timestamps = timestampBounds(input.ops, input.record);
 
       const fields = {
         title: materialized.title,
@@ -74,13 +74,13 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 
         if (afterLocalSeq >= input.upToLocalSeq) return;
 
-        const edits = yield* log.visibleEdits({
+        const ops = yield* log.visibleRecordOps({
           recordId: input.recordId,
           afterLocalSeq,
           upToLocalSeq: input.upToLocalSeq,
         });
 
-        yield* materialize({ record, edits, upToLocalSeq: input.upToLocalSeq });
+        yield* materialize({ record, ops, upToLocalSeq: input.upToLocalSeq });
       },
     );
 
@@ -102,13 +102,13 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
         return yield* Effect.fail(new Error("Operation stream ended while materializing main."));
       }
 
-      // Checkpoint the operation that made the edits visible, even for an empty merge.
+      // Checkpoint the operation that made the ops visible, even for an empty merge.
       const upToLocalSeq = next.value;
-      const edits = yield* log.visibleEdits({ afterLocalSeq, upToLocalSeq });
+      const ops = yield* log.visibleRecordOps({ afterLocalSeq, upToLocalSeq });
 
       const groups = pipe(
-        edits,
-        Array.groupBy((edit) => edit.recordId),
+        ops,
+        Array.groupBy((op) => op.recordId),
         Record.values,
       );
 
@@ -129,7 +129,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
                 return yield* materializeRecordUpTo({ recordId, upToLocalSeq });
               }
 
-              yield* materialize({ record, edits: group, upToLocalSeq });
+              yield* materialize({ record, ops: group, upToLocalSeq });
             }),
             { concurrency: 1, discard: true },
           );
@@ -138,7 +138,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
         }),
       );
 
-      yield* Effect.logInfo(`Processed ${edits.length} edits through operation ${upToLocalSeq}`);
+      yield* Effect.logInfo(`Processed ${ops.length} ops through operation ${upToLocalSeq}`);
 
       return upToLocalSeq;
     });
@@ -170,7 +170,7 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
     return {
       catchUp,
       start,
-      // Callers saving an edit can update the record and backlinks in the same transaction.
+      // Callers saving an operation can update the record and backlinks in the same transaction.
       materializeRecordUpTo,
     };
   }),
@@ -187,13 +187,13 @@ export class Service extends Context.Service<Service>()("Materializer.Service", 
 const applyMaterializationUpdates = Effect.fn("MaterializerService.applyMaterializationUpdates")(
   function* (
     baseSnapshot: Uint8Array<ArrayBufferLike> | null,
-    edits: ReadonlyArray<{ payload: Uint8Array<ArrayBufferLike> }>,
+    ops: ReadonlyArray<{ payload: Uint8Array<ArrayBufferLike> }>,
   ) {
     const { doc: yDoc } = RecordDoc.make();
 
     if (baseSnapshot !== null) yield* Effect.sync(() => Y.applyUpdate(yDoc, baseSnapshot));
 
-    yield* Effect.forEach(edits, (edit) => Effect.sync(() => Y.applyUpdate(yDoc, edit.payload)));
+    yield* Effect.forEach(ops, (op) => Effect.sync(() => Y.applyUpdate(yDoc, op.payload)));
 
     return yDoc;
   },
@@ -214,15 +214,15 @@ function buildMaterializedRecordFields({ yDoc }: { yDoc: Y.Doc }) {
 }
 
 function timestampBounds(
-  edits: Array.NonEmptyReadonlyArray<{ readonly createdAt: DateTime.Utc }>,
+  ops: Array.NonEmptyReadonlyArray<{ readonly createdAt: DateTime.Utc }>,
   existing?: { readonly createdAt: DateTime.Utc; readonly updatedAt: DateTime.Utc },
 ) {
-  const first = Array.headNonEmpty(edits).createdAt;
+  const first = Array.headNonEmpty(ops).createdAt;
   const initial = existing ?? { createdAt: first, updatedAt: first };
 
-  return Array.reduce(edits, initial, (bounds, edit) => ({
-    createdAt: DateTime.min(bounds.createdAt, edit.createdAt),
-    updatedAt: DateTime.max(bounds.updatedAt, edit.createdAt),
+  return Array.reduce(ops, initial, (bounds, op) => ({
+    createdAt: DateTime.min(bounds.createdAt, op.createdAt),
+    updatedAt: DateTime.max(bounds.updatedAt, op.createdAt),
   }));
 }
 

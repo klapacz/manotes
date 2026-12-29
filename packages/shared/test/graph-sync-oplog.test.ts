@@ -73,7 +73,7 @@ it("holds back a file introduction on a draft until its bytes are uploaded", asy
       yield* phone.sync.applyCommittedOps(yield* commitPending(laptop.sync));
       expect(calls).toEqual([recordId, recordId]);
 
-      const ops = yield* phone.graph.visibleEdits({
+      const ops = yield* phone.graph.visibleRecordOps({
         branchId: main,
         afterLocalSeq: 0,
         upToLocalSeq: 3,

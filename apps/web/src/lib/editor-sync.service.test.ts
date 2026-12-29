@@ -15,11 +15,11 @@ it("only saves editor updates when the branch provides a writer", async () => {
       const buffered = yield* OpLogSrcBuffered.make({
         branchId: OplogTables.BranchId.make("client:alpha"),
         base: {
-          visibleEdits: () => Effect.succeed([]),
+          visibleRecordOps: () => Effect.succeed([]),
           streamBatchMaxLocalSeq: () => Stream.empty,
         },
         baseLocalSeq: 0,
-        draftEdits: [],
+        draftOps: [],
       });
 
       const preview = yield* EditorSyncService.Service.make.pipe(Effect.provide(buffered.readOnly));

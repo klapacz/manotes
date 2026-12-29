@@ -49,7 +49,7 @@ describe("RecordRevisions", () => {
       makeEdit({ localSeq: 5, payload: new Uint8Array(), epochMs: t0 - 60_000 }),
     ];
 
-    const groups = RecordRevisions.groupEdits(edits, { gapMs: 5_000 });
+    const groups = RecordRevisions.groupRecordOps(edits, { gapMs: 5_000 });
     expect(groups).toHaveLength(3);
     expect(groups[0]!.firstLocalSeq).toBe(1);
     expect(groups[0]!.lastLocalSeq).toBe(2);

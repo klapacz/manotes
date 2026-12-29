@@ -61,7 +61,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
       return Array.filter(sourceOps, (id) => !targetOps.has(id));
     });
 
-    const visibleEdits = Effect.fn("OpGraph.visibleEdits")(function* (range: {
+    const visibleRecordOps = Effect.fn("OpGraph.visibleRecordOps")(function* (range: {
       readonly branchId: OplogTables.BranchId;
       readonly recordId?: Model.RecordId;
       readonly afterLocalSeq: number;
@@ -69,7 +69,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
     }) {
       if (range.afterLocalSeq >= range.upToLocalSeq) return [];
 
-      // Ordinary edits only add themselves. A fork or merge can also introduce older edits.
+      // A fork or merge can also introduce older operations.
       const crossesBranches = yield* opRepo.hasCrossBranchParent(
         Struct.pick(range, ["branchId", "afterLocalSeq", "upToLocalSeq"]),
       );
@@ -88,7 +88,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
 
       if (Equal.equals(beforeHeads, afterHeads)) return [];
 
-      // The cutoff applies to heads. A merge can reveal edits older than the checkpoint.
+      // The cutoff applies to heads. A merge can reveal operations older than the checkpoint.
       const opIds = yield* diff({ sourceHeads: afterHeads, targetHeads: beforeHeads });
 
       return yield* opRepo.findRecordOps({ opIds, recordId: range.recordId });
@@ -122,7 +122,7 @@ export class Service extends Context.Service<Service>()("OpGraph.Service", {
       return Option.some(op.id);
     }, db.transaction);
 
-    return { append, edit, upload, diff, visibleEdits, merge };
+    return { append, edit, upload, diff, visibleRecordOps, merge };
   }),
 }) {
   static readonly layer = Layer.effect(this, this.make).pipe(

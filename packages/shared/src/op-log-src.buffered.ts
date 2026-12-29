@@ -5,16 +5,16 @@ import { OpLogSrc } from "./op-log-src.service";
 import { OplogTables } from "./oplog.tables";
 
 export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
-  readonly base: Pick<OpLogSrc.Source, "visibleEdits" | "streamBatchMaxLocalSeq">;
+  readonly base: Pick<OpLogSrc.Source, "visibleRecordOps" | "streamBatchMaxLocalSeq">;
   readonly branchId: OplogTables.BranchId;
   readonly baseLocalSeq: number;
-  readonly draftEdits: ReadonlyArray<OplogTables.RecordOp>;
+  readonly draftOps: ReadonlyArray<OplogTables.RecordOp>;
 }) {
   const baseLocalSeq = input.baseLocalSeq;
 
-  // Only the temporary projection sees these positions. Draft edits can predate main's checkpoint.
-  const draft = Array.map(input.draftEdits, (edit, index) => ({
-    ...edit,
+  // Only the temporary projection sees these positions. Draft ops can predate main's checkpoint.
+  const draft = Array.map(input.draftOps, (op, index) => ({
+    ...op,
     localSeq: baseLocalSeq + index + 1,
   }));
 
@@ -57,13 +57,13 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
     return yield* append((localSeq) => ({ ...op, localSeq }));
   });
 
-  const visibleEdits = Effect.fn("OpLogSrcBuffered.visibleEdits")(function* (
+  const visibleRecordOps = Effect.fn("OpLogSrcBuffered.visibleRecordOps")(function* (
     range: OpLogSrc.Range,
   ) {
-    const baseEdits = yield* Boolean.match(range.afterLocalSeq < baseLocalSeq, {
+    const baseOps = yield* Boolean.match(range.afterLocalSeq < baseLocalSeq, {
       onFalse: () => Effect.succeed(Array.empty<OplogTables.RecordOp>()),
       onTrue: () => {
-        return input.base.visibleEdits({
+        return input.base.visibleRecordOps({
           recordId: range.recordId,
           afterLocalSeq: range.afterLocalSeq,
           upToLocalSeq: Math.min(range.upToLocalSeq, baseLocalSeq),
@@ -71,24 +71,24 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
       },
     });
 
-    if (range.upToLocalSeq <= baseLocalSeq) return baseEdits;
+    if (range.upToLocalSeq <= baseLocalSeq) return baseOps;
 
-    const matches = (edit: OplogTables.RecordOp) => {
+    const matches = (op: OplogTables.RecordOp) => {
       return (
-        (range.recordId === undefined || edit.recordId === range.recordId) &&
-        edit.localSeq > range.afterLocalSeq &&
-        edit.localSeq <= range.upToLocalSeq
+        (range.recordId === undefined || op.recordId === range.recordId) &&
+        op.localSeq > range.afterLocalSeq &&
+        op.localSeq <= range.upToLocalSeq
       );
     };
 
     const writes = yield* pendingWrites;
-    const newEdits = Array.filter(writes, matches);
+    const newOps = Array.filter(writes, matches);
 
-    if (range.afterLocalSeq >= draftEndLocalSeq) return newEdits;
+    if (range.afterLocalSeq >= draftEndLocalSeq) return newOps;
 
-    const draftEdits = Array.filter(draft, matches);
+    const draftOps = Array.filter(draft, matches);
 
-    return Array.flatten([baseEdits, draftEdits, newEdits]);
+    return Array.flatten([baseOps, draftOps, newOps]);
   });
 
   const streamBatchMaxLocalSeq = (batch: OpLogSrc.Batch) => {
@@ -116,7 +116,7 @@ export const make = Effect.fn("OpLogSrcBuffered.make")(function* (input: {
 
   const source = Layer.succeed(OpLogSrc.Service, {
     getMaxLocalSeq,
-    visibleEdits,
+    visibleRecordOps,
     streamBatchMaxLocalSeq,
   });
 

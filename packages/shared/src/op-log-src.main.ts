@@ -12,7 +12,7 @@ export const layer = Layer.effect(
 
     return OpLogSrc.Service.of({
       getMaxLocalSeq: () => opRepo.getMaxLocalSeq({ branchId }),
-      visibleEdits: (range) => graph.visibleEdits({ ...range, branchId }),
+      visibleRecordOps: (range) => graph.visibleRecordOps({ ...range, branchId }),
       streamBatchMaxLocalSeq: (batch) => opRepo.getBatchMaxLocalSeq({ ...batch, branchId }).stream,
     });
   }),

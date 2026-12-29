@@ -200,7 +200,7 @@ describe("ExecuteApi.editRecord", () => {
           ]);
         `);
 
-        const edits = yield* log.allVisibleEdits(RECORD_ID);
+        const edits = yield* log.allVisibleRecordOps(RECORD_ID);
         const record = yield* recordRepo.getById(RECORD_ID);
 
         const expected = `${dedent`
@@ -236,7 +236,7 @@ describe("ExecuteApi.editRecord", () => {
           await api.editRecord("${RECORD_ID}", [{ kind: "body.replace", text: "Beta", with: "Gamma" }]);
         `);
 
-        const edits = yield* log.allVisibleEdits(RECORD_ID);
+        const edits = yield* log.allVisibleRecordOps(RECORD_ID);
         const record = yield* recordRepo.getById(RECORD_ID);
 
         expect(edits).toHaveLength(3);
@@ -265,7 +265,7 @@ describe("ExecuteApi.editRecord", () => {
           ]);
         `);
 
-        const edits = yield* log.allVisibleEdits(RECORD_ID);
+        const edits = yield* log.allVisibleRecordOps(RECORD_ID);
         const markdown = markdownFromContent((yield* recordRepo.getById(RECORD_ID)).content);
 
         expect(edits).toHaveLength(3);
@@ -290,7 +290,7 @@ describe("ExecuteApi.editRecord", () => {
           ]);
         `);
 
-        expect(yield* log.allVisibleEdits(RECORD_ID)).toHaveLength(1);
+        expect(yield* log.allVisibleRecordOps(RECORD_ID)).toHaveLength(1);
         expect(markdownFromContent((yield* recordRepo.getById(RECORD_ID)).content)).toBe(
           `${INITIAL_MARKDOWN}\n`,
         );
@@ -316,7 +316,7 @@ describe("ExecuteApi.editRecord", () => {
 
         if (Result.isFailure(result)) expect(String(result.failure)).toMatch(/found 0/);
 
-        expect(yield* log.allVisibleEdits(RECORD_ID)).toHaveLength(1);
+        expect(yield* log.allVisibleRecordOps(RECORD_ID)).toHaveLength(1);
         expect(markdownFromContent((yield* recordRepo.getById(RECORD_ID)).content)).toBe(
           `${INITIAL_MARKDOWN}\n`,
         );
@@ -352,7 +352,7 @@ describe("ExecuteApi.editRecord", () => {
           ]);
         `);
 
-        const edits = yield* log.allVisibleEdits(RECORD_ID);
+        const edits = yield* log.allVisibleRecordOps(RECORD_ID);
         const record = yield* recordRepo.getById(RECORD_ID);
 
         expect(edits).toHaveLength(3);
@@ -428,7 +428,7 @@ describe("ExecuteApi prop operations", () => {
           ]),
         );
 
-        const updates = yield* log.allVisibleEdits(RECORD_ID);
+        const updates = yield* log.allVisibleRecordOps(RECORD_ID);
         expect(updates).toHaveLength(2);
         const doc = replay(updates.map((edit) => edit.payload));
 
@@ -484,7 +484,7 @@ describe("ExecuteApi prop operations", () => {
         const log = yield* OpLog.Service;
         const db = yield* DB.Service;
         expect(yield* opRepo.countPending()).toBe(3);
-        expect(yield* log.allVisibleEdits(RECORD_ID)).toHaveLength(4);
+        expect(yield* log.allVisibleRecordOps(RECORD_ID)).toHaveLength(4);
         expect((yield* records.getById(RECORD_ID)).content).toEqual(before.content);
         expect(
           yield* db.query(
@@ -579,7 +579,7 @@ describe("ExecuteApi.createRecord", () => {
         expect(record.date).toBe("2024-02-29");
         const markdown = "# Created\n\nSee [target](./target.md).\n\nNext.\n";
         expect(markdownFromContent(record.content)).toBe(markdown);
-        const updates = yield* log.allVisibleEdits(record.id);
+        const updates = yield* log.allVisibleRecordOps(record.id);
         expect(markdownAfterReplay(updates.map((edit) => edit.payload))).toBe(markdown);
         expect(yield* opRepo.find({ filter: { pending: true }, limit: 10 }).exec).toHaveLength(2);
       }),
@@ -660,7 +660,9 @@ describe("ExecuteApi.createRecord", () => {
 
         expect(yield* recordRepo.getById(RECORD_ID)).toEqual(before);
         expect(yield* opRepo.countPending()).toBe(1);
-        expect(yield* log.allVisibleEdits(Model.RecordId.make("unmaterialized"))).toHaveLength(1);
+        expect(yield* log.allVisibleRecordOps(Model.RecordId.make("unmaterialized"))).toHaveLength(
+          1,
+        );
       }),
     );
   });
@@ -716,7 +718,7 @@ describe("ExecuteApi.createRecord", () => {
           await api.editRecord(id, [{ kind: "preset_default.set", value: false }]);
         `);
 
-        const updates = yield* log.allVisibleEdits(Model.RecordId.make("inbox"));
+        const updates = yield* log.allVisibleRecordOps(Model.RecordId.make("inbox"));
         expect(updates).toHaveLength(3);
         const doc = replay(updates.map((edit) => edit.payload));
 

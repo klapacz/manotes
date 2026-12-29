@@ -807,7 +807,7 @@ describe("Archived builtin", () => {
           const definitions = yield* PropDef.Service;
           const log = yield* OpLog.Service;
           const records = yield* RecordRepo.Service;
-          expect(yield* log.allVisibleEdits()).toEqual([]);
+          expect(yield* log.allVisibleRecordOps()).toEqual([]);
           expect(yield* records.findById(BuiltinAttrs.archivedId)).toEqual(Option.none());
           expect(yield* records.findById(BuiltinAttrs.dateId)).toEqual(Option.none());
           const defs = definitions.listDefs();
@@ -916,7 +916,7 @@ describe("Archived builtin", () => {
             expect(formatIssue(createError)).toContain("Record IDs cannot start with builtin:");
           }
 
-          expect(yield* log.allVisibleEdits()).toEqual([]);
+          expect(yield* log.allVisibleRecordOps()).toEqual([]);
           expect(yield* records.findAllNotes().exec).toEqual([]);
 
           yield* writer.edit({
@@ -931,7 +931,7 @@ describe("Archived builtin", () => {
               Query.select({ id: Tables.records.id }).pipe(Query.from(Tables.records)),
             )).map((row) => row.id),
           ).toEqual(["ordinary"]);
-          expect(yield* log.allVisibleEdits()).toHaveLength(1);
+          expect(yield* log.allVisibleRecordOps()).toHaveLength(1);
           expect(
             yield* db.query(
               Query.select({

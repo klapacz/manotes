@@ -21,7 +21,7 @@ export function Root(props: ComponentProps<"section">) {
 
     return OpLog.Service.useSync((log) => log.streamForRecord(id)).pipe(
       Stream.unwrap,
-      Stream.mapEffect((edits) => RecordRevisions.reconstruct(edits)),
+      Stream.mapEffect((ops) => RecordRevisions.reconstruct(ops)),
     );
   });
 
@@ -139,9 +139,9 @@ function RevisionDivider(props: { revision: RecordRevision }) {
         {RecordFormat.formatGroupLabel(toLocalDateString(end()))}
         <span class="ml-2 tabular-nums">{DateTime.formatLocal(end(), { timeStyle: "short" })}</span>
       </time>
-      <Show when={props.revision.editCount > 1}>
+      <Show when={props.revision.opCount > 1}>
         <span aria-hidden="true">·</span>
-        <span class="shrink-0">{props.revision.editCount} updates</span>
+        <span class="shrink-0">{props.revision.opCount} updates</span>
       </Show>
       <span class="h-px flex-1 bg-border-subtle" />
     </div>

@@ -17,13 +17,13 @@ export type Batch = {
 
 type Graph = typeof OpGraph.Service.Service;
 
-type VisibleEditsError = Effect.Error<ReturnType<Graph["visibleEdits"]>>;
+type VisibleRecordOpsError = Effect.Error<ReturnType<Graph["visibleRecordOps"]>>;
 
 export type Source = {
   readonly getMaxLocalSeq: () => EffectDB.ReadResult<number>;
-  readonly visibleEdits: (
+  readonly visibleRecordOps: (
     range: Range,
-  ) => Effect.Effect<ReadonlyArray<OplogTables.RecordOp>, VisibleEditsError>;
+  ) => Effect.Effect<ReadonlyArray<OplogTables.RecordOp>, VisibleRecordOpsError>;
   readonly streamBatchMaxLocalSeq: (batch: Batch) => EffectDB.ReadResult<number>["stream"];
 };
 

@@ -53,8 +53,8 @@ export class Service extends Context.Service<Service>()("EditorSyncService.Servi
 
       yield* updates.pipe(
         Stream.flattenIterable,
-        Stream.runForEach((edit) => {
-          return Effect.sync(() => Y.applyUpdate(doc, edit.payload, REMOTE_ORIGIN));
+        Stream.runForEach((op) => {
+          return Effect.sync(() => Y.applyUpdate(doc, op.payload, REMOTE_ORIGIN));
         }),
       );
     });

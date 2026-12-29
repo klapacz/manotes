@@ -293,7 +293,7 @@ describe("operation parents and branch heads", () => {
           text: "Y",
           lastAppliedLocalSeq: mergeSeq,
         });
-        expect((yield* log.allVisibleEdits()).map((edit) => edit.id)).toEqual([
+        expect((yield* log.allVisibleRecordOps()).map((edit) => edit.id)).toEqual([
           a.id,
           x.id,
           y.id,
@@ -357,35 +357,35 @@ describe("operation parents and branch heads", () => {
 
         // Read both checkpoints after the branch has advanced past the first merge.
         expect(
-          yield* graph.visibleEdits({
+          yield* graph.visibleRecordOps({
             branchId: main,
             afterLocalSeq: d.localSeq,
             upToLocalSeq: firstMerge,
           }),
         ).toEqual([x, y]);
         expect(
-          yield* graph.visibleEdits({
+          yield* graph.visibleRecordOps({
             branchId: main,
             afterLocalSeq: firstMerge,
             upToLocalSeq: secondMerge,
           }),
         ).toEqual([z]);
         expect(
-          yield* graph.visibleEdits({
+          yield* graph.visibleRecordOps({
             branchId: main,
             afterLocalSeq: 0,
             upToLocalSeq: firstMerge,
           }),
         ).toEqual([a, b, x, y, d]);
         expect(
-          yield* graph.visibleEdits({
+          yield* graph.visibleRecordOps({
             branchId: draft,
             afterLocalSeq: 0,
             upToLocalSeq: x.localSeq,
           }),
         ).toEqual([a, b, x]);
         expect(
-          yield* graph.visibleEdits({
+          yield* graph.visibleRecordOps({
             branchId: draft,
             afterLocalSeq: z.localSeq,
             upToLocalSeq: secondMerge,
@@ -444,7 +444,7 @@ describe("operation parents and branch heads", () => {
 
         expect(yield* parents.find(mergeId)).toEqual([b.id, c.id, d.id]);
         expect(
-          yield* graph.visibleEdits({
+          yield* graph.visibleRecordOps({
             branchId: main,
             afterLocalSeq: d.localSeq,
             upToLocalSeq: yield* opRepo.getMaxLocalSeq().exec,
@@ -581,7 +581,7 @@ describe("operation parents and branch heads", () => {
         expect(heads).toHaveLength(roots.length);
         expect(yield* opRepo.history({ heads })).toEqual(roots.map((op) => op.id));
 
-        const visible = yield* graph.visibleEdits({
+        const visible = yield* graph.visibleRecordOps({
           branchId: main,
           afterLocalSeq: 0,
           upToLocalSeq: yield* opRepo.getMaxLocalSeq().exec,
@@ -698,8 +698,8 @@ describe("oplog/projection split and buffered OpLog", () => {
         expect(mergeSeq).toBe(edit.localSeq + 2);
         yield* materializer.catchUp();
         expect(yield* checkpoint.getLastAppliedLocalSeq()).toBe(mergeSeq);
-        expect(yield* log.allVisibleEdits(recordId)).toEqual([edit]);
-        expect(yield* log.allVisibleEdits()).toEqual([edit]);
+        expect(yield* log.allVisibleRecordOps(recordId)).toEqual([edit]);
+        expect(yield* log.allVisibleRecordOps()).toEqual([edit]);
         expect(yield* opRepo.countPending()).toBe(3);
 
         const mainEdits = { branchId: OpGraph.mainBranchId, tag: "edit" } as const;
@@ -953,10 +953,10 @@ describe("oplog/projection split and buffered OpLog", () => {
           expect((yield* records.getById(recordId)).text).toBe("Draft");
           expect(yield* OpLogWriter.isWritable).toBe(false);
           expect(yield* Effect.flip(OpLogWriter.require)).toBeInstanceOf(OpLogWriter.ReadOnlyError);
-          expect(yield* log.allVisibleEdits()).toHaveLength(2);
+          expect(yield* log.allVisibleRecordOps()).toHaveLength(2);
         }).pipe(Effect.setContext(services));
 
-        expect(yield* log.allVisibleEdits(recordId)).toEqual([]);
+        expect(yield* log.allVisibleRecordOps(recordId)).toEqual([]);
         expect(yield* Stream.runHead(preview.dirty)).toEqual(Option.some(true));
       }),
     );
@@ -1131,7 +1131,7 @@ describe("oplog/projection split and buffered OpLog", () => {
           ]);
         `,
         );
-        expect(yield* log.allVisibleEdits()).toEqual([]);
+        expect(yield* log.allVisibleRecordOps()).toEqual([]);
         const firstHeads = yield* opRepo.findHeads({ branchId });
         expect(firstHeads).toHaveLength(1);
 
@@ -1243,8 +1243,8 @@ describe("oplog/projection split and buffered OpLog", () => {
           payload: encodeParagraph("Alpha"),
         });
 
-        expect(yield* alpha.log.allVisibleEdits()).toEqual([edit]);
-        expect(yield* beta.log.allVisibleEdits()).toEqual([]);
+        expect(yield* alpha.log.allVisibleRecordOps()).toEqual([edit]);
+        expect(yield* beta.log.allVisibleRecordOps()).toEqual([]);
       }),
     );
   });
@@ -1274,7 +1274,7 @@ describe("oplog/projection split and buffered OpLog", () => {
 
         const baseLocalSeq = yield* log.getMaxLocalSeq().exec;
 
-        const draftEdits = yield* graph.visibleEdits({
+        const draftOps = yield* graph.visibleRecordOps({
           branchId,
           afterLocalSeq: 0,
           upToLocalSeq: previous.localSeq,
@@ -1284,7 +1284,7 @@ describe("oplog/projection split and buffered OpLog", () => {
           base: log,
           branchId,
           baseLocalSeq,
-          draftEdits,
+          draftOps,
         });
 
         yield* Effect.gen(function* () {
@@ -1338,9 +1338,9 @@ describe("oplog/projection split and buffered OpLog", () => {
           expect(created.branchId).toBe(branchId);
           const history = Option.getOrThrow(yield* Stream.runHead(revisions));
           expect(history.map((edit) => edit.id)).toEqual([main.id, previous.id, created.id]);
-          const visible = yield* log.visibleEdits({ afterLocalSeq: 0, upToLocalSeq });
+          const visible = yield* log.visibleRecordOps({ afterLocalSeq: 0, upToLocalSeq });
           expect(visible.map((edit) => edit.id)).toEqual([main.id, previous.id, created.id]);
-          expect(yield* log.visibleEdits({ afterLocalSeq: draftEnd, upToLocalSeq })).toEqual([
+          expect(yield* log.visibleRecordOps({ afterLocalSeq: draftEnd, upToLocalSeq })).toEqual([
             created,
           ]);
         }).pipe(Effect.provide(buffered.writable));
