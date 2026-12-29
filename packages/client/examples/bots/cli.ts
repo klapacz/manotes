@@ -1,6 +1,7 @@
 import { isAbsolute } from "node:path";
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Manotes } from "@manotes/client";
+import { ClientRelay } from "@manotes/client/relay";
 import { Console, Effect, Schema } from "effect";
 import { Argument, Command, Flag, GlobalFlag, Primitive, Prompt } from "effect/cli";
 import { FetchHttpClient } from "effect/http";
@@ -19,9 +20,8 @@ const setupCommand = Command.make(
   "setup",
   {},
   Effect.fn("Bots.setup")(function* () {
-    const graph = yield* Graph;
-    const manotes = yield* Manotes.Service.make({ graph });
-    yield* BotSetup.run(manotes, "setup");
+    const { manotes } = yield* connect;
+    yield* BotSetup.run(manotes, BotSetup.Mode.Setup());
     yield* Console.log("Bot setup complete.");
   }),
 ).pipe(Command.withDescription("Create missing bot definitions and validate existing ones."));
@@ -37,7 +37,12 @@ const newCommand = Command.make(
   },
   Effect.fn("Bots.new")(function* ({ name, path }) {
     yield* Primitive.Path("directory").parse(path);
-    const { graph, manotes, definitions } = yield* connect;
+    const { graph, manotes } = yield* connect;
+
+    const definitions = yield* BotSetup.run(
+      manotes,
+      BotSetup.Mode.Lookup({ target: ClientRelay.targets.client }),
+    );
 
     yield* manotes.atomic({
       run: createBot,
@@ -51,35 +56,40 @@ const newCommand = Command.make(
 const syncCommand = Command.make(
   "sync",
   {
+    target: Flag.Literals("target", ["main", "client"]).pipe(
+      Flag.withDescription(
+        "Main reads merged changes only. Client also includes this client's pending edits.",
+      ),
+    ),
     yes: Flag.Boolean("yes").pipe(
       Flag.withDefault(false),
       Flag.withDescription("Apply all changes without prompting."),
     ),
   },
-  Effect.fn("Bots.syncCommand")(function* ({ yes }) {
-    const { manotes, definitions } = yield* connect;
+  Effect.fn("Bots.syncCommand")(function* ({ target, yes }) {
+    const { manotes } = yield* connect;
+    const instructions = yield* listInstructions(manotes, ClientRelay.targets[target]);
 
-    const instructions = yield* listInstructions(manotes, definitions);
-    yield* sync(instructions, yes ? Effect.succeed(true) : confirm);
+    yield* sync(instructions, yes ? Effect.succeed(true) : confirm(target));
   }),
-).pipe(Command.withDescription("Sync all instructions, including pending edits, to AGENTS.md."));
+).pipe(Command.withDescription("Sync instructions from the selected target to AGENTS.md."));
 
 const connect = Effect.gen(function* () {
   const graph = yield* Graph;
   const manotes = yield* Manotes.Service.make({ graph });
-  const definitions = yield* BotSetup.run(manotes, "lookup");
 
-  return { graph, manotes, definitions };
+  return { graph, manotes };
 });
 
-const confirm = Effect.gen(function* () {
+const confirm = Effect.fnUntraced(function* (target: "main" | "client") {
   if (!process.stdin.isTTY) {
     return yield* Effect.fail(new Error("Run interactively to confirm, or use --yes."));
   }
 
-  return yield* Prompt.run(
-    Prompt.Confirm({ message: "Write these files, including pending edits?", initial: false }),
-  );
+  const pending = target === "client" ? ", including pending edits" : "";
+  const message = `Write these files from ${target}${pending}?`;
+
+  return yield* Prompt.run(Prompt.Confirm({ message, initial: false }));
 });
 
 const bots = Command.make("bots").pipe(

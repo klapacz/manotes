@@ -1,18 +1,27 @@
 import { randomUUID } from "node:crypto";
 import * as Api from "@manotes/api";
+import { McpRelay } from "@manotes/api/mcp/relay";
 import type { Manotes } from "@manotes/client";
 import * as Model from "@manotes/model";
-import { Array, Effect, Option, Predicate, Record, Schema } from "effect";
+import { Array, Data, Effect, Option, Predicate, Record, Schema } from "effect";
 
 const expr = Model.makeTargetFilterExpr;
 
 const archivedId = Model.RecordId.make("builtin:archived");
 
+export type Mode = Data.TaggedEnum<{
+  Setup: {};
+  Lookup: { readonly target: McpRelay.Target };
+}>;
+
+export const Mode = Data.taggedEnum<Mode>();
+
 export const run = Effect.fn("BotSetup.run")(function* (
   manotes: typeof Manotes.Service.Service,
-  mode: "setup" | "lookup",
+  mode: Mode,
 ) {
   const records = yield* manotes.atomic({
+    target: Predicate.isTagged(mode, "Lookup") ? mode.target : McpRelay.client,
     input: {
       filter: [
         expr.or({
@@ -34,7 +43,13 @@ export const run = Effect.fn("BotSetup.run")(function* (
   const creates: { title: string; init: Api.CreateInit }[] = [];
 
   function queue(title: string, init: Api.CreateInit) {
-    if (mode === "lookup") return Effect.fail(new Error("Run bots setup first."));
+    if (Predicate.isTagged(mode, "Lookup")) {
+      if (McpRelay.Target.guards.main(mode.target)) {
+        return Effect.fail(new Error("Run bots setup and merge the changes into main first."));
+      }
+
+      return Effect.fail(new Error("Run bots setup first."));
+    }
 
     // Later definitions reference this ID before we send the batch.
     const id = Model.RecordId.make(randomUUID());

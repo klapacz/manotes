@@ -1,5 +1,6 @@
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import * as Api from "@manotes/api";
+import { McpRelay } from "@manotes/api/mcp/relay";
 import * as Model from "@manotes/model";
 import { DB } from "@manotes/shared/db.service";
 import { ExecuteApi } from "@manotes/shared/execute-api";
@@ -38,7 +39,7 @@ const client = Effect.gen(function* () {
 const setup = Effect.gen(function* () {
   const manotes = yield* client;
 
-  return yield* BotSetup.run(manotes, "setup");
+  return yield* BotSetup.run(manotes, BotSetup.Mode.Setup());
 });
 
 describe("bots setup", () => {
@@ -47,11 +48,11 @@ describe("bots setup", () => {
       Effect.gen(function* () {
         const manotes = yield* client;
         const atomic = vi.spyOn(manotes, "atomic");
-        const first = yield* BotSetup.run(manotes, "setup");
+        const first = yield* BotSetup.run(manotes, BotSetup.Mode.Setup());
         expect(atomic).toHaveBeenCalledTimes(2);
 
         atomic.mockClear();
-        const second = yield* BotSetup.run(manotes, "setup");
+        const second = yield* BotSetup.run(manotes, BotSetup.Mode.Setup());
         expect(atomic).toHaveBeenCalledOnce();
         expect(second).toEqual(first);
       }),
@@ -63,11 +64,20 @@ describe("bots setup", () => {
       Effect.gen(function* () {
         const manotes = yield* client;
         const atomic = vi.spyOn(manotes, "atomic");
-        const error = yield* Effect.flip(BotSetup.run(manotes, "lookup"));
+
+        const error = yield* Effect.flip(
+          BotSetup.run(manotes, BotSetup.Mode.Lookup({ target: McpRelay.client })),
+        );
+
         expect(error.message).toContain("Run bots setup");
         expect(atomic).toHaveBeenCalledOnce();
-        const first = yield* BotSetup.run(manotes, "setup");
-        const lookup = yield* BotSetup.run(manotes, "lookup");
+        const first = yield* BotSetup.run(manotes, BotSetup.Mode.Setup());
+
+        const lookup = yield* BotSetup.run(
+          manotes,
+          BotSetup.Mode.Lookup({ target: McpRelay.client }),
+        );
+
         expect(lookup).toEqual(first);
       }),
     );
@@ -129,7 +139,7 @@ describe("bots setup", () => {
         `);
         const manotes = yield* client;
         const atomic = vi.spyOn(manotes, "atomic");
-        const error = yield* Effect.flip(BotSetup.run(manotes, "setup"));
+        const error = yield* Effect.flip(BotSetup.run(manotes, BotSetup.Mode.Setup()));
         expect(error.message).toContain("Invalid Path");
         expect(atomic).toHaveBeenCalledOnce();
       }),
@@ -138,11 +148,26 @@ describe("bots setup", () => {
 });
 
 describe("listInstructions", () => {
+  it.each([McpRelay.main, McpRelay.client])(
+    "reads definitions and instructions from $_tag",
+    async (target) => {
+      await run(
+        Effect.gen(function* () {
+          yield* setup;
+          const manotes = yield* client;
+          const atomic = vi.spyOn(manotes, "atomic");
+          yield* listInstructions(manotes, target);
+          expect(atomic.mock.calls.map(([options]) => options.target)).toEqual([target, target]);
+        }),
+      );
+    },
+  );
+
   it("fails locally when instructions have no Bot link", async () => {
     await run(
       Effect.gen(function* () {
         const manotes = yield* client;
-        const definitions = yield* BotSetup.run(manotes, "setup");
+        const definitions = yield* BotSetup.run(manotes, BotSetup.Mode.Setup());
         const api = yield* ExecuteApi.makeApi();
 
         yield* Effect.promise((signal) => {
@@ -160,7 +185,7 @@ describe("listInstructions", () => {
           );
         });
 
-        const error = yield* Effect.flip(listInstructions(manotes, definitions));
+        const error = yield* Effect.flip(listInstructions(manotes, McpRelay.client));
         expect(error.message).toContain("Missing or invalid Bot link on Unlinked");
       }),
     );
@@ -195,7 +220,7 @@ describe("bots new", () => {
         expect(instructions.markdown).toContain(bot.id);
 
         const manotes = yield* client;
-        const files = yield* listInstructions(manotes, definitions);
+        const files = yield* listInstructions(manotes, McpRelay.client);
 
         expect(files).toEqual([{ title: name, path, markdown: instructions.markdown }]);
 

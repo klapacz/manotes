@@ -1,19 +1,22 @@
 import * as Api from "@manotes/api";
+import type { McpRelay } from "@manotes/api/mcp/relay";
 import type { Manotes } from "@manotes/client";
 import * as Model from "@manotes/model";
 import { Console, Effect, FileSystem, Match, Path, Predicate, Schema } from "effect";
-import type { Definitions } from "./setup.ts";
+import { BotSetup } from "./setup.ts";
 
 const expr = Model.makeTargetFilterExpr;
 
 export const listInstructions = Effect.fn("Bots.listInstructions")(function* (
   manotes: typeof Manotes.Service.Service,
-  definitions: Definitions,
+  target: McpRelay.Target,
 ) {
+  const definitions = yield* BotSetup.run(manotes, BotSetup.Mode.Lookup({ target }));
   const archived = Model.RecordId.make("builtin:archived");
   const kind = Model.PropValue.cases.enum.make({ val: definitions.instructions });
 
   const records = yield* manotes.atomic({
+    target,
     input: {
       filter: [
         expr.cmp({ val: ["_tag", "=", "note"] }),

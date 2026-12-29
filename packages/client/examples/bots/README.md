@@ -7,13 +7,13 @@ From the repo root, install with `nix profile add .#bots` or try
 `inputs.manotes.packages.${pkgs.stdenv.hostPlatform.system}.bots` to `home.packages`.
 
 [Connect the Manotes CLI](../../../../README.md#cli-with-nix) and keep a Manotes
-device with title filter support connected. The default saved graph is `manotes`.
+device with target support connected. The default saved graph is `manotes`.
 Pass `--graph NAME` before or after a subcommand to choose another graph.
 
 ```sh
 bots setup
 bots new "Research Assistant" --path /Users/kornel/.local/share/bots/research
-bots sync
+bots sync --target client
 ```
 
 1. `setup` checks the properties, Kind options, Instructions rule and Bots preset.
@@ -22,13 +22,15 @@ bots sync
    and follow **Instructions** to edit its role and memory instructions. **Memory**
    opens the bot's notes. Use an absolute directory for `--path` and the Path
    property. Replace `/Users/kornel` with your home directory.
-3. `sync` lists changes for all unarchived Instructions pages and asks once before
-   writing. Pass `--yes` to skip confirmation. It creates missing directories and
-   writes each page's Markdown to `AGENTS.md` in its Path directory.
+3. `sync` requires `--target`. Use `bots sync --target client` to include this
+   client's pending edits. Use `bots sync --target main` for merged changes only.
+   Merge the changes from `setup` and `new` in Review before syncing a new bot from main.
 
-Changes from `setup` and `new` are pending in Review. **Sync includes this client's
-pending edits and overwrites local edits.** It skips unchanged files and pages
-without a Path. It never deletes old files.
+Sync lists changes for all unarchived Instructions pages and asks once before
+writing. Pass `--yes` to skip confirmation. It creates missing directories and
+writes each page's Markdown to `AGENTS.md` in its Path directory.
+**Sync overwrites local edits.** It skips unchanged files and pages without a
+Path. It never deletes old files.
 
 For development, run `vp run --no-cache @manotes/client#build` in the dev shell,
 then use `node packages/client/examples/bots/cli.ts` in place of `bots`.
