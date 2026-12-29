@@ -218,11 +218,15 @@ describe("bots new", () => {
         assert(bot && instructions);
         expect(bot.markdown).toContain(`(./${instructions.id}.md)`);
         expect(instructions.markdown).toContain(bot.id);
+        expect(instructions.markdown).toContain(instructions.id);
+        expect(instructions.markdown).toContain("bots-cli");
 
         const manotes = yield* client;
         const files = yield* listInstructions(manotes, McpRelay.client);
 
-        expect(files).toEqual([{ title: name, path, markdown: instructions.markdown }]);
+        expect(files).toEqual([
+          { botId: bot.id, title: name, path, markdown: instructions.markdown },
+        ]);
 
         const props = instructions.props.groups[0]?.props;
         const link = props?.find((entry) => entry.propId === definitions.botLink);
