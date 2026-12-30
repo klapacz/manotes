@@ -55,118 +55,116 @@ export function Root(props: { recordId: Model.RecordId; attrs: Snapshot }) {
   });
 
   return (
-    <div class="px-4 pb-4">
-      <Surface.Root highlighted={focus.highlightWithin()}>
-        <Surface.Header>AGENT</Surface.Header>
-        <DescriptionList.Root>
-          <DescriptionList.Row>
-            <DescriptionList.Term>Access</DescriptionList.Term>
-            <DescriptionList.Details>
-              <ClientAccess.Link clientId={props.recordId} access={props.attrs.client_access} />
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-          <DescriptionList.Row>
-            <DescriptionList.Term>Key</DescriptionList.Term>
-            <DescriptionList.Details>
-              <Show
-                when={encodedKey()}
-                fallback={<span class="block py-1 text-fg-subtle">Missing key</span>}
-              >
-                {(key) => (
-                  <div class="flex items-center gap-2">
-                    <span class="truncate font-mono text-xs text-fg-subtle">{maskKey(key())}</span>
-                    <Button variant="ghost" size="xs" onClick={() => copyText(key(), "Key copied")}>
-                      Copy
-                    </Button>
-                  </div>
-                )}
-              </Show>
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-          <DescriptionList.Row>
-            <DescriptionList.Term>MCP URL</DescriptionList.Term>
-            <DescriptionList.Details>
-              <Show
-                when={mcpUrl()}
-                fallback={<span class="block py-1 text-fg-subtle">Sync graph to enable MCP</span>}
-              >
-                {(url) => (
-                  <div class="flex items-center gap-2">
-                    <span class="truncate font-mono text-xs text-fg-subtle">{url()}</span>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => copyText(url(), "MCP URL copied")}
-                    >
-                      Copy
-                    </Button>
-                  </div>
-                )}
-              </Show>
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-          <Show when={encodedKey()}>
-            {(key) => (
-              <DescriptionList.Row>
-                <DescriptionList.Term>Install</DescriptionList.Term>
-                <DescriptionList.Details>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      disabled={skillDownload().waiting}
-                      onClick={() => downloadSkill(key())}
-                    >
-                      Download skill (claude.ai)
-                    </Button>
-                    <Show when={mcpUrl()}>
-                      {(url) => (
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          disabled={pluginDownload().waiting}
-                          onClick={() => downloadPlugin({ encodedKey: key(), mcpUrl: url() })}
-                        >
-                          Download plugin (Claude Code, Codex, Gemini CLI, Cursor)
-                        </Button>
-                      )}
-                    </Show>
-                    <Show when={relayUrl()}>
-                      {(url) => (
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          onClick={() => {
-                            const alias =
-                              graph()
-                                .record.displayName.trim()
-                                .toLowerCase()
-                                .replace(/[^a-z0-9]+/g, "-")
-                                .replace(/^-|-$/g, "") || "graph";
+    <Surface.Root highlighted={focus.highlightWithin()}>
+      <Surface.Header>AGENT</Surface.Header>
+      <DescriptionList.Root>
+        <DescriptionList.Row>
+          <DescriptionList.Term>Access</DescriptionList.Term>
+          <DescriptionList.Details>
+            <ClientAccess.Link clientId={props.recordId} access={props.attrs.client_access} />
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+        <DescriptionList.Row>
+          <DescriptionList.Term>Key</DescriptionList.Term>
+          <DescriptionList.Details>
+            <Show
+              when={encodedKey()}
+              fallback={<span class="block py-1 text-fg-subtle">Missing key</span>}
+            >
+              {(key) => (
+                <div class="flex items-center gap-2">
+                  <span class="truncate font-mono text-xs text-fg-subtle">{maskKey(key())}</span>
+                  <Button variant="ghost" size="xs" onClick={() => copyText(key(), "Key copied")}>
+                    Copy
+                  </Button>
+                </div>
+              )}
+            </Show>
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+        <DescriptionList.Row>
+          <DescriptionList.Term>MCP URL</DescriptionList.Term>
+          <DescriptionList.Details>
+            <Show
+              when={mcpUrl()}
+              fallback={<span class="block py-1 text-fg-subtle">Sync graph to enable MCP</span>}
+            >
+              {(url) => (
+                <div class="flex items-center gap-2">
+                  <span class="truncate font-mono text-xs text-fg-subtle">{url()}</span>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => copyText(url(), "MCP URL copied")}
+                  >
+                    Copy
+                  </Button>
+                </div>
+              )}
+            </Show>
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+        <Show when={encodedKey()}>
+          {(key) => (
+            <DescriptionList.Row>
+              <DescriptionList.Term>Install</DescriptionList.Term>
+              <DescriptionList.Details>
+                <div class="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={skillDownload().waiting}
+                    onClick={() => downloadSkill(key())}
+                  >
+                    Download skill (claude.ai)
+                  </Button>
+                  <Show when={mcpUrl()}>
+                    {(url) => (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        disabled={pluginDownload().waiting}
+                        onClick={() => downloadPlugin({ encodedKey: key(), mcpUrl: url() })}
+                      >
+                        Download plugin (Claude Code, Codex, Gemini CLI, Cursor)
+                      </Button>
+                    )}
+                  </Show>
+                  <Show when={relayUrl()}>
+                    {(url) => (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={() => {
+                          const alias =
+                            graph()
+                              .record.displayName.trim()
+                              .toLowerCase()
+                              .replace(/[^a-z0-9]+/g, "-")
+                              .replace(/^-|-$/g, "") || "graph";
 
-                            copyText(
-                              [
-                                " manotes add",
-                                shellQuote(alias),
-                                `--url ${shellQuote(url())}`,
-                                `--key ${shellQuote(key())}`,
-                              ].join(" "),
-                              "CLI command copied",
-                            );
-                          }}
-                        >
-                          Copy CLI setup
-                        </Button>
-                      )}
-                    </Show>
-                  </div>
-                </DescriptionList.Details>
-              </DescriptionList.Row>
-            )}
-          </Show>
-        </DescriptionList.Root>
-      </Surface.Root>
-    </div>
+                          copyText(
+                            [
+                              " manotes add",
+                              shellQuote(alias),
+                              `--url ${shellQuote(url())}`,
+                              `--key ${shellQuote(key())}`,
+                            ].join(" "),
+                            "CLI command copied",
+                          );
+                        }}
+                      >
+                        Copy CLI setup
+                      </Button>
+                    )}
+                  </Show>
+                </div>
+              </DescriptionList.Details>
+            </DescriptionList.Row>
+          )}
+        </Show>
+      </DescriptionList.Root>
+    </Surface.Root>
   );
 }
 

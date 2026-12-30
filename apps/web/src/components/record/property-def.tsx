@@ -96,141 +96,135 @@ export function Root(props: {
   };
 
   return (
-    <div class="px-4 pb-4">
-      <Surface.Root highlighted={focus.highlightWithin()}>
-        <Surface.Header>PROPERTY</Surface.Header>
-        <DescriptionList.Root>
-          <DescriptionList.Row>
-            <DescriptionList.Term>Value kind</DescriptionList.Term>
-            <DescriptionList.Details class="flex flex-col items-start">
-              <Picker.Root label="Value kind">
-                <Picker.Trigger variant="ghost" size="xs" disabled={mutation().waiting}>
-                  {RecordFormat.propTypeLabel(props.attrs.prop_type)}
+    <Surface.Root highlighted={focus.highlightWithin()}>
+      <Surface.Header>PROPERTY</Surface.Header>
+      <DescriptionList.Root>
+        <DescriptionList.Row>
+          <DescriptionList.Term>Value kind</DescriptionList.Term>
+          <DescriptionList.Details class="flex flex-col items-start">
+            <Picker.Root label="Value kind">
+              <Picker.Trigger variant="ghost" size="xs" disabled={mutation().waiting}>
+                {RecordFormat.propTypeLabel(props.attrs.prop_type)}
+              </Picker.Trigger>
+              <Picker.Content>
+                {(close) => (
+                  <Picker.Query<(typeof typeChoices)[number]>
+                    label="Value kind"
+                    query={MenuQuery.choices(() => typeChoices)}
+                    selected={props.attrs.prop_type}
+                    onSelect={(choice) => {
+                      change(Change.Type({ type: choice.value }));
+                      close();
+                    }}
+                  />
+                )}
+              </Picker.Content>
+            </Picker.Root>
+            <Button
+              variant="ghost"
+              size="xs"
+              class="text-fg-subtle hover:text-fg"
+              onClick={openInvalid}
+            >
+              Show violations
+            </Button>
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+        <DescriptionList.Row>
+          <DescriptionList.Term>Default</DescriptionList.Term>
+          <DescriptionList.Details>
+            <ButtonGroup.Root aria-label="Default value and actions">
+              <Picker.Root label="Default value">
+                <Picker.Trigger
+                  variant="ghost"
+                  size="xs"
+                  aria-invalid={Attrs.ValueState.$is("Invalid")(defaultState()) ? "true" : "false"}
+                  intent={Attrs.ValueState.$is("Invalid")(defaultState()) ? "error" : undefined}
+                  disabled={!editableType() || mutation().waiting}
+                >
+                  <PropPicker.StateLabel state={defaultState()} />
                 </Picker.Trigger>
                 <Picker.Content>
                   {(close) => (
-                    <Picker.Query<(typeof typeChoices)[number]>
-                      label="Value kind"
-                      query={MenuQuery.choices(() => typeChoices)}
-                      selected={props.attrs.prop_type}
-                      onSelect={(choice) => {
-                        change(Change.Type({ type: choice.value }));
-                        close();
-                      }}
-                    />
+                    <Show when={editableType()}>
+                      {(type) => (
+                        <PropPicker.Value
+                          propId={props.recordId}
+                          label="Default value"
+                          type={type()}
+                          targets={
+                            props.attrs.prop_type === "link" ? props.attrs.prop_targets : undefined
+                          }
+                          defaultValue={Option.none()}
+                          state={defaultState()}
+                          disabled={mutation().waiting}
+                          onChange={(value) => {
+                            change(Change.Default({ value: Option.some(value) }));
+                            close();
+                          }}
+                          onOpenRecord={(id) => close(() => openRecord(id))}
+                        >
+                          {(items) => (
+                            <CommandList>
+                              <CommandScroll>{items}</CommandScroll>
+                              <PropPicker.Invalid state={defaultState()} />
+                              <Picker.Footer>
+                                <Picker.Clear
+                                  disabled={!props.attrs.prop_default || mutation().waiting}
+                                  onSelect={() => {
+                                    change(Change.Default({ value: Option.none() }));
+                                    close();
+                                  }}
+                                />
+                              </Picker.Footer>
+                            </CommandList>
+                          )}
+                        </PropPicker.Value>
+                      )}
+                    </Show>
                   )}
                 </Picker.Content>
               </Picker.Root>
-              <Button
-                variant="ghost"
-                size="xs"
-                class="text-fg-subtle hover:text-fg"
-                onClick={openInvalid}
-              >
-                Show violations
-              </Button>
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-          <DescriptionList.Row>
-            <DescriptionList.Term>Default</DescriptionList.Term>
-            <DescriptionList.Details>
-              <ButtonGroup.Root aria-label="Default value and actions">
-                <Picker.Root label="Default value">
-                  <Picker.Trigger
+              <Show when={defaultLink()}>
+                {(id) => (
+                  <Button
+                    as={RecordLink}
+                    id={id()}
                     variant="ghost"
-                    size="xs"
-                    aria-invalid={
-                      Attrs.ValueState.$is("Invalid")(defaultState()) ? "true" : "false"
-                    }
-                    intent={Attrs.ValueState.$is("Invalid")(defaultState()) ? "error" : undefined}
-                    disabled={!editableType() || mutation().waiting}
+                    size="icon-xs"
+                    aria-label="Open default reference"
                   >
-                    <PropPicker.StateLabel state={defaultState()} />
-                  </Picker.Trigger>
-                  <Picker.Content>
-                    {(close) => (
-                      <Show when={editableType()}>
-                        {(type) => (
-                          <PropPicker.Value
-                            propId={props.recordId}
-                            label="Default value"
-                            type={type()}
-                            targets={
-                              props.attrs.prop_type === "link"
-                                ? props.attrs.prop_targets
-                                : undefined
-                            }
-                            defaultValue={Option.none()}
-                            state={defaultState()}
-                            disabled={mutation().waiting}
-                            onChange={(value) => {
-                              change(Change.Default({ value: Option.some(value) }));
-                              close();
-                            }}
-                            onOpenRecord={(id) => close(() => openRecord(id))}
-                          >
-                            {(items) => (
-                              <CommandList>
-                                <CommandScroll>{items}</CommandScroll>
-                                <PropPicker.Invalid state={defaultState()} />
-                                <Picker.Footer>
-                                  <Picker.Clear
-                                    disabled={!props.attrs.prop_default || mutation().waiting}
-                                    onSelect={() => {
-                                      change(Change.Default({ value: Option.none() }));
-                                      close();
-                                    }}
-                                  />
-                                </Picker.Footer>
-                              </CommandList>
-                            )}
-                          </PropPicker.Value>
-                        )}
-                      </Show>
-                    )}
-                  </Picker.Content>
-                </Picker.Root>
-                <Show when={defaultLink()}>
-                  {(id) => (
-                    <Button
-                      as={RecordLink}
-                      id={id()}
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label="Open default reference"
-                    >
-                      <ArrowUpRightIcon />
-                    </Button>
-                  )}
-                </Show>
-              </ButtonGroup.Root>
+                    <ArrowUpRightIcon />
+                  </Button>
+                )}
+              </Show>
+            </ButtonGroup.Root>
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+        <Show when={props.attrs.prop_type === "link"}>
+          <DescriptionList.Row>
+            <DescriptionList.Term>Scope</DescriptionList.Term>
+            <DescriptionList.Details>
+              <PropScope.Link propId={props.recordId} targets={props.attrs.prop_targets} />
             </DescriptionList.Details>
           </DescriptionList.Row>
-          <Show when={props.attrs.prop_type === "link"}>
-            <DescriptionList.Row>
-              <DescriptionList.Term>Scope</DescriptionList.Term>
-              <DescriptionList.Details>
-                <PropScope.Link propId={props.recordId} targets={props.attrs.prop_targets} />
-              </DescriptionList.Details>
-            </DescriptionList.Row>
-          </Show>
-          <Show when={props.attrs.prop_type === "enum"}>
-            <DescriptionList.Row>
-              <DescriptionList.Term>Options</DescriptionList.Term>
-              <DescriptionList.Details>
-                <EnumOptions.Link propId={props.recordId} onOpen={openOptions} />
-              </DescriptionList.Details>
-            </DescriptionList.Row>
-          </Show>
-        </DescriptionList.Root>
-        <Show when={AsyncResult.isFailure(mutation())}>
-          <Surface.Error>Unable to update property.</Surface.Error>
         </Show>
-        <Show when={validation.error()}>
-          <Surface.Error>Unable to validate reference.</Surface.Error>
+        <Show when={props.attrs.prop_type === "enum"}>
+          <DescriptionList.Row>
+            <DescriptionList.Term>Options</DescriptionList.Term>
+            <DescriptionList.Details>
+              <EnumOptions.Link propId={props.recordId} onOpen={openOptions} />
+            </DescriptionList.Details>
+          </DescriptionList.Row>
         </Show>
-      </Surface.Root>
-    </div>
+      </DescriptionList.Root>
+      <Show when={AsyncResult.isFailure(mutation())}>
+        <Surface.Error>Unable to update property.</Surface.Error>
+      </Show>
+      <Show when={validation.error()}>
+        <Surface.Error>Unable to validate reference.</Surface.Error>
+      </Show>
+    </Surface.Root>
   );
 }
 

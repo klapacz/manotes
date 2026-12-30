@@ -115,28 +115,30 @@ function ReadyEditor(props: Props & { readonly doc: Y.Doc }) {
           class="outline-none p-4"
           style={props.style}
         />
-        <Errored fallback={null}>
-          <Show when={(props.attached ?? true) && attrs.file()}>
-            {(file) => <FileRecord.Root recordId={props.recordId} extension={file().extension} />}
-          </Show>
-          <Show when={attrs.definition()}>
-            {(definition) => (
-              <PropertyDef.Root recordId={props.recordId} doc={props.doc} attrs={definition()} />
-            )}
-          </Show>
-          <Show when={attrs.rule()}>
-            {(rule) => <RuleDef.Root recordId={props.recordId} doc={props.doc} attrs={rule()} />}
-          </Show>
-          <Show when={attrs.preset()}>
-            {(preset) => (
-              <PresetDef.Root recordId={props.recordId} doc={props.doc} attrs={preset()} />
-            )}
-          </Show>
-          <Show when={attrs.client()}>
-            {(client) => <ClientDef.Root recordId={props.recordId} attrs={client()} />}
-          </Show>
-        </Errored>
-        <RecordPropGroups.Root recordId={props.recordId} doc={props.doc} />
+        <div class="grid grid-cols-1 gap-2 px-4 pb-4 empty:hidden">
+          <Errored fallback={null}>
+            <Show when={(props.attached ?? true) && attrs.file()}>
+              {(file) => <FileRecord.Root recordId={props.recordId} extension={file().extension} />}
+            </Show>
+            <Show when={attrs.definition()}>
+              {(definition) => (
+                <PropertyDef.Root recordId={props.recordId} doc={props.doc} attrs={definition()} />
+              )}
+            </Show>
+            <Show when={attrs.rule()}>
+              {(rule) => <RuleDef.Root recordId={props.recordId} doc={props.doc} attrs={rule()} />}
+            </Show>
+            <Show when={attrs.preset()}>
+              {(preset) => (
+                <PresetDef.Root recordId={props.recordId} doc={props.doc} attrs={preset()} />
+              )}
+            </Show>
+            <Show when={attrs.client()}>
+              {(client) => <ClientDef.Root recordId={props.recordId} attrs={client()} />}
+            </Show>
+          </Errored>
+          <RecordPropGroups.Root recordId={props.recordId} doc={props.doc} />
+        </div>
         <BacklinkMenu currentRecordId={props.recordId} />
         <TabMenu />
         <StreamRefMenu />

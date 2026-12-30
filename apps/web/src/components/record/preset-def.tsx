@@ -22,37 +22,35 @@ export function Root(props: { recordId: Model.RecordId; doc: Y.Doc; attrs: Snaps
   const [mutation, setDefault] = useAtom(SetDefault);
 
   return (
-    <div class="px-4 pb-4">
-      <Surface.Root highlighted={focus.highlightWithin()}>
-        <Surface.Header>PRESET</Surface.Header>
-        <DescriptionList.Root>
-          <DescriptionList.Row>
-            <DescriptionList.Term>Filter</DescriptionList.Term>
-            <DescriptionList.Details>
-              <PresetFilter.Links presetId={props.recordId} filter={props.attrs.preset_filter} />
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-          <DescriptionList.Row>
-            <DescriptionList.Term>Default</DescriptionList.Term>
-            <DescriptionList.Details>
-              <Button
-                variant="ghost"
-                size="xs"
-                role="switch"
-                aria-checked={props.attrs.preset_default ? "true" : "false"}
-                disabled={mutation().waiting}
-                onClick={() => setDefault({ doc: props.doc, value: !props.attrs.preset_default })}
-              >
-                {props.attrs.preset_default ? "On" : "Off"}
-              </Button>
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-        </DescriptionList.Root>
-        <Show when={AsyncResult.isFailure(mutation())}>
-          <Surface.Error>Unable to update preset.</Surface.Error>
-        </Show>
-      </Surface.Root>
-    </div>
+    <Surface.Root highlighted={focus.highlightWithin()}>
+      <Surface.Header>PRESET</Surface.Header>
+      <DescriptionList.Root>
+        <DescriptionList.Row>
+          <DescriptionList.Term>Filter</DescriptionList.Term>
+          <DescriptionList.Details>
+            <PresetFilter.Links presetId={props.recordId} filter={props.attrs.preset_filter} />
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+        <DescriptionList.Row>
+          <DescriptionList.Term>Default</DescriptionList.Term>
+          <DescriptionList.Details>
+            <Button
+              variant="ghost"
+              size="xs"
+              role="switch"
+              aria-checked={props.attrs.preset_default ? "true" : "false"}
+              disabled={mutation().waiting}
+              onClick={() => setDefault({ doc: props.doc, value: !props.attrs.preset_default })}
+            >
+              {props.attrs.preset_default ? "On" : "Off"}
+            </Button>
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+      </DescriptionList.Root>
+      <Show when={AsyncResult.isFailure(mutation())}>
+        <Surface.Error>Unable to update preset.</Surface.Error>
+      </Show>
+    </Surface.Root>
   );
 }
 

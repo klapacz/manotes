@@ -25,7 +25,7 @@ export function Root(props: { readonly recordId: Model.RecordId; readonly doc: Y
   const [result] = useAtomResource(() => LivePropsAtom.byRecord()(props.recordId));
 
   return (
-    <Errored fallback={<p class="px-4 pb-4 text-sm text-error-fg">Unable to load props.</p>}>
+    <Errored fallback={<p class="text-sm text-error-fg">Unable to load props.</p>}>
       <Groups groups={result().groups} recordId={props.recordId} doc={props.doc} />
     </Errored>
   );
@@ -43,23 +43,16 @@ function Groups(props: {
   readonly doc: Y.Doc;
 }) {
   return (
-    <Show
-      when={
-        !Record.isEmptyReadonlyRecord(visibleProps(props.groups.top)) ||
-        Record.some(props.groups.groups, (group) => !Record.isEmptyReadonlyRecord(group.props))
-      }
-    >
-      <div class="space-y-2 px-4 pb-4">
-        <Group group={props.groups.top} recordId={props.recordId} doc={props.doc} />
-        <For each={Record.keys(props.groups.groups)}>
-          {(ruleId) => (
-            <Show when={props.groups.groups[ruleId]}>
-              {(group) => <Group group={group()} recordId={props.recordId} doc={props.doc} />}
-            </Show>
-          )}
-        </For>
-      </div>
-    </Show>
+    <>
+      <Group group={props.groups.top} recordId={props.recordId} doc={props.doc} />
+      <For each={Record.keys(props.groups.groups)}>
+        {(ruleId) => (
+          <Show when={props.groups.groups[ruleId]}>
+            {(group) => <Group group={group()} recordId={props.recordId} doc={props.doc} />}
+          </Show>
+        )}
+      </For>
+    </>
   );
 }
 

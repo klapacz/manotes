@@ -84,148 +84,146 @@ export function Root(props: { recordId: Model.RecordId; doc: Y.Doc; attrs: Snaps
   };
 
   return (
-    <div class="px-4 pb-4">
-      <Surface.Root highlighted={focus.highlightWithin()}>
-        <Surface.Header>RULE</Surface.Header>
-        <DescriptionList.Root>
-          <DescriptionList.Row>
-            <DescriptionList.Term>Storage</DescriptionList.Term>
-            <DescriptionList.Details>
-              <Picker.Root label="Storage">
-                <Picker.Trigger variant="ghost" size="xs" disabled={mutation().waiting}>
-                  {storageChoices.find((choice) => choice.value === props.attrs.rule_storage?._tag)
-                    ?.label ?? "Invalid"}
-                </Picker.Trigger>
-                <Picker.Content>
-                  {(close) => (
-                    <Picker.Query<(typeof storageChoices)[number]>
-                      label="Storage"
-                      query={MenuQuery.choices(() => storageChoices)}
-                      selected={props.attrs.rule_storage?._tag}
-                      disabled={mutation().waiting}
-                      onSelect={(choice) => {
-                        change(Change.Storage({ storage: choice.storage }));
-                        close();
-                      }}
-                    />
-                  )}
-                </Picker.Content>
-              </Picker.Root>
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-          <DescriptionList.Row>
-            <DescriptionList.Term>Matches</DescriptionList.Term>
-            <DescriptionList.Details class="flex flex-col items-start">
-              <RuleTargets.Links ruleId={props.recordId} targets={props.attrs.rule_targets} />
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-          <DescriptionList.Row>
-            <DescriptionList.Term>Expected</DescriptionList.Term>
-            <DescriptionList.Details class="flex flex-col items-start gap-1.5">
-              <Show when={Record.keys(expects()).length > 0}>
-                <div class="flex max-w-full flex-col items-start gap-1.5 px-2">
-                  <For each={Record.keys(expects())}>
-                    {(propId) => (
-                      <ButtonGroup.Root class="max-w-full" aria-label="Expected property">
-                        <Show
-                          when={Option.getOrUndefined(BuiltinAttrs.find(propId))}
-                          fallback={
-                            <Button
-                              as={RecordLink}
-                              id={propId}
-                              variant="outline"
-                              size="xs"
-                              class="min-w-0 shrink"
-                            >
-                              <span class="truncate">
-                                <RecordLabel.Root id={propId} />
-                              </span>
-                            </Button>
-                          }
-                        >
-                          {(def) => (
-                            <span class="inline-flex h-7 min-w-0 items-center rounded-md border border-border bg-bg px-2 text-sm shadow-xs">
-                              <span class="truncate">{def().title}</span>
-                            </span>
-                          )}
-                        </Show>
-                        <Picker.Root label="Expectation">
-                          <Picker.Trigger
+    <Surface.Root highlighted={focus.highlightWithin()}>
+      <Surface.Header>RULE</Surface.Header>
+      <DescriptionList.Root>
+        <DescriptionList.Row>
+          <DescriptionList.Term>Storage</DescriptionList.Term>
+          <DescriptionList.Details>
+            <Picker.Root label="Storage">
+              <Picker.Trigger variant="ghost" size="xs" disabled={mutation().waiting}>
+                {storageChoices.find((choice) => choice.value === props.attrs.rule_storage?._tag)
+                  ?.label ?? "Invalid"}
+              </Picker.Trigger>
+              <Picker.Content>
+                {(close) => (
+                  <Picker.Query<(typeof storageChoices)[number]>
+                    label="Storage"
+                    query={MenuQuery.choices(() => storageChoices)}
+                    selected={props.attrs.rule_storage?._tag}
+                    disabled={mutation().waiting}
+                    onSelect={(choice) => {
+                      change(Change.Storage({ storage: choice.storage }));
+                      close();
+                    }}
+                  />
+                )}
+              </Picker.Content>
+            </Picker.Root>
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+        <DescriptionList.Row>
+          <DescriptionList.Term>Matches</DescriptionList.Term>
+          <DescriptionList.Details class="flex flex-col items-start">
+            <RuleTargets.Links ruleId={props.recordId} targets={props.attrs.rule_targets} />
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+        <DescriptionList.Row>
+          <DescriptionList.Term>Expected</DescriptionList.Term>
+          <DescriptionList.Details class="flex flex-col items-start gap-1.5">
+            <Show when={Record.keys(expects()).length > 0}>
+              <div class="flex max-w-full flex-col items-start gap-1.5 px-2">
+                <For each={Record.keys(expects())}>
+                  {(propId) => (
+                    <ButtonGroup.Root class="max-w-full" aria-label="Expected property">
+                      <Show
+                        when={Option.getOrUndefined(BuiltinAttrs.find(propId))}
+                        fallback={
+                          <Button
+                            as={RecordLink}
+                            id={propId}
                             variant="outline"
                             size="xs"
-                            class="text-fg-subtle hover:text-fg"
-                            disabled={mutation().waiting}
+                            class="min-w-0 shrink"
                           >
-                            {expectationChoices.find(
-                              (choice) => choice.value === expects()[propId]?._tag,
-                            )?.label ?? "Invalid"}
-                          </Picker.Trigger>
-                          <Picker.Content>
-                            {(close) => (
-                              <Picker.Query<(typeof expectationChoices)[number]>
-                                label="Expectation"
-                                query={MenuQuery.choices(() => expectationChoices)}
-                                selected={expects()[propId]?._tag}
-                                disabled={mutation().waiting}
-                                onSelect={(choice) => {
-                                  change(Change.Set({ propId, value: choice.expectation }));
-                                  close();
-                                }}
-                              />
-                            )}
-                          </Picker.Content>
-                        </Picker.Root>
-                        <Button
+                            <span class="truncate">
+                              <RecordLabel.Root id={propId} />
+                            </span>
+                          </Button>
+                        }
+                      >
+                        {(def) => (
+                          <span class="inline-flex h-7 min-w-0 items-center rounded-md border border-border bg-bg px-2 text-sm shadow-xs">
+                            <span class="truncate">{def().title}</span>
+                          </span>
+                        )}
+                      </Show>
+                      <Picker.Root label="Expectation">
+                        <Picker.Trigger
                           variant="outline"
-                          size="icon-xs"
-                          aria-label="Remove expected property"
+                          size="xs"
+                          class="text-fg-subtle hover:text-fg"
                           disabled={mutation().waiting}
-                          onClick={() => change(Change.Remove({ propId }))}
                         >
-                          <XIcon />
-                        </Button>
-                      </ButtonGroup.Root>
-                    )}
-                  </For>
-                </div>
-              </Show>
-              <Picker.Root label="Add expected property">
-                <Picker.Trigger
-                  variant="ghost"
-                  size="xs"
-                  class="text-fg-subtle hover:text-fg"
-                  disabled={mutation().waiting}
-                >
-                  <PlusIcon />
-                  Add
-                </Picker.Trigger>
-                <Picker.Content>
-                  {(close) => (
-                    <Picker.Query
-                      label="Add expected property"
-                      query={query}
-                      disabled={mutation().waiting}
-                      onSelect={(choice) => {
-                        change(
-                          Change.Set({
-                            propId: choice.propId,
-                            value: Model.RuleExpectation.cases.required.make({}),
-                          }),
-                        );
-                        close();
-                      }}
-                    />
+                          {expectationChoices.find(
+                            (choice) => choice.value === expects()[propId]?._tag,
+                          )?.label ?? "Invalid"}
+                        </Picker.Trigger>
+                        <Picker.Content>
+                          {(close) => (
+                            <Picker.Query<(typeof expectationChoices)[number]>
+                              label="Expectation"
+                              query={MenuQuery.choices(() => expectationChoices)}
+                              selected={expects()[propId]?._tag}
+                              disabled={mutation().waiting}
+                              onSelect={(choice) => {
+                                change(Change.Set({ propId, value: choice.expectation }));
+                                close();
+                              }}
+                            />
+                          )}
+                        </Picker.Content>
+                      </Picker.Root>
+                      <Button
+                        variant="outline"
+                        size="icon-xs"
+                        aria-label="Remove expected property"
+                        disabled={mutation().waiting}
+                        onClick={() => change(Change.Remove({ propId }))}
+                      >
+                        <XIcon />
+                      </Button>
+                    </ButtonGroup.Root>
                   )}
-                </Picker.Content>
-              </Picker.Root>
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-        </DescriptionList.Root>
-        <Show when={AsyncResult.isFailure(mutation())}>
-          <Surface.Error>Unable to update rule.</Surface.Error>
-        </Show>
-      </Surface.Root>
-    </div>
+                </For>
+              </div>
+            </Show>
+            <Picker.Root label="Add expected property">
+              <Picker.Trigger
+                variant="ghost"
+                size="xs"
+                class="text-fg-subtle hover:text-fg"
+                disabled={mutation().waiting}
+              >
+                <PlusIcon />
+                Add
+              </Picker.Trigger>
+              <Picker.Content>
+                {(close) => (
+                  <Picker.Query
+                    label="Add expected property"
+                    query={query}
+                    disabled={mutation().waiting}
+                    onSelect={(choice) => {
+                      change(
+                        Change.Set({
+                          propId: choice.propId,
+                          value: Model.RuleExpectation.cases.required.make({}),
+                        }),
+                      );
+                      close();
+                    }}
+                  />
+                )}
+              </Picker.Content>
+            </Picker.Root>
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+      </DescriptionList.Root>
+      <Show when={AsyncResult.isFailure(mutation())}>
+        <Surface.Error>Unable to update rule.</Surface.Error>
+      </Show>
+    </Surface.Root>
   );
 }
 

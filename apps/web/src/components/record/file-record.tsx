@@ -91,31 +91,27 @@ export function Root(props: { recordId: Model.RecordId; extension: string | unde
   });
 
   return (
-    <div class="px-4 pb-4">
-      <Surface.Root highlighted={focus.highlightWithin()}>
-        <DescriptionList.Root>
-          <DescriptionList.Row>
-            <DescriptionList.Term>File</DescriptionList.Term>
-            <DescriptionList.Details>
-              <Errored fallback={<span class="block py-1 text-error-fg">File unavailable</span>}>
-                <Loading
-                  fallback={<span class="block py-1 text-fg-subtle">Waiting for file…</span>}
+    <Surface.Root highlighted={focus.highlightWithin()}>
+      <DescriptionList.Root>
+        <DescriptionList.Row>
+          <DescriptionList.Term>File</DescriptionList.Term>
+          <DescriptionList.Details>
+            <Errored fallback={<span class="block py-1 text-error-fg">File unavailable</span>}>
+              <Loading fallback={<span class="block py-1 text-fg-subtle">Waiting for file…</span>}>
+                <a
+                  class={buttonVariants({ variant: "outline", size: "xs" })}
+                  href={url()}
+                  download={filename()}
                 >
-                  <a
-                    class={buttonVariants({ variant: "outline", size: "xs" })}
-                    href={url()}
-                    download={filename()}
-                  >
-                    <DownloadIcon />
-                    Download
-                  </a>
-                </Loading>
-              </Errored>
-            </DescriptionList.Details>
-          </DescriptionList.Row>
-        </DescriptionList.Root>
-      </Surface.Root>
-    </div>
+                  <DownloadIcon />
+                  Download
+                </a>
+              </Loading>
+            </Errored>
+          </DescriptionList.Details>
+        </DescriptionList.Row>
+      </DescriptionList.Root>
+    </Surface.Root>
   );
 }
 
