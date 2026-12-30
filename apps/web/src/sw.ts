@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import {
+  addPlugins,
   cleanupOutdatedCaches,
   createHandlerBoundToURL,
   precacheAndRoute,
@@ -20,6 +21,19 @@ self.addEventListener("activate", (event) => {
 
 // Remove caches left by previous SW versions to avoid stale asset serving.
 cleanupOutdatedCaches();
+
+// During a rollout, the SPA fallback can return index.html for a missing asset.
+// Treat previously cached HTML as a miss so installation downloads the asset again.
+addPlugins([
+  {
+    async cachedResponseWillBeUsed({ request, cachedResponse }) {
+      return precacheResponse(request, cachedResponse);
+    },
+    async cacheWillUpdate({ request, response }) {
+      return precacheResponse(request, response);
+    },
+  },
+]);
 
 // Pre-cache all assets listed in the manifest injected by vite-plugin-pwa at build time.
 // The manifest contains every hashed JS/CSS/HTML/WASM file from the client build.
@@ -61,3 +75,14 @@ registerRoute(
 // All other /api/* routes are intentionally unregistered.
 // Workbox defaults to NetworkOnly for unmatched routes, so mutations
 // pass through and fail naturally when offline.
+
+function precacheResponse(request: Request, response: Response | undefined) {
+  if (!response?.ok) return null;
+
+  const isAsset = new URL(request.url).pathname.startsWith("/assets/");
+  const isHtml = response.headers.get("content-type")?.toLowerCase().startsWith("text/html");
+
+  if (isAsset && isHtml) return null;
+
+  return response;
+}
