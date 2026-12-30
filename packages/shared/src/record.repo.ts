@@ -1,7 +1,8 @@
 import * as Model from "@manotes/model";
 import type * as Api from "@manotes/api";
-import { Query, Table } from "effect-qb";
+import { type ExpressionAst, Query, type Scalar, Table, type Type } from "effect-qb";
 import { RecordDateExpr } from "./record/date-expr.internal";
+import { Filters } from "./record/filters";
 import { RecordFilter } from "./record/filter";
 import {
   Array,
@@ -431,7 +432,34 @@ const streamSelect = Query.select({
 /** Ordering/grouping metadata for stream lists; content stays out of list queries. */
 export type Meta = Query.ResultRow<typeof streamSelect>;
 
+const unarchivedSource = Query.select({ id: Tables.records.id }).pipe(
+  Query.from(Tables.records),
+  Query.where(Query.eq(Tables.records.id, Tables.backlinks.sourceId)),
+  Query.where(RecordFilter.filterPredicate([Filters.aliases.unarchived.make()])),
+);
+
+const incomingLinks = Query.select({ id: Tables.backlinks.sourceId }).pipe(
+  Query.from(Tables.backlinks),
+  Query.where(Query.eq(Tables.backlinks.targetId, Tables.records.id)),
+  Query.where(Query.exists(unarchivedSource)),
+);
+
+// Keep the EXISTS result boolean in the generated declarations, like RecordDateExpr.
+type BacklinkFlag = Scalar.Scalar<
+  boolean,
+  ReturnType<typeof Type.boolean>,
+  "never",
+  "standard",
+  "scalar",
+  "records"
+> & {
+  readonly [ExpressionAst.TypeId]: ExpressionAst.ExistsNode;
+};
+
+const hasBacklinks: BacklinkFlag = Query.exists(incomingLinks);
+
 const previewSelect = Query.select({
+  hasBacklinks,
   id: Tables.records.id,
   _tag: Tables.records._tag,
   title: Tables.records.title,

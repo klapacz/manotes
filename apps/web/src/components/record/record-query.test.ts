@@ -16,6 +16,7 @@ function preview(opts: {
 }): RecordRepo.Preview {
   return {
     id: Model.RecordId.make(opts.id),
+    hasBacklinks: false,
     _tag: opts.tag,
     title: opts.title,
     text: opts.text,

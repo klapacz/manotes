@@ -4,6 +4,7 @@ import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { DB } from "@manotes/shared/db.service";
 import { EffectDB } from "@manotes/shared/effect-db";
 import { Tables } from "@manotes/shared/db.tables";
+import { RecordRepo } from "@manotes/shared/record.repo";
 import { RecordFilter } from "@manotes/shared/record/filter";
 import { Effect, Exit, Layer, Option, Schema, Stream } from "effect";
 import { Reactivity } from "effect/reactivity";
@@ -146,6 +147,54 @@ describe("automatic reactive query dependencies", () => {
         yield* sql`DELETE FROM backlinks WHERE sourceId = 'note'`;
         expect((yield* pull)[0]).toEqual([]);
       }).pipe(Effect.scoped, Effect.provide(database), Effect.timeout("5 seconds")),
+    );
+  });
+
+  it("shows backlinks only while at least one incoming record is unarchived", async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* Effect.yieldNow;
+        const sql = yield* SqlClient.SqlClient;
+        const records = yield* RecordRepo.Service;
+        const target = Model.RecordId.make("project");
+
+        yield* sql`INSERT INTO records (id, content, text, createdAt, updatedAt, lastAppliedLocalSeq)
+          VALUES ('note', '{}', 'body', '2026-10-13', '2026-10-13', 0),
+                 ('project', '{}', 'title', '2026-10-13', '2026-10-13', 0)`;
+        yield* sql`INSERT INTO backlinks VALUES ('project', 'note')`;
+
+        const preview = records.findPreview([
+          Model.makeFilterExpr.cmp({ val: ["id", "=", target] }),
+        ]);
+
+        const pull = yield* Stream.toPull(
+          preview.stream.pipe(Stream.map(Option.map((record) => record.hasBacklinks))),
+        );
+
+        expect((yield* pull)[0]).toEqual(Option.some(false));
+
+        yield* sql`INSERT INTO backlinks VALUES ('note', 'project')`;
+        expect((yield* pull)[0]).toEqual(Option.some(true));
+
+        const boot = yield* records.findBootById(Model.RecordId.make("note"));
+        expect(Option.map(boot, (result) => result.backlinks)).toEqual(
+          Option.some([expect.objectContaining({ id: target, hasBacklinks: true })]),
+        );
+
+        yield* sql`INSERT INTO props VALUES ('note', '[]', ${BuiltinAttrs.archivedId}, '{"_tag":"bool","val":true}')`;
+        expect((yield* pull)[0]).toEqual(Option.some(false));
+
+        yield* sql`DELETE FROM props WHERE recordId = 'note'`;
+        expect((yield* pull)[0]).toEqual(Option.some(true));
+
+        yield* sql`DELETE FROM backlinks WHERE sourceId = 'note'`;
+        expect((yield* pull)[0]).toEqual(Option.some(false));
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(RecordRepo.Service.layer),
+        Effect.provide(database),
+        Effect.timeout("5 seconds"),
+      ),
     );
   });
 
