@@ -3,6 +3,7 @@ import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Link } from "@tanstack/solid-router";
 import { omit } from "solid-js";
 import { MatchTag } from "../../lib";
+import { cx } from "../../lib/cva";
 import { callHandler } from "../../lib/call-handler";
 import { PaneCursor } from "../../lib/record/pane.cursor";
 import { PaneCtx } from "../../lib/record/pane.ctx";
@@ -18,7 +19,10 @@ export function PaneGrid(props: ComponentProps<"main">) {
   return (
     <main
       {...props}
-      class="flex h-full min-h-0 gap-8 snap-x snap-mandatory overflow-x-auto overflow-y-hidden px-[calc((100vw-min(var(--container-pane),100vw))/2)]"
+      class={cx(
+        "flex h-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none]",
+        "[--pane-columns:1] @[60rem]/workspace:[--pane-columns:2]",
+      )}
     />
   );
 }

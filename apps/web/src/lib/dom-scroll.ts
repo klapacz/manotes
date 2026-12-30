@@ -1,5 +1,12 @@
 import { animate } from "motion";
 
+export type Align = "start" | "end" | "nearest";
+
+export type Options = {
+  readonly behavior?: "smooth" | "instant";
+  readonly align?: Align;
+};
+
 type Scroll = {
   readonly el: HTMLElement;
   readonly done: Promise<void>;
@@ -9,14 +16,14 @@ type Scroll = {
 const active = new WeakMap<HTMLElement, Scroll>();
 
 /**
- * Center `el` horizontally in its scroll parent; resolves once the scroll ends.
+ * Reveal `el` horizontally in its scroll parent; resolves once the scroll ends.
  *
  * We animate instead of native smooth scrolling: Safari can leave an interrupted
  * native scroll between `snap-mandatory` points. Snap is off while we animate and
  * the animation ends on a snap point. A click does not stop it; a scroll gesture
  * hands control back to native scrolling and its snap. A new call retargets.
  */
-export function center(el: HTMLElement, behavior: ScrollBehavior = "smooth"): Promise<void> {
+export function reveal(el: HTMLElement, options: Options = {}): Promise<void> {
   const scroller = getScrollParent(el);
 
   if (!scroller) return Promise.resolve();
@@ -26,9 +33,9 @@ export function center(el: HTMLElement, behavior: ScrollBehavior = "smooth"): Pr
   if (current?.el === el) return current.done;
   current?.stop();
 
-  const target = centeredScrollLeft(el, scroller);
+  const target = targetScrollLeft(el, scroller, options.align ?? "nearest");
 
-  if (behavior !== "smooth" || Math.abs(target - scroller.scrollLeft) <= 1) {
+  if (options.behavior === "instant" || Math.abs(target - scroller.scrollLeft) <= 1) {
     scroller.scrollLeft = target;
 
     return Promise.resolve();
@@ -65,13 +72,18 @@ export function center(el: HTMLElement, behavior: ScrollBehavior = "smooth"): Pr
   return done;
 }
 
-function centeredScrollLeft(el: HTMLElement, scroller: HTMLElement): number {
-  const elRect = el.getBoundingClientRect();
-  const scrollerRect = scroller.getBoundingClientRect();
-  const offset = elRect.left + elRect.width / 2 - (scrollerRect.left + scrollerRect.width / 2);
-  const max = scroller.scrollWidth - scroller.clientWidth;
+function targetScrollLeft(el: HTMLElement, scroller: HTMLElement, align: Align): number {
+  const pane = el.getBoundingClientRect();
+  const viewport = scroller.getBoundingClientRect();
+  const start = scroller.scrollLeft + pane.left - viewport.left;
+  const end = scroller.scrollLeft + pane.right - viewport.right;
 
-  return Math.min(max, Math.max(0, scroller.scrollLeft + offset));
+  // A fully visible pane can take focus without moving either column.
+  if (align === "start") return start;
+
+  if (align === "end") return end;
+
+  return Math.min(start, Math.max(end, scroller.scrollLeft));
 }
 
 function getScrollParent(el: HTMLElement): HTMLElement | null {

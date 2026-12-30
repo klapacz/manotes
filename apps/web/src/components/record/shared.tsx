@@ -50,17 +50,21 @@ export function PaneShell(props: ComponentProps<"section">) {
 
   return (
     <section
-      class="h-full w-pane max-w-screen shrink-0 snap-center outline-none"
+      class={cx(
+        "@container/pane h-full min-w-0 shrink-0 snap-start outline-none",
+        "basis-[calc(100%/var(--pane-columns))] only:basis-full",
+        "border-l border-hairline first:border-l-0",
+      )}
       {...rest}
       onFocusIn={(event) => {
         callHandler(event, local.onFocusIn);
 
-        // Entering a pane smoothly centers it horizontally. Moves within the pane
+        // Entering a pane reveals it horizontally. Moves within the pane
         // must not, or they would undo an explicit scroll to another pane.
         const element = event.currentTarget;
         const from = event.relatedTarget;
 
-        if (!(from instanceof Node && element.contains(from))) void DOMScroll.center(element);
+        if (!(from instanceof Node && element.contains(from))) void DOMScroll.reveal(element);
       }}
     >
       <div class="flex flex-col h-full min-h-0">{local.children}</div>

@@ -151,17 +151,17 @@ export function Root(props: Props): JSX.Element {
     });
   }
 
-  async function scrollTo(item: Item, behavior?: ScrollBehavior) {
+  async function scrollTo(item: Item, options?: DOMScroll.Options) {
     // Focus may wait for the pane to load or be superseded; scrolling must not.
     focus.request(Focus.id(item.value().paneId).pane());
 
-    if (item.ref) await DOMScroll.center(item.ref, behavior);
+    if (item.ref) await DOMScroll.reveal(item.ref, options);
   }
 
   onSettled(() => {
     const last = rendered()?.at(-1);
 
-    if (last) void scrollTo(last, "instant");
+    if (last) void scrollTo(last, { behavior: "instant" });
   });
 
   function move(delta: number) {

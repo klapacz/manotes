@@ -48,7 +48,7 @@ function RouteComponent() {
                   }}
                 >
                   <GraphNavbar />
-                  <div class="min-h-0 flex-1">
+                  <div class="@container/workspace relative min-h-0 min-w-0 flex-1 bg-bg">
                     <Outlet />
                   </div>
                 </div>
