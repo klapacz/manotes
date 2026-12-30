@@ -34,7 +34,7 @@ const layer = GraphSyncEncryption.Service.layer.pipe(
 );
 
 it("rejects unsupported envelope versions before decryption", async () => {
-  const bytes = encode({ version: 1, iv: "", ciphertext: "" });
+  const bytes = encode({ version: 3, iv: "", ciphertext: "" });
 
   const result = await Effect.runPromise(
     GraphSyncEncryptionSchema.decodeEnvelope(bytes).pipe(Effect.result),

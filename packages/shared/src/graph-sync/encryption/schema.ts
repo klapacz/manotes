@@ -5,7 +5,8 @@ import { Schema, Struct } from "effect";
 
 export const currentVersion = 2;
 
-const Version = Schema.Literal(currentVersion);
+// Existing Dust graphs still replay v1 edits and merges.
+const Version = Schema.Literals([1, currentVersion]);
 
 export const EnvelopeSchema = Schema.Struct({
   version: Version,

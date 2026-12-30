@@ -1,5 +1,6 @@
 import * as Y from "yjs";
 import * as Model from "@manotes/model";
+import { Buffer } from "node:buffer";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { DB } from "@manotes/shared/db.service";
 import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
@@ -24,6 +25,40 @@ const note = {
   payload: new Uint8Array([0, 0]),
   createdAt: DateTime.makeUnsafe("2026-05-01T10:00:00Z"),
 };
+
+it("replays an existing Dust edit and a new upload in one batch", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      // Encoded by Dust b1c2a002 with the test graph key and the note above.
+      const edit = new GraphSyncMessages.CommittedOp({
+        id: "old-edit",
+        commitSeq: 1,
+        createdAt: note.createdAt,
+        streamRef: Buffer.from("ey3zl9OhT4ZHKiNlUerAcAy+I4JgXaPEXAZDiFcISjY=", "base64"),
+        payload: Buffer.from(
+          "3gADp3ZlcnNpb24Boml2sE9SZlFBcXJvV0NVMTkwL22qY2lwaGVydGV4dNlsalRtVUtZamw3NEFqVEt3OFg0L3FmUFp4TlNVVm1sVkJSVDJWcys1YXhWQ3puc3R6ejlFN2tuRFRSZlN5R3BOZjgzeGV0aHJqUXh5RWt2N29xRVBONmpBVW01eG03ckU4R3ZVNTZFWFFKdGs9",
+          "base64",
+        ),
+      });
+
+      const laptop = yield* makeDevice(() => Effect.void);
+      yield* laptop.sync.applyCommittedOps([edit]);
+
+      const upload = yield* laptop.graph.upload({
+        ...note,
+        recordId: Model.RecordId.make("take"),
+        branchId: main,
+      });
+
+      const [next] = yield* commitPending(laptop.sync);
+
+      const phone = yield* makeDevice();
+      yield* phone.sync.applyCommittedOps([edit, next]);
+      expect(yield* phone.sync.getLastCommitSeq()).toBe(2);
+      expect(yield* phone.parents.find(upload.id)).toEqual([edit.id]);
+    }).pipe(Effect.scoped),
+  );
+});
 
 it("holds back a file introduction on a draft until its bytes are uploaded", async () => {
   await Effect.runPromise(
