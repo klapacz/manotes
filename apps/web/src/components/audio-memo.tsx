@@ -6,11 +6,11 @@ import { keyArray } from "@solid-primitives/keyed";
 import { Link, getRouteApi } from "@tanstack/solid-router";
 import { Array, DateTime, Effect, Match as EffectMatch, Option, Predicate, Stream } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { For, Match, Show, Switch, createMemo, onSettled, type ParentProps } from "solid-js";
+import { For, Match, Show, Switch, createMemo } from "solid-js";
 import { toast } from "./ui/sonner";
 import { MatchAsyncResult, RecordCache, GraphRt } from "../lib";
 import { AudioMemoFiles } from "../lib/audio-memo/files";
-import { AudioMemoRecorder } from "../lib/audio-memo/recorder";
+import { AudioPlayer } from "./audio-player";
 import { AudioMemoRepo } from "../lib/audio-memo/repo";
 import { AtomUtils } from "../lib/atom";
 import { AudioMemoService } from "../lib/audio-memo/service";
@@ -20,7 +20,7 @@ import { GraphWorkerClient } from "../lib/graph-worker.client";
 import { RecordFormat } from "@manotes/shared/record/format";
 import { PaneCursor } from "../lib/record/pane.cursor";
 import { PaneCtx } from "../lib/record/pane.ctx";
-import { LoadingIcon, PauseIcon, PlayIcon, RetryIcon, StopIcon, XIcon } from "./icons";
+import { LoadingIcon, RetryIcon, StopIcon, XIcon } from "./icons";
 import { PaneEmptyState } from "./record/shared";
 import { Button, buttonVariants } from "./ui/button";
 
@@ -247,10 +247,6 @@ export function RecordingRow(props: { draft: Draft; onCancel: () => void }) {
     if (command) return runCommand(AudioMemoSession.Command[command]());
   }
 
-  function mountRecorder(element: HTMLDivElement) {
-    onSettled(() => start(element));
-  }
-
   createEventListener(window, "beforeunload", (event) => {
     const phase = AudioMemoSession.value(state());
 
@@ -262,10 +258,10 @@ export function RecordingRow(props: { draft: Draft; onCancel: () => void }) {
 
   return (
     <div class="flex flex-col gap-1 p-4">
-      <RowBody>
-        <Waveform mount={mountRecorder} />
-        <Duration seconds={elapsed()} />
-        <div class="-mx-2 flex shrink-0 items-center">
+      <AudioPlayer.RowBody>
+        <AudioPlayer.Waveform mount={start} />
+        <AudioPlayer.Duration seconds={elapsed()} />
+        <AudioPlayer.Controls>
           <Show when={!failure() || actionCommand()}>
             <Button
               variant="ghost"
@@ -300,51 +296,24 @@ export function RecordingRow(props: { draft: Draft; onCancel: () => void }) {
               <XIcon class="size-4" />
             </Button>
           </Show>
-        </div>
-      </RowBody>
+        </AudioPlayer.Controls>
+      </AudioPlayer.RowBody>
       <Failure message={failure()} />
     </div>
   );
 }
 
 export function SavedRow(props: { recording: AudioMemoRepo.Record }) {
-  const atoms = GraphRt.bind((rt) => {
-    const player = rt
-      .fn(
-        Effect.fn("ComponentsAudioMemo.loadPlayer")(function* (element: HTMLDivElement) {
-          const { localGraphId } = yield* DB.Config;
-          const blob = yield* AudioMemoFiles.read(localGraphId, props.recording.path);
+  const player = AudioPlayer.use(
+    Effect.gen(function* () {
+      const { localGraphId } = yield* DB.Config;
 
-          return yield* AudioMemoRecorder.makePlayer({ element, blob });
-        }),
-      )
-      .pipe(Atom.setIdleTTL(0));
+      return yield* AudioMemoFiles.read(localGraphId, props.recording.path);
+    }),
+  );
 
-    const isPlaying = Atom.readable((get) => {
-      const result = get(player);
-
-      if (!AsyncResult.isSuccess(result)) return false;
-
-      return get(result.value.isPlaying);
-    });
-
-    const playPause = rt
-      .fn(
-        Effect.fn("ComponentsAudioMemo.playPause")(function* (_: void, get: Atom.FnContext) {
-          const current = yield* get.result(player);
-
-          return yield* current.playPause.pipe(
-            Effect.catch(() => {
-              return Effect.sync(() => {
-                toast.error("Could not play the recording.");
-              });
-            }),
-          );
-        }),
-      )
-      .pipe(Atom.setIdleTTL(0));
-
-    const command = rt
+  const command = GraphRt.bind((rt) => {
+    return rt
       .fn(
         Effect.fn("ComponentsAudioMemo.savedCommand")(function* (command: "retry" | "remove") {
           const action = Effect.gen(function* () {
@@ -365,14 +334,9 @@ export function SavedRow(props: { recording: AudioMemoRepo.Record }) {
         }),
       )
       .pipe(AtomUtils.ignoreWhileWaiting);
+  });
 
-    return { player, isPlaying, playPause, command };
-  })();
-
-  const [player, start] = useAtom(() => atoms.player);
-  const isPlaying = useAtomValue(() => atoms.isPlaying);
-  const [, togglePlayback] = useAtom(() => atoms.playPause);
-  const [commands, runCommand] = useAtom(() => atoms.command);
+  const [commands, runCommand] = useAtom(command);
   const activePath = useAtomValue(activePathAtom);
 
   const isTranscribing = () => {
@@ -390,12 +354,14 @@ export function SavedRow(props: { recording: AudioMemoRepo.Record }) {
 
     if (message) return message;
 
-    if (AsyncResult.isFailure(player())) return "Could not load the recording audio.";
+    if (player.failed()) return "Could not load the recording audio.";
   });
 
-  function mountPlayer(element: HTMLDivElement) {
-    onSettled(() => start(element));
-  }
+  const durationSeconds = () => {
+    const durationMs = props.recording.durationMs;
+
+    return durationMs == null ? player.durationSeconds() : Math.floor(durationMs / 1000);
+  };
 
   const statusLabel = () => {
     if (!canAct()) return "Processing recording";
@@ -410,21 +376,11 @@ export function SavedRow(props: { recording: AudioMemoRepo.Record }) {
   return (
     <article class="border-t border-border-subtle p-4">
       <div class="flex flex-col gap-1">
-        <RowBody>
-          <Waveform mount={mountPlayer} />
-          <Duration seconds={Math.floor((props.recording.durationMs ?? 0) / 1000)} />
-          <div class="-mx-2 flex shrink-0 items-center">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={isPlaying() ? "Pause recording" : "Play recording"}
-              disabled={!AsyncResult.isSuccess(player())}
-              onClick={() => togglePlayback()}
-            >
-              <Show when={isPlaying()} fallback={<PlayIcon class="size-4" />}>
-                <PauseIcon class="size-4" />
-              </Show>
-            </Button>
+        <AudioPlayer.RowBody>
+          <AudioPlayer.Waveform mount={player.mount} />
+          <AudioPlayer.Duration seconds={durationSeconds()} />
+          <AudioPlayer.Controls>
+            <AudioPlayer.PlayPauseButton player={player} />
             <Button
               variant="ghost"
               size="icon-sm"
@@ -449,8 +405,8 @@ export function SavedRow(props: { recording: AudioMemoRepo.Record }) {
             >
               <XIcon class="size-4" />
             </Button>
-          </div>
-        </RowBody>
+          </AudioPlayer.Controls>
+        </AudioPlayer.RowBody>
         <div class="flex items-baseline justify-between gap-2">
           <Failure message={failure()} />
           <time
@@ -462,22 +418,6 @@ export function SavedRow(props: { recording: AudioMemoRepo.Record }) {
         </div>
       </div>
     </article>
-  );
-}
-
-function RowBody(props: ParentProps) {
-  return <div class="flex items-center gap-2">{props.children}</div>;
-}
-
-function Waveform(props: { mount: (element: HTMLDivElement) => void }) {
-  return <div ref={props.mount} class="text-primary-solid min-w-0 flex-1 h-14" />;
-}
-
-function Duration(props: { seconds: number }) {
-  return (
-    <span class="text-xs text-text-muted tabular-nums shrink-0">
-      {Math.floor(props.seconds / 60)}:{String(props.seconds % 60).padStart(2, "0")}
-    </span>
   );
 }
 

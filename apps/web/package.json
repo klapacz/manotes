@@ -43,6 +43,7 @@
     "cva": "1.0.0-beta.4",
     "effect": "catalog:",
     "effect-qb": "0.24.1",
+    "file-type": "^22.4.0",
     "hono": "^4.12.9",
     "kysely": "^0.28.8",
     "motion": "^12.40.0",

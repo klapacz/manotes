@@ -47,6 +47,7 @@ export const events = Effect.fn("AudioMemoRecorder.events")(function* (element: 
 });
 
 export type Player = {
+  durationSeconds: number;
   isPlaying: Atom.Atom<boolean>;
   playPause: Effect.Effect<void, Cause.UnknownError>;
 };
@@ -131,7 +132,13 @@ export const makePlayer = Effect.fn("AudioMemoRecorder.makePlayer")(function* (o
     (waveform) => Effect.sync(() => waveform.destroy()),
   );
 
-  yield* Effect.tryPromise(() => waveform.loadBlob(options.blob));
+  yield* Effect.tryPromise(() => {
+    // A media error before loadedmetadata can leave loadBlob pending.
+    const failure = Promise.withResolvers<never>();
+    const unsubscribe = waveform.on("error", failure.reject);
+
+    return Promise.race([waveform.loadBlob(options.blob), failure.promise]).finally(unsubscribe);
+  });
 
   const isPlaying = Atom.readable((get) => {
     const signal = waveform.getState().isPlaying;
@@ -141,6 +148,7 @@ export const makePlayer = Effect.fn("AudioMemoRecorder.makePlayer")(function* (o
   });
 
   return {
+    durationSeconds: Math.floor(waveform.getDuration()),
     isPlaying,
     playPause: Effect.tryPromise(() => waveform.playPause()),
   } satisfies Player;

@@ -25,8 +25,15 @@ export default defineConfig({
   },
   build: {
     rolldownOptions: {
-      // Keep the larger SDK out of the main chunk so SW assets stay below its 2 MiB limit.
-      output: { codeSplitting: { groups: [{ name: "ui-sdk", test: /@ui-sdk/ }] } },
+      // Keep each precached asset below the service worker's 2 MiB limit.
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "ui-sdk", test: /@ui-sdk/ },
+            { name: "file-type", test: /node_modules\/file-type\// },
+          ],
+        },
+      },
     },
   },
   optimizeDeps: {
