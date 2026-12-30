@@ -1,7 +1,10 @@
 import * as Model from "@manotes/model";
 import type * as Api from "@manotes/api";
 import { RecordSchema } from "./record.schema";
-import { Array, DateTime, Effect, Match, Option, Record, Result, Schema } from "effect";
+import { Array, DateTime, Effect, Match, Option, Predicate, Record, Result, Schema } from "effect";
+import { ProsemirrorMaterializer } from "./prosemirror-materializer.utils";
+import { FileName } from "./record/file-name";
+import { jsonFromNode } from "prosekit/core";
 import { nanoid } from "nanoid";
 import * as Y from "yjs";
 import { initProseMirrorDoc, updateYFragment } from "y-prosemirror";
@@ -63,7 +66,16 @@ export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* (
   return api;
 });
 
-export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (access: Model.TargetFilter = []) {
+export type Upload = {
+  readonly name: string;
+  readonly filename: string;
+  readonly recordId: Model.RecordId;
+};
+
+export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (
+  access: Model.TargetFilter = [],
+  uploads: ReadonlyArray<Upload> = [],
+) {
   const db = yield* DB.Service;
   const recordRepo = yield* RecordRepo.Service;
   const log = yield* OpLog.Service;
@@ -115,9 +127,10 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (access: Model.
   });
 
   const createRecord = Effect.fn("ExecuteApi.createRecord")(function* (
-    init: Api.CreateInit,
+    request: Api.CreateInit,
     ops: readonly Api.CreateOp[],
   ) {
+    const init = yield* resolveInit(request, uploads);
     const id = yield* Schema.decodeEffect(RecordSchema.CreateId)(init.id ?? nanoid());
 
     return yield* db.transaction(
@@ -142,10 +155,11 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (access: Model.
           attr: resolved.attr,
         });
 
-        const createdAt = yield* DateTime.now;
-        const edit = yield* writer.edit({ recordId: id, payload: update, createdAt });
+        const input = { recordId: id, payload: update, createdAt: yield* DateTime.now };
+        const write = Predicate.isTagged(init, "file") ? writer.upload : writer.edit;
+        const op = yield* write(input);
 
-        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: edit.localSeq });
+        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: op.localSeq });
 
         return id;
       }),
@@ -211,13 +225,38 @@ function resolveOps(ops: readonly Api.UpdateOp[]) {
   return { body, attr };
 }
 
+// The host supplies the ID and filename. Scripts only see the upload name.
+const resolveInit = Effect.fnUntraced(function* (
+  init: Api.CreateInit,
+  uploads: ReadonlyArray<Upload>,
+) {
+  if (!Predicate.isTagged(init, "file")) return init;
+
+  const upload = uploads.find((file) => file.name === init.upload);
+
+  if (!upload) return yield* Effect.fail(new Error(`Missing file upload: ${init.upload}`));
+
+  const { title, extension } = FileName.fromUpload(upload);
+
+  return { _tag: init._tag, id: upload.recordId, title, extension } as const;
+});
+
+type ResolvedInit = Effect.Success<ReturnType<typeof resolveInit>>;
+
 const initializeAttrs = Effect.fn("ExecuteApi.initializeAttrs")(function* (opts: {
   readonly doc: Y.Doc;
-  readonly init: Api.CreateInit;
+  readonly init: ResolvedInit;
 }) {
   const attrs = yield* Attrs.Service;
 
   yield* Match.value(opts.init).pipe(
+    Match.tag("file", (init) => {
+      return attrs.initializeFile({
+        doc: opts.doc,
+        recordId: init.id,
+        extension: init.extension,
+      });
+    }),
     Match.tag("note", () => Effect.void),
     Match.tag("preset", (init) => {
       return Effect.gen(function* () {
@@ -320,18 +359,12 @@ const applyAttrOp = Effect.fn("ExecuteApi.applyAttrOp")(function* (opts: {
 
 const createInitialUpdate = Effect.fn("ExecuteApi.createInitialUpdate")(function* (opts: {
   readonly recordId: Model.RecordId;
-  readonly init: Api.CreateInit;
+  readonly init: ResolvedInit;
   readonly body: readonly EditDocument.Edit[];
   readonly attr: readonly Api.AttrOp[];
 }) {
-  // Creation must persist the empty paragraph too; a date edit alone has no body.
   const doc = yield* Effect.try({
-    try: () => {
-      return EditDocument.apply(
-        RECORD_SCHEMA.node("doc", null, [RECORD_SCHEMA.node("paragraph")]),
-        opts.body,
-      );
-    },
+    try: () => createInitialDocument(opts),
     catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
   });
 
@@ -352,6 +385,26 @@ const createInitialUpdate = Effect.fn("ExecuteApi.createInitialUpdate")(function
 
   return Y.encodeStateAsUpdate(yDoc);
 }, Effect.scoped);
+
+function createInitialDocument(opts: {
+  readonly init: ResolvedInit;
+  readonly body: readonly EditDocument.Edit[];
+}) {
+  // Creation must persist the empty paragraph too; a date edit alone has no body.
+  const blank = RECORD_SCHEMA.node("doc", null, [RECORD_SCHEMA.node("paragraph")]);
+  const body = EditDocument.apply(blank, opts.body);
+
+  if (!Predicate.isTagged(opts.init, "file")) return body;
+
+  // Let a script supply its own title, including one after other blocks.
+  if (ProsemirrorMaterializer.findFirstH1Text(jsonFromNode(body))) return body;
+
+  const heading = RECORD_SCHEMA.node("heading", { level: 1 }, RECORD_SCHEMA.text(opts.init.title));
+
+  if (body.eq(blank)) return RECORD_SCHEMA.node("doc", null, [heading]);
+
+  return body.copy(body.content.addToStart(heading));
+}
 
 const createUpdate = Effect.fn("ExecuteApi.createUpdate")(function* (opts: {
   readonly recordId: Model.RecordId;

@@ -127,7 +127,7 @@ function createGlobals(
       name: "api.createRecord",
       spread: true,
       execute: (args, { signal }) => {
-        const [init, ops] = decodeCreateRecordArgs(args);
+        const [init, ops = []] = decodeCreateRecordArgs(args);
         const call = api.createRecord(init, ops, signal);
         pending.push(call);
 

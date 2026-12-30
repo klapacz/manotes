@@ -31,6 +31,7 @@ export const execute = Effect.fn("ClientRelay.execute")(function* (
   graph: ClientConfig.GraphEntry,
   source: string,
   target: McpRelay.Target = targets.client,
+  uploads?: ReadonlyArray<McpRelay.Upload>,
 ) {
   const random = yield* SecureRandom.SecureRandom;
   const http = yield* HttpClient.HttpClient;
@@ -39,7 +40,7 @@ export const execute = Effect.fn("ClientRelay.execute")(function* (
 
   const envelope = yield* McpEncryption.encrypt({
     key,
-    plaintext: encodeRequest({ target, source }),
+    plaintext: encodeRequest({ target, source, uploads }),
     aad: McpRelay.requestAad(requestId),
   }).pipe(Effect.map(encodeEnvelope));
 

@@ -11,9 +11,18 @@ export const client = Target.cases.client.make({ readonly: false });
 
 export const main = Target.cases.main.make({ readonly: true });
 
+export const Upload = Schema.Struct({
+  name: Schema.NonEmptyString,
+  filename: Schema.NonEmptyString,
+  bytes: Schema.Uint8ArrayFromBase64,
+});
+
+export type Upload = typeof Upload.Type;
+
 export const RequestPayload = Schema.Struct({
   target: Target,
   source: Schema.String,
+  uploads: Schema.optional(Schema.Array(Upload)),
 });
 
 export const RequestPayloadFromJson = Schema.fromJsonString(RequestPayload);

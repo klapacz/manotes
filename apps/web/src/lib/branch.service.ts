@@ -1,4 +1,5 @@
-import type * as Model from "@manotes/model";
+import type { McpRelay } from "@manotes/api/mcp/relay";
+import * as Model from "@manotes/model";
 import { Attrs } from "@manotes/shared/attrs.service";
 import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { DB } from "@manotes/shared/db.service";
@@ -10,7 +11,9 @@ import { PropDef } from "@manotes/shared/prop-def.service";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
-import { Context, Effect, Layer } from "effect";
+import { Array, Context, Effect, Layer, Predicate } from "effect";
+import { nanoid } from "nanoid";
+import { RecordFiles } from "./record-files";
 import { SqlLive } from "./db/sql-live";
 
 export class Service extends Context.Service<Service>()("BranchService.Service", {
@@ -34,6 +37,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
     const open = Effect.fn("BranchService.open")(function* (input: {
       readonly clientId: Model.RecordId;
       readonly access: Model.TargetFilter;
+      readonly uploads?: ReadonlyArray<McpRelay.Upload>;
     }) {
       // Capture the oplog after copying main so the fork's checkpoint cannot be ahead.
       const sql = yield* forkSql;
@@ -59,9 +63,34 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
       const materializer = Context.get(context, Materializer.Service);
       yield* materializer.catchUp();
 
-      const api = yield* ExecuteApi.makeApi(input.access).pipe(Effect.provideContext(context));
+      const uploads = Array.map(input.uploads ?? [], (file) => ({
+        ...file,
+        recordId: Model.RecordId.make(nanoid()),
+      }));
 
-      return { api, publish: draft.publish };
+      const api = yield* ExecuteApi.makeApi(input.access, uploads).pipe(
+        Effect.provideContext(context),
+      );
+
+      const publish = Effect.fn("BranchService.publish")(function* () {
+        const writes = yield* draft.pendingWrites;
+
+        for (const upload of uploads) {
+          const used = Array.some(writes, (op) => {
+            return Predicate.isTagged(op, "upload") && op.recordId === upload.recordId;
+          });
+
+          if (!used) continue;
+
+          yield* RecordFiles.restore(upload.recordId, upload.bytes).pipe(
+            Effect.provideService(DB.Config, config),
+          );
+        }
+
+        yield* draft.publish();
+      });
+
+      return { api, publish };
     });
 
     return { main, open };

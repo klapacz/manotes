@@ -13,6 +13,7 @@ export const run = Effect.fn("ScriptRun.run")(function* (input: {
   readonly target: McpRelay.Target;
   readonly source: string;
   readonly label: string;
+  readonly uploads?: ReadonlyArray<McpRelay.Upload>;
 }) {
   const branches = yield* BranchService.Service;
 
@@ -22,7 +23,12 @@ export const run = Effect.fn("ScriptRun.run")(function* (input: {
     return yield* execute(input.source, input.label, api);
   }
 
-  const branch = yield* branches.open({ clientId: input.clientId, access: input.access });
+  const branch = yield* branches.open({
+    clientId: input.clientId,
+    access: input.access,
+    uploads: input.uploads,
+  });
+
   const result = yield* execute(input.source, input.label, branch.api);
 
   if (result.error === null) yield* branch.publish();

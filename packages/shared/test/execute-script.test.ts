@@ -140,8 +140,7 @@ describe("ExecuteScript.run", () => {
   it("ignores link targets when creating a text property", async () => {
     const api = makeApi();
 
-    const source =
-      'await api.createRecord({ _tag: "prop", prop_type: "text", prop_targets: [] }, []);';
+    const source = 'await api.createRecord({ _tag: "prop", prop_type: "text", prop_targets: [] });';
 
     await Effect.runPromise(run(source, "props.js", api));
 
@@ -444,7 +443,7 @@ function makeApi() {
     listProps: vi.fn<HostApi["listProps"]>(async () => []),
     editRecord: vi.fn<HostApi["editRecord"]>(async () => undefined),
     createRecord: vi.fn<HostApi["createRecord"]>(
-      async (init) => init.id ?? Model.RecordId.make("generated-id"),
+      async (init) => ("id" in init && init.id) || Model.RecordId.make("generated-id"),
     ),
   };
 }

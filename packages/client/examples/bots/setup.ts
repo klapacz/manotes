@@ -42,7 +42,7 @@ export const run = Effect.fn("BotSetup.run")(function* (
 
   const creates: { title: string; init: Api.CreateInit }[] = [];
 
-  function queue(title: string, init: Api.CreateInit) {
+  function queue(title: string, init: Exclude<Api.CreateInit, typeof Api.CreateFileInit.Type>) {
     if (Predicate.isTagged(mode, "Lookup")) {
       if (McpRelay.Target.guards.main(mode.target)) {
         return Effect.fail(new Error("Run bots setup and merge the changes into main first."));

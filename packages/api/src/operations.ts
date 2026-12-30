@@ -59,12 +59,15 @@ export const CreateOwnedInit = Schema.TaggedStruct("owned", {
   owned_parent: Model.RecordId,
 });
 
+export const CreateFileInit = Schema.TaggedStruct("file", { upload: Schema.NonEmptyString });
+
 export const CreateInit = Schema.Union([
   CreateNoteInit,
   CreatePresetInit,
   CreatePropInit,
   CreateRuleInit,
   CreateOwnedInit,
+  CreateFileInit,
 ]);
 
 export type CreateInit = typeof CreateInit.Type;

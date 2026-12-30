@@ -558,6 +558,41 @@ describe("ExecuteApi prop operations", () => {
 });
 
 describe("ExecuteApi.createRecord", () => {
+  it("uses named uploads and preserves an explicit heading", async () => {
+    await runIntegration(
+      Effect.gen(function* () {
+        const mix = Model.RecordId.make("mix");
+
+        const api = yield* ExecuteApi.makeApi(
+          [],
+          [
+            { name: "mix", filename: "export.mp3", recordId: mix },
+            { name: "vocals", filename: "Take 1.wav", recordId: RECORD_ID },
+          ],
+        );
+
+        const source = dedent`
+          await api.createRecord({ _tag: "file", upload: "vocals" });
+          await api.createRecord({ _tag: "file", upload: "mix" }, [
+            { kind: "body.append", markdown: "# Final mix" },
+          ]);
+        `;
+
+        yield* ExecuteScript.run(source, "upload.js", api).pipe(
+          Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
+        );
+
+        const records = yield* RecordRepo.Service;
+        const log = yield* OpLog.Service;
+        expect((yield* records.getById(RECORD_ID)).title).toBe("Take 1");
+        expect((yield* records.getById(mix)).title).toBe("Final mix");
+        expect((yield* log.allVisibleRecordOps(RECORD_ID)).map((op) => op._tag)).toEqual([
+          "upload",
+        ]);
+      }),
+    );
+  });
+
   it("creates a supplied ID with ordered appends and builtin:date in one operation, then allows editing", async () => {
     await runIntegration(
       Effect.gen(function* () {
@@ -614,6 +649,7 @@ describe("ExecuteApi.createRecord", () => {
     await runIntegration(
       Effect.gen(function* () {
         for (const call of [
+          'api.createRecord({ _tag: "file", upload: "missing" })',
           'api.createRecord({ _tag: "note", id: "" }, [])',
           'api.createRecord({ _tag: "note", id: "invalid" }, [{ kind: "body.replace", text: "", with: "no" }])',
           'api.createRecord({ _tag: "note", id: "invalid" }, [{ kind: "body.append", markdown: "Not saved" }, { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2025-02-29" } }])',

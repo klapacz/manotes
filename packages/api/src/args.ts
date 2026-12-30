@@ -9,6 +9,9 @@ export const ListPropsArgs = Schema.Tuple([]);
 
 export const ShowListArgs = Schema.Tuple([ListFormat, Schema.Array(Record)]);
 
-export const CreateRecordArgs = Schema.Tuple([CreateInit, Schema.Array(CreateOp)]);
+export const CreateRecordArgs = Schema.Tuple([
+  CreateInit,
+  Schema.optionalKey(Schema.Array(CreateOp)),
+]);
 
 export const EditRecordArgs = Schema.Tuple([Model.RecordId, Schema.Array(UpdateOp)]);

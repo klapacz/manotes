@@ -86,6 +86,7 @@ export const layer = Layer.effect(
         access: matched.value.client.access,
         target: payload.value.target,
         source: payload.value.source,
+        uploads: payload.value.uploads,
         label: "agent",
       });
 

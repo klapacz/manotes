@@ -101,7 +101,7 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         ).pipe(db.transaction);
       });
 
-      return { layer: buffered.writable, publish };
+      return { layer: buffered.writable, publish, pendingWrites: buffered.pendingWrites };
     });
 
     const unmergedRecordOps = Effect.fnUntraced(function* (heads: {

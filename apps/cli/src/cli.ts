@@ -8,6 +8,7 @@ import {
   FileSystem,
   Option,
   Path,
+  Record,
   Redacted,
   Schema,
   Stdio,
@@ -68,6 +69,10 @@ const execute = Command.make(
         "Client includes pending edits and allows writes (default). Main is read-only.",
       ),
     ),
+    files: Flag.KeyValuePair("file").pipe(
+      Flag.withDefault({}),
+      Flag.withDescription("Named upload, e.g. --file vocals=./take.wav. Repeat for more files."),
+    ),
     script: Argument.File("script", { mustExist: true }).pipe(
       Argument.optional,
       Argument.withDescription(
@@ -75,7 +80,7 @@ const execute = Command.make(
       ),
     ),
   },
-  Effect.fn("Cli.execute")(function* ({ graph, target, script }) {
+  Effect.fn("Cli.execute")(function* ({ graph, target, script, files }) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const stdio = yield* Stdio.Stdio;
@@ -86,7 +91,14 @@ const execute = Command.make(
       onSome: (file) => fs.readFileString(path.resolve(file)),
     });
 
-    const answer = yield* ClientRelay.execute(entry, source, ClientRelay.targets[target]);
+    const uploads = yield* Effect.forEach(
+      Record.toEntries(files),
+      Effect.fnUntraced(function* ([name, file]) {
+        return { name, filename: path.basename(file), bytes: yield* fs.readFile(file) };
+      }),
+    );
+
+    const answer = yield* ClientRelay.execute(entry, source, ClientRelay.targets[target], uploads);
 
     for (const line of answer.output) yield* Console.log(line);
 
