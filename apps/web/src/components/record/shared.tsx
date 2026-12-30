@@ -2,6 +2,7 @@ import * as Model from "@manotes/model";
 import { Inbox } from "@lucide/solid";
 import type { ComponentProps } from "@solidjs/web";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
+import { PaneScroll } from "../../lib/record/pane.scroll";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
 import { Filters } from "@manotes/shared/record/filters";
 import type { RecordRepo } from "@manotes/shared/record.repo";
@@ -25,6 +26,7 @@ import {
   PlusIcon,
   XIcon,
 } from "../icons";
+import { GraphSidebar } from "../graph-sidebar";
 import { Button, toolbarButton } from "../ui/button";
 import { Picker } from "../ui/picker";
 import { callHandler } from "../../lib/call-handler";
@@ -85,6 +87,9 @@ type PaneActionsProps = {
 
 // Pane-level controls sit on the right; children (e.g. stream filters) fill the left.
 export function PaneHeader(props: ParentProps<PaneActionsProps>) {
+  const ctx = PaneCtx.use();
+  const scroll = PaneScroll.use();
+
   return (
     <div
       class={cx(
@@ -93,6 +98,9 @@ export function PaneHeader(props: ParentProps<PaneActionsProps>) {
         "@max-[42rem]/pane:gap-2 @max-[42rem]/pane:px-3.5 @max-[29rem]/pane:px-2",
       )}
     >
+      <Show when={ctx.index() === scroll.firstVisible()}>
+        <GraphSidebar.ExpandButton />
+      </Show>
       {props.children}
       <PaneActions onCreate={props.onCreate} record={props.record} />
     </div>

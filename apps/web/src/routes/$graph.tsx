@@ -1,5 +1,7 @@
 import { useAtomValue } from "../lib/atom-solid";
 import { createFileRoute, Navigate, Outlet } from "@tanstack/solid-router";
+import { GraphSidebar } from "../components/graph-sidebar";
+import { Focus } from "../components/record/focus";
 import { GraphNavbar } from "../components/graph-navbar";
 import { MatchAsyncResult, MatchTag, createSyncedAtom } from "../lib";
 import { GraphRt } from "../lib/graph-rt";
@@ -42,15 +44,17 @@ function RouteComponent() {
               <GraphRt.Provider graph={graph}>
                 {/* The mobile editor toolbar fits the shell above the keyboard. */}
                 <div
-                  class="relative flex flex-col overflow-hidden bg-bg-subtle font-ui antialiased [&_svg]:stroke-[1.75]"
+                  class="relative flex overflow-hidden bg-bg-subtle font-ui antialiased [&_svg]:stroke-[1.75]"
                   style={{
                     height: "calc(var(--app-height, 100svh) - var(--editor-toolbar-height, 0px))",
                   }}
                 >
-                  <GraphNavbar />
-                  <div class="@container/workspace relative min-h-0 min-w-0 flex-1 bg-bg">
-                    <Outlet />
-                  </div>
+                  <Focus.Provider>
+                    <GraphSidebar.Provider>
+                      <GraphNavbar />
+                      <Workspace />
+                    </GraphSidebar.Provider>
+                  </Focus.Provider>
                 </div>
               </GraphRt.Provider>
             ),
@@ -58,5 +62,20 @@ function RouteComponent() {
         />
       )}
     />
+  );
+}
+
+function Workspace() {
+  const sidebar = GraphSidebar.use();
+
+  return (
+    <div
+      class={[
+        "@container/workspace relative min-h-0 min-w-0 flex-1 bg-bg",
+        { "border-l border-hairline max-md:invisible": !sidebar.collapsed() },
+      ]}
+    >
+      <Outlet />
+    </div>
   );
 }

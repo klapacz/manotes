@@ -22,7 +22,7 @@ import { PaneCursor } from "../lib/record/pane.cursor";
 import { PaneCtx } from "../lib/record/pane.ctx";
 import { LoadingIcon, RetryIcon, StopIcon, XIcon } from "./icons";
 import { PaneEmptyState } from "./record/shared";
-import { Button, buttonVariants } from "./ui/button";
+import { Button } from "./ui/button";
 
 export type Draft = AudioMemoSession.Draft;
 
@@ -80,19 +80,12 @@ const activePathAtom = GraphRt.bind((rt) => {
   );
 });
 
-export function RecordingsLink() {
+export function RecordingsLink(props: {
+  class: string;
+  paneId: PaneSchema.Id | undefined;
+  onNavigate: (event: MouseEvent) => void;
+}) {
   const recordings = useAtomValue(recordingsAtom);
-  // The shared navbar outlives Records, so its pane stack is optional.
-  const panes = route.useSearch({ shouldThrow: false, select: (search) => search.panes });
-
-  const nextPanes = (): PaneCursor.InputStack => {
-    const stack = panes();
-    const recording = PaneSchema.make.recordings({});
-
-    if (!stack) return [recording];
-
-    return PaneCursor.openNext(recording)({ stack, index: stack.length - 1 });
-  };
 
   const hasRecordings = () => {
     const result = recordings();
@@ -105,11 +98,14 @@ export function RecordingsLink() {
       <Link
         from="/$graph"
         to="/$graph"
-        search={{ panes: nextPanes() }}
+        search={{ panes: [PaneSchema.make.recordings({ paneId: props.paneId })] }}
+        viewTransition={false}
         resetScroll={false}
-        class={buttonVariants({ variant: "ghost", size: "sm" })}
+        class={props.class}
+        onClick={props.onNavigate}
+        title="Recordings"
       >
-        Recordings
+        <span class="truncate">Recordings</span>
       </Link>
     </Show>
   );

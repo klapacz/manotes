@@ -7,7 +7,6 @@ import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { RecordSearch } from "@manotes/shared/record/search";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import { Pane } from "../components/record/pane";
-import { Focus } from "../components/record/focus";
 import { GraphRtManager } from "../lib/graph-access/graph-rt-manager";
 import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 import { PaneCtx } from "../lib/record/pane.ctx";
@@ -55,15 +54,13 @@ function RecordsCanvas() {
   return (
     <Show when={panes()}>
       {(stack) => (
-        <Focus.Provider>
-          <PaneScroll.Root panes={stack}>
-            {(pane, index, ref) => (
-              <PaneCtx.Provider pane={pane} index={index} stack={stack}>
-                <Pane ref={ref} />
-              </PaneCtx.Provider>
-            )}
-          </PaneScroll.Root>
-        </Focus.Provider>
+        <PaneScroll.Root panes={stack}>
+          {(pane, index, ref) => (
+            <PaneCtx.Provider pane={pane} index={index} stack={stack}>
+              <Pane ref={ref} />
+            </PaneCtx.Provider>
+          )}
+        </PaneScroll.Root>
       )}
     </Show>
   );

@@ -28,7 +28,9 @@ import {
 import { ChevronLeftIcon, ChevronsUpDownIcon, DownloadIcon, LockIcon, PaletteIcon } from "./icons";
 import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 import { useAtom } from "../lib/atom-solid";
-import { Button } from "./ui/button";
+import { Button, toolbarMenuClass } from "./ui/button";
+import { GraphSidebar } from "./graph-sidebar";
+import { Database } from "@lucide/solid";
 import { OpenAIKeyModal } from "./openai-key-modal";
 
 // Adapted from shadcn-solid using @kobalte/core 0.13.11 / solid-js 1.9.10.
@@ -71,6 +73,7 @@ const GraphMenuIdentity = (props: { graph: LocalRegistry.Schema.Record }) => {
 };
 
 export const GraphMenu = () => {
+  const sidebar = GraphSidebar.use();
   const graph = GraphRt.use();
   const [exportBackupResult, exportBackup] = useAtom(ExportBackup, { mode: "promiseExit" });
   const [lockGraphResult, lockGraph] = useAtom(() => LockGraph, { mode: "promiseExit" });
@@ -106,15 +109,16 @@ export const GraphMenu = () => {
           <Button
             {...triggerProps}
             variant="ghost"
-            class="data-[open]:bg-control-hover data-[open]:text-fg"
+            class={`${toolbarMenuClass} min-w-0 justify-start has-[>svg]:px-2.75`}
+            title={graph().record.displayName}
           >
-            <span class="truncate font-medium">{graph().record.displayName}</span>
+            <span class="truncate font-semibold">{graph().record.displayName}</span>
             <ChevronsUpDownIcon class="size-3.5 text-fg-subtle" />
           </Button>
         )}
       />
       <DropdownMenuPortal>
-        <DropdownMenuContent class="w-(--anchor-width) min-w-56 rounded-lg">
+        <DropdownMenuContent class="w-64 rounded-xl p-1.5">
           <DropdownMenuGroup>
             <DropdownMenuGroupLabel class="p-0 font-normal">
               <div class="px-1 py-1.5 text-left text-sm">
@@ -168,6 +172,14 @@ export const GraphMenu = () => {
                 </DropdownMenuSubContent>
               </DropdownMenuPortal>
             </DropdownMenuSub>
+            <DropdownMenuItemLink
+              to="/$graph/studio"
+              onClick={sidebar.onNavigate}
+              params={{ graph: graph().record.localGraphId }}
+            >
+              <Database class="size-4" />
+              Database
+            </DropdownMenuItemLink>
             <Show when={cloudGraph()}>
               {(cloudGraph) => (
                 <DropdownMenuItem
