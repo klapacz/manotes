@@ -4,7 +4,7 @@ import "./editor.css";
 
 import { createEditor, Priority, union, withPriority } from "prosekit/core";
 import { ProseKit } from "@manotes/prosekit-solid";
-import { createEffect, Errored, onCleanup, Show } from "solid-js";
+import { createEffect, Errored, Loading, onCleanup, Show } from "solid-js";
 import * as Y from "yjs";
 import {
   defineYjsCommands,
@@ -22,6 +22,7 @@ import { PropertyDef } from "./components/record/property-def";
 import { RuleDef } from "./components/record/rule-def";
 import { PresetDef } from "./components/record/preset-def";
 import { ClientDef } from "./components/record/client-def";
+import { RecordBacklinks } from "./components/record/record-backlinks";
 import { RecordPropGroups } from "./components/record/record-prop-groups";
 import { getProsemirrorXmlFragment } from "@manotes/shared/prosemirror/yjs";
 import BacklinkMenu, { StreamRefMenu, TabMenu } from "./lib/editor/backlink/menu";
@@ -138,6 +139,13 @@ function ReadyEditor(props: Props & { readonly doc: Y.Doc }) {
             </Show>
           </Errored>
           <RecordPropGroups.Root recordId={props.recordId} doc={props.doc} />
+          <Show when={props.attached ?? true}>
+            <Errored fallback={null}>
+              <Loading fallback={null}>
+                <RecordBacklinks.Root recordId={props.recordId} />
+              </Loading>
+            </Errored>
+          </Show>
         </div>
         <BacklinkMenu currentRecordId={props.recordId} />
         <TabMenu />

@@ -17,4 +17,20 @@ export function useOpenNext(): (input: PaneSchema.PaneInput) => void {
   };
 }
 
+export function useNextLink() {
+  const ctx = PaneCtx.use();
+  const scroll = PaneScroll.use();
+
+  return (input: PaneSchema.PaneInput) => ({
+    ...PaneCtx.linkOptions(ctx, PaneCursor.openNext(input)),
+    onClick(event: MouseEvent) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+
+      if (scroll.scrollToPane(input).found) event.preventDefault();
+    },
+  });
+}
+
 export * as PaneNavigate from "./pane.navigate";

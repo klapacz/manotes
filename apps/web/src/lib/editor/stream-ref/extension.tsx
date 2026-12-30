@@ -8,10 +8,8 @@ import { createMemo, Errored } from "solid-js";
 import { BranchRt } from "../..";
 import { RecordCache } from "../../record-cache.service";
 import { RecordFormat } from "../../record";
-import { PaneCursor } from "../../record/pane.cursor";
-import { PaneCtx } from "../../record/pane.ctx";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
-import { PaneScroll } from "../../record/pane.scroll";
+import { PaneNavigate } from "../../record/pane.navigate";
 import { StreamRefSpec } from "@manotes/shared/editor/stream-ref/spec";
 
 export function defineStreamRefRuntime() {
@@ -27,31 +25,16 @@ export function createStreamRefLabel(attrs: () => StreamRefSpec.Attrs) {
 }
 
 function StreamRefView(props: SolidNodeViewProps) {
-  const ctx = PaneCtx.use();
-  const scroll = PaneScroll.use();
+  const nextLink = PaneNavigate.useNextLink();
   const attrs = createMemo(() => StreamRefSpec.decodeAttrs(props.node.attrs));
   const label = createStreamRefLabel(attrs);
-  const input = () => PaneSchema.make.stream(attrs());
 
   return (
     <Errored fallback={null}>
       <Link
-        {...PaneCtx.linkOptions(ctx, PaneCursor.openNext(input()))}
+        {...nextLink(PaneSchema.make.stream(attrs()))}
         data-stream-ref={JSON.stringify(attrs())}
         contenteditable="false"
-        onClick={(event) => {
-          if (
-            event.button !== 0 ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey
-          ) {
-            return;
-          }
-
-          if (scroll.scrollToPane(input()).found) event.preventDefault();
-        }}
       >
         {label()}
       </Link>

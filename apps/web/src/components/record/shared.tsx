@@ -37,6 +37,7 @@ import { omit, type ParentProps } from "solid-js";
 import { MatchTag } from "../../lib";
 import { FileRecord } from "./file-record";
 import { Focus } from "./focus";
+import { RecordBacklinks } from "./record-backlinks";
 import { RecordProps } from "./record-props";
 import { RecordPropsEntries } from "./record-props.entries";
 import { LiveDoc } from "../../lib/live-doc.service";
@@ -207,20 +208,7 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
 
   const openNext = PaneNavigate.useOpenNext();
 
-  const openBacklinks = () => {
-    return openNext(
-      PaneSchema.make.stream({
-        filter: [
-          Model.makeFilterExpr.cmp({
-            val: [["link", "->", props.record.id], "exists", true],
-          }),
-          Filters.aliases.unarchived.make(),
-        ],
-        sort: "date",
-        view: "full",
-      }),
-    );
-  };
+  const openBacklinks = () => openNext(RecordBacklinks.pane(props.record.id));
 
   const openOutgoing = () => {
     return openNext(
