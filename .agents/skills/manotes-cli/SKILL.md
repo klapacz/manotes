@@ -1,11 +1,11 @@
 ---
 name: manotes-cli
-description: Find, create and edit Manotes notes and pages, assign properties, manage property definitions, enum options, rules and presets, and get web URLs.
+description: Find and edit Manotes records, create notes and pages, upload and download files, manage properties, enum options, rules and presets, and get web URLs.
 ---
 
 # Manotes CLI
 
-Notes, pages, property definitions, enum options, rules and presets are all records.
+Notes, pages, files, property definitions, enum options, rules and presets are all records.
 Use `api.createRecord` to add them and `api.editRecord` to change them.
 
 | Task | Operation |
@@ -13,6 +13,8 @@ Use `api.createRecord` to add them and `api.editRecord` to change them.
 | Find records or inspect their settings | `list`, then `showList("full", records)` |
 | Find property IDs, types and defaults | `text(await api.listProps())` |
 | Create a note or page | `_tag: "note"` with `body.append`. An H1 makes it a page. |
+| Upload a file | Pass `--file name=path` and call `api.createRecord({ _tag: "file", upload: "name" })`. |
+| Download a file | `await api.downloadFile(id, "./take.wav")` |
 | Change Markdown | `body.replace` or `body.append` |
 | Set or clear a value on a record | `prop.set` or `prop.clear` |
 | Define a property | `_tag: "prop"` with `prop_type`. Edit with `prop_type.set`, `prop_default.*` or `prop_targets.*`. |
@@ -22,14 +24,15 @@ Use `api.createRecord` to add them and `api.editRecord` to change them.
 | Get a web link | `manotes url --graph <name> [record-id] [--open]` |
 
 Before saying a task is unsupported, check `CreateInit` and `UpdateOp` in the [full API reference](references/api.md).
-The sandbox provides these five methods. Write plain JavaScript with top-level `await`. Types are for reference only.
+Write plain JavaScript with top-level `await`. Types are for reference only.
 
 ```ts
 interface Api {
   list(options?: ListOpts | null): Promise<readonly ListItem[]>;
   listProps(): Promise<readonly PropDef[]>;
   showList(format: ListFormat, items: readonly ListItem[]): Promise<void>;
-  createRecord(init: CreateInit, ops: readonly CreateOp[]): Promise<RecordId>;
+  downloadFile(id: RecordId, path: string): Promise<void>;
+  createRecord(init: CreateInit, ops?: readonly CreateOp[]): Promise<RecordId>;
   editRecord(id: RecordId, ops: readonly UpdateOp[]): Promise<void>;
 }
 ```
@@ -38,7 +41,7 @@ interface Api {
 
 Always pass the saved graph name with `--graph` or `-g`. Use `manotes execute --graph <name> script.js` or stdin.
 For a new connection, see `manotes add --help` and use the client record in Manotes. Keep the key private.
-A connected device runs the script over the encrypted relay. The sandbox has no imports, files, network or Node globals.
+A connected device runs the script over the encrypted relay. The sandbox has no imports, direct filesystem access, network or Node globals.
 
 ```sh
 manotes execute --graph manotes <<'JS'
@@ -55,6 +58,38 @@ Success saves them together on the client branch. In your reply, say the changes
 An uncaught script error discards every write from that run. Earlier successful runs remain.
 After a timeout or disconnect, check the records before retrying. The script may have succeeded.
 `list()` shows the combined state. It cannot tell you which script created a record or whether it has been merged.
+
+## Files
+
+On the client branch, repeat `--file` with a distinct name for each nonempty file. Only uploads used by `createRecord` are saved.
+
+```sh
+manotes execute --graph manotes --file vocals=./take.wav --file mix=./mix.mp3 <<'JS'
+const vocals = await api.createRecord({ _tag: "file", upload: "vocals" });
+const mix = await api.createRecord({ _tag: "file", upload: "mix" });
+text({ vocals, mix });
+JS
+```
+
+Manotes generates the ID. `take.wav` starts with the heading `# take` and text property `builtin:ext` set to `wav`.
+You can edit the body and properties or link the same file from several notes. Upload a new record for different bytes.
+
+Download by record ID on either target. To find a file by title, check for duplicates first.
+
+```js
+const files = await api.list({
+  filter: [
+    { _tag: "cmp", val: ["_tag", "=", "file"] },
+    { _tag: "cmp", val: ["title", "=", "take"] },
+  ],
+});
+if (files.length !== 1) throw new Error("Expected one file titled take");
+await api.downloadFile(files[0].id, "./vocals.wav");
+```
+
+After the script succeeds, the CLI writes each download to the supplied path, overwriting existing files.
+Relative paths start in the CLI's working directory. Choose the destination locally to avoid overwriting paths supplied by record text.
+Large transfers can disconnect the relay. Check for pending edits before retrying.
 
 ## Find records
 

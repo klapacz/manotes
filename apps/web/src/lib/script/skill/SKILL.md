@@ -1,6 +1,6 @@
 ---
 name: manotes
-description: Query, create, and edit the user's Manotes records by running JavaScript on their paired device, end-to-end encrypted. Use when the user asks about, adds to, changes, or acts on their Manotes notes.
+description: Query, create, and edit Manotes records on the user's paired device over an encrypted connection. Use for notes, pages, and file metadata.
 ---
 
 # Manotes
@@ -30,13 +30,20 @@ Write plain JavaScript with top-level `await` to a file (e.g. `/tmp/script.js`),
 
 Scripts cannot import modules or access the filesystem, network, or Node globals.
 Each run sees the latest main snapshot plus this client's unmerged edits. A successful run saves all its writes together on the client's branch for review. A failed run leaves earlier work intact. Describe successful edits as pending review until merged into main.
-The following TypeScript describes the API; scripts themselves must be JavaScript.
+
+## File records
+
+Find files with `await api.list({ filter: [{ _tag: "cmp", val: ["_tag", "=", "file"] }] })`.
+Use `api.editRecord` to change the heading, body or properties, including the text property `builtin:ext`.
+The MCP helper sends script source and prints text results. For uploads and downloads, use the `manotes-cli` skill with a configured CLI connection.
 
 ## API
 
+The following TypeScript describes the API available through this helper. Write scripts in JavaScript.
+
 ```ts
 type RecordId = string; // Non-empty.
-type RecordTag = "note" | "prop" | "owned" | "rule" | "preset" | "client";
+type RecordTag = "note" | "file" | "prop" | "owned" | "rule" | "preset" | "client";
 type PropType = "text" | "number" | "bool" | "date" | "enum" | "link";
 
 type PropValue =
@@ -150,6 +157,7 @@ type CommonItem = {
 type ListItem = CommonItem &
   (
     | { _tag: "note" }
+    | { _tag: "file" }
     | { _tag: "client" }
     | {
         _tag: "prop";
@@ -243,7 +251,7 @@ interface Api {
   list(options?: ListOpts): Promise<readonly ListItem[]>;
   listProps(): Promise<readonly PropDef[]>; // Available definitions, including built-ins.
   showList(format: ListFormat, items: readonly ListItem[]): Promise<void>;
-  createRecord(init: CreateInit, ops: readonly CreateOp[]): Promise<RecordId>;
+  createRecord(init: CreateInit, ops?: readonly CreateOp[]): Promise<RecordId>;
   editRecord(id: RecordId, ops: readonly UpdateOp[]): Promise<void>;
 }
 ```

@@ -13,12 +13,13 @@ interface Api {
   list(options?: ListOpts | null): Promise<readonly ListItem[]>;
   listProps(): Promise<readonly PropDef[]>; // Available definitions, including built-ins.
   showList(format: ListFormat, items: readonly ListItem[]): Promise<void>;
-  createRecord(init: CreateInit, ops: readonly CreateOp[]): Promise<RecordId>;
+  downloadFile(id: RecordId, path: string): Promise<void>;
+  createRecord(init: CreateInit, ops?: readonly CreateOp[]): Promise<RecordId>;
   editRecord(id: RecordId, ops: readonly UpdateOp[]): Promise<void>;
 }
 
 type RecordId = string; // Non-empty, without the .md suffix.
-type RecordTag = "note" | "prop" | "owned" | "rule" | "preset" | "client";
+type RecordTag = "note" | "file" | "prop" | "owned" | "rule" | "preset" | "client";
 type PropType = "text" | "number" | "bool" | "date" | "enum" | "link";
 
 type PropValue =
@@ -125,6 +126,7 @@ type CommonItem = {
 
 type ListItem = CommonItem & (
   | { _tag: "note" }
+  | { _tag: "file" }
   | { _tag: "client" }
   | {
       _tag: "prop";
@@ -153,6 +155,7 @@ type ListFormat =
 
 type CreateInit =
   | { _tag: "note"; id?: RecordId }
+  | { _tag: "file"; upload: string } // Name supplied with --file name=path.
   | { _tag: "preset"; id?: RecordId; preset_filter: Filter; preset_default?: boolean }
   | { _tag: "prop"; id?: RecordId; prop_type: "text"; prop_default?: { _tag: "text"; val: string } }
   | { _tag: "prop"; id?: RecordId; prop_type: "number"; prop_default?: { _tag: "number"; val: number } }
