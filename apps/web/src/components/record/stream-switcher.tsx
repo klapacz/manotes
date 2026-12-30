@@ -6,10 +6,11 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { MenuQuery } from "../../lib/menu-query";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { useIsMobile } from "../../lib/use-mobile";
-import { ChevronsUpDownIcon, PinIcon } from "../icons";
+import { ChevronsUpDownIcon } from "../icons";
+import { StreamIcon } from "./stream-icon";
 import { CommandList, CommandScroll } from "../ui/command";
+import { toolbarMenuClass } from "../ui/button";
 import { Picker } from "../ui/picker";
-import { Array, flow, Match, Order, pipe } from "effect";
 
 const route = getRouteApi("/$graph/");
 
@@ -56,9 +57,20 @@ export function StreamSwitcher(props: {
 
   return (
     <Picker.Root label="Switch stream" open={open()} onOpenChange={setOpen}>
-      <Picker.Trigger title="Switch stream (S)">
-        <span class="max-w-36 truncate sm:max-w-52">{props.matched?.label ?? "Stream"}</span>
-        <ChevronsUpDownIcon class="size-3.5 shrink-0 text-fg-subtle" />
+      <Picker.Trigger
+        title="Switch stream (S)"
+        variant="ghost"
+        size="default"
+        class={`${toolbarMenuClass} [&>span]:gap-2`}
+      >
+        <StreamIcon
+          choice={props.matched}
+          class="first:size-4.5 text-primary-fg-subtle @max-[29rem]/pane:hidden"
+        />
+        <span class="max-w-36 truncate font-semibold sm:max-w-52 @max-[42rem]/pane:max-w-28 @max-[29rem]/pane:max-w-22">
+          {props.matched?.label ?? "Stream"}
+        </span>
+        <ChevronsUpDownIcon class="size-3.5 text-fg-subtle" />
       </Picker.Trigger>
       <Picker.Content
         onCloseAutoFocus={(event) => {
@@ -98,9 +110,8 @@ function StreamSwitcherCommands(props: {
   const query = createMemo(() => {
     const toChoice = (group: string, groupLabel: string) => {
       return (stream: StreamSwitch.Choice): SwitcherChoice => ({
-        icon: Match.value(stream).pipe(
-          Match.when({ _tag: "preset", isDefault: true }, () => <PinIcon />),
-          Match.orElse(() => undefined),
+        icon: StreamSwitch.Choice.$is("preset")(stream) ? undefined : (
+          <StreamIcon choice={stream} />
         ),
         value: stream.value,
         label: stream.label,
@@ -110,16 +121,12 @@ function StreamSwitcherCommands(props: {
       });
     };
 
-    const presets = pipe(
-      Array.sort(props.presets, byDefaultAndTitle),
-      Array.map(flow(StreamSwitch.presetChoice, toChoice("presets", "Presets"))),
-    );
-
+    const presets = StreamSwitch.presetChoices(props.presets).map(toChoice("presets", "Presets"));
     const systemChoice = toChoice("system", "System");
 
     const choices: readonly SwitcherChoice[] = [
       ...presets,
-      ...StreamSwitch.systemStreams.map(systemChoice),
+      ...StreamSwitch.managementStreams.map(systemChoice),
       systemChoice(StreamSwitch.branches),
     ];
 
@@ -148,14 +155,6 @@ function StreamSwitcherCommands(props: {
     </Picker.Query>
   );
 }
-
-const byDefaultAndTitle = Order.combine(
-  Order.mapInput(
-    Order.flip(Order.Boolean), // Default first
-    (preset: PresetRecordRepo.Def) => preset.preset_default,
-  ),
-  Order.mapInput(Order.String, (preset: PresetRecordRepo.Def) => preset.title || "Untitled"),
-);
 
 function isNextPane(event: Event): boolean {
   return (

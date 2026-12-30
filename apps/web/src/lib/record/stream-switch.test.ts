@@ -34,6 +34,17 @@ const untitledPreset: PresetRecordRepo.Def = {
 
 const presets = [notesPreset, untitledPreset] as const;
 
+const [documents, , properties, rules, savedPresets, clients] = StreamSwitch.managementStreams;
+
+describe("StreamSwitch.presetChoices", () => {
+  it("places defaults first and sorts the remaining presets by display name", () => {
+    const books = { ...untitledPreset, id: Model.RecordId.make("books"), title: "Books" };
+    const choices = StreamSwitch.presetChoices([untitledPreset, books, notesPreset]);
+
+    expect(choices.map((choice) => choice.label)).toEqual(["Notes", "Books", "Untitled"]);
+  });
+});
+
 describe("StreamSwitch.matchStream", () => {
   it("matches user presets and falls back to Untitled when title is null", () => {
     expect(StreamSwitch.matchStream(notesFilter, presets)).toEqual(
@@ -53,19 +64,27 @@ describe("StreamSwitch.matchStream", () => {
   it("matches system streams", () => {
     expect(
       StreamSwitch.matchStream(StreamSettings.systemStreams.properties.filter, presets),
-    ).toEqual(StreamSwitch.systemStreams[0]);
+    ).toEqual(properties);
 
     expect(StreamSwitch.matchStream(StreamSettings.systemStreams.rules.filter, presets)).toEqual(
-      StreamSwitch.systemStreams[1],
+      rules,
     );
 
     expect(StreamSwitch.matchStream(StreamSettings.systemStreams.presets.filter, presets)).toEqual(
-      StreamSwitch.systemStreams[2],
+      savedPresets,
     );
 
     expect(StreamSwitch.matchStream(StreamSettings.systemStreams.clients.filter, presets)).toEqual(
-      StreamSwitch.systemStreams[3],
+      clients,
     );
+  });
+
+  it("matches Documents when no preset uses the unarchived note filter", () => {
+    expect(StreamSwitch.matchStream(notesFilter, [])).toEqual(documents);
+    expect(documents).toMatchObject({
+      value: "system:documents",
+      label: "Documents",
+    });
   });
 
   it("recognizes the Files stream by its unarchived file filter", () => {
@@ -170,7 +189,7 @@ describe("StreamSwitch.switchStream", () => {
 
     const result = StreamSwitch.switchStream(
       current,
-      StreamSwitch.systemStreams[0],
+      properties,
       false,
     )({ stack: [current], index: 0 });
 
@@ -217,11 +236,7 @@ describe("StreamSwitch.switchStream", () => {
       view: "snippets",
     });
 
-    const result = StreamSwitch.switchStream(
-      current,
-      StreamSwitch.systemStreams[1],
-      true,
-    )({ stack: [current], index: 0 });
+    const result = StreamSwitch.switchStream(current, rules, true)({ stack: [current], index: 0 });
 
     expect(result).toEqual([
       current,
