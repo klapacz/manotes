@@ -51,7 +51,8 @@ export function PaneShell(props: ComponentProps<"section">) {
   return (
     <section
       class={cx(
-        "@container/pane h-full min-w-0 shrink-0 snap-start outline-none",
+        // Appending a pane must not re-snap the old last pane to the left before we animate.
+        "@container/pane h-full min-w-0 shrink-0 snap-end outline-none",
         "basis-[calc(100%/var(--pane-columns))] only:basis-full",
         "border-l border-hairline first:border-l-0",
       )}

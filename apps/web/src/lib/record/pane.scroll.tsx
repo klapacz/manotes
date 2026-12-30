@@ -33,6 +33,8 @@ type Item = {
 
 export function Root(props: Props): JSX.Element {
   const focus = Focus.use();
+  let cancelResize: (() => void) | undefined;
+  let finishExit: (() => void) | undefined;
 
   const current = keyArray(
     props.panes,
@@ -47,24 +49,29 @@ export function Root(props: Props): JSX.Element {
 
       if (Option.isNone(transition)) return;
 
-      const { prev, next, prefix, postfix, fadeRemovedAndScrollTo, removeImmediatelyAndScrollTo } =
+      // Both opening and closing a pair can leave the grid clipped.
+      cancelResize?.();
+      // History can reopen the same pane before its old copy has finished exiting.
+      finishExit?.();
+
+      const { prev, next, prefix, postfix, exitAndScrollTo, removeImmediatelyAndScrollTo } =
         transition.value;
+
+      if (next.length === 1 && prev.includes(next[0])) {
+        return void exitAndScrollTo(next[0], "start");
+      }
 
       if (prev.length > next.length) {
         // Pure back navigation: A B C -> A B. Removed panes must stay until scroll ends.
         if (prefix.length === next.length) {
-          return void fadeRemovedAndScrollTo(Array.lastNonEmpty(next));
+          return void exitAndScrollTo(Array.lastNonEmpty(next), "end");
         }
 
         // Pure back navigation from the front: A B C -> B C. Removed panes must stay until scroll ends.
         if (postfix.length === next.length) {
-          return void fadeRemovedAndScrollTo(Array.headNonEmpty(next));
+          return void exitAndScrollTo(Array.headNonEmpty(next), "start");
         }
       }
-
-      const previousSingleRecord = singlePreviousRecordTarget(prev, next);
-
-      if (previousSingleRecord) return void fadeRemovedAndScrollTo(previousSingleRecord);
 
       // Branch/forward navigation: A B C -> A B D. Remove old branch, then scroll to D.
       void removeImmediatelyAndScrollTo(Array.lastNonEmpty(next));
@@ -118,26 +125,48 @@ export function Root(props: Props): JSX.Element {
       Array.takeWhile((item, i) => item === prevReversed[i]),
     );
 
-    async function fadeRemovedAndScrollTo(target: Item) {
+    async function exitAndScrollTo(target: Item, align: DOMScroll.Align = "nearest") {
+      const end = () => {
+        finishExit = undefined;
+        finish();
+      };
+
+      finishExit = end;
       await resolveMicrotask();
 
-      const animations = opts.removed.map((target) => {
-        if (!(target.ref instanceof HTMLElement)) return;
+      if (finishExit !== end) return;
 
-        return animate(
-          target.ref,
-          { opacity: 0, filter: "blur(2px)" },
-          { duration: 0.16, ease: "easeOut" },
-        );
+      const pane = target.ref;
+      const expand = next.length === 1 && pane !== undefined && canResize(pane);
+      const slide = expand && prev.length === 2;
+
+      const animations = opts.removed.map((item) => {
+        if (!item.ref) return;
+
+        item.ref.style.pointerEvents = "none";
+
+        if (slide) return;
+
+        return animate(item.ref, { opacity: 0 }, { duration: 0.15, ease: "easeOut" });
       });
 
-      await Promise.all([scrollTo(target), ...animations]);
-      finish();
+      const resize = expand ? resizePane(pane, { from: 50, to: 100, slide }) : undefined;
+
+      await Promise.all([scrollTo(target, { align }), resize, ...animations]);
+
+      if (finishExit === end) end();
     }
 
     async function removeImmediatelyAndScrollTo(target: Item) {
       finish();
       await resolveMicrotask();
+
+      const first = prefix[0]?.ref;
+
+      if (prev.length === 1 && next.length === 2 && first && canResize(first)) {
+        void resizePane(first, { from: 100, to: 50, slide: true });
+      }
+
       await scrollTo(target);
     }
 
@@ -146,9 +175,58 @@ export function Root(props: Props): JSX.Element {
       prev,
       prefix,
       postfix,
-      fadeRemovedAndScrollTo,
+      exitAndScrollTo,
       removeImmediatelyAndScrollTo,
     });
+  }
+
+  function canResize(pane: HTMLElement) {
+    return getComputedStyle(pane).getPropertyValue("--pane-columns") === "2";
+  }
+
+  function resizePane(pane: HTMLElement, options: { from: number; to: number; slide: boolean }) {
+    // Clip a sliding pair so focus cannot scroll it. Longer stacks still need to scroll.
+    const grid = options.slide ? pane.parentElement : null;
+    const left = options.slide ? pane.previousElementSibling : null;
+
+    if (grid) grid.style.overflow = "clip";
+
+    const resize = (width: number) => {
+      pane.style.flexBasis = width + "%";
+
+      if (left instanceof HTMLElement) left.style.marginLeft = 50 - width + "%";
+    };
+
+    resize(options.from);
+
+    // Motion's stop() leaves its promise pending. A superseded close must
+    // still release its exiting panes.
+    const { promise, resolve } = Promise.withResolvers<void>();
+
+    const clear = () => {
+      pane.style.flexBasis = "";
+
+      if (left instanceof HTMLElement) left.style.marginLeft = "";
+
+      if (grid) grid.style.overflow = "";
+
+      cancelResize = undefined;
+      resolve();
+    };
+
+    const animation = animate(options.from, options.to, {
+      duration: 0.22,
+      ease: "easeOut",
+      onUpdate: resize,
+      onComplete: clear,
+    });
+
+    cancelResize = () => {
+      animation.stop();
+      clear();
+    };
+
+    return promise;
   }
 
   async function scrollTo(item: Item, options?: DOMScroll.Options) {
@@ -156,6 +234,14 @@ export function Root(props: Props): JSX.Element {
     focus.request(Focus.id(item.value().paneId).pane());
 
     if (item.ref) await DOMScroll.reveal(item.ref, options);
+  }
+
+  function mountPane(item: Item, el: HTMLElement) {
+    item.ref = el;
+
+    if (current().length === 1) {
+      animate(el, { opacity: [0.45, 1] }, { duration: 0.15, ease: "easeOut" });
+    }
   }
 
   onSettled(() => {
@@ -207,7 +293,7 @@ export function Root(props: Props): JSX.Element {
       <Context value={{ scrollToPane }}>
         <Focus.Element as={PaneGrid}>
           <For each={rendered()}>
-            {(item) => props.children(item.value, item.index, (el) => (item.ref = el))}
+            {(item) => props.children(item.value, item.index, (el) => mountPane(item, el))}
           </For>
         </Focus.Element>
       </Context>
@@ -221,18 +307,6 @@ export function use(): Ctx {
   if (!ctx) throw new Error("PaneScroll.use must be used inside PaneScroll.Root");
 
   return ctx;
-}
-
-function singlePreviousRecordTarget(
-  prev: Item[],
-  next: Array.NonEmptyArray<Item>,
-): Item | undefined {
-  if (prev.length === 1 || next.length !== 1) return;
-
-  const target = Array.headNonEmpty(next);
-  const existed = Array.findFirst(prev, (item) => item === target);
-
-  return Option.isSome(existed) ? target : undefined;
 }
 
 function resolveMicrotask() {
