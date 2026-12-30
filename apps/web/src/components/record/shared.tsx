@@ -317,15 +317,35 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
     },
   ]);
 
+  const inStream = () => PaneSchema.Pane.guards.stream(ctx.pane());
+
   return (
-    <>
+    <div
+      class={cx(
+        "absolute right-2 z-2 flex gap-0.5",
+        inStream() ? "top-3" : "top-4",
+        "opacity-0 transition-opacity duration-120 group-hover/record:opacity-100 group-focus-within/record:opacity-100",
+        "group-data-highlighted/record:opacity-100 has-data-open:opacity-100 [@media(hover:none)]:opacity-100",
+      )}
+    >
+      <Show when={inStream()}>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          class="rounded-[0.45rem] [@media(hover:none)]:hidden"
+          title="Open only this record (O)"
+          aria-label="Open only this record"
+          onClick={openOnly}
+        >
+          <ArrowsOutIcon />
+        </Button>
+      </Show>
       <Picker.Root label="Record actions" open={menuOpen()} onOpenChange={changeMenuOpen}>
         <Picker.Trigger
           title="Record actions (M)"
           variant="plain"
           size="icon-xs"
-          rounded="full"
-          class="absolute top-0.5 right-0 z-10 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-[open]:opacity-100 [&_svg]:text-fg-subtle hover:[&_svg]:text-fg data-[open]:[&_svg]:text-fg"
+          class="rounded-[0.45rem] text-fg-subtle hover:bg-control-hover hover:text-fg"
         >
           <EllipsisIcon />
         </Picker.Trigger>
@@ -467,7 +487,7 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
           }}
         </Picker.Content>
       </Picker.Root>
-    </>
+    </div>
   );
 }
 

@@ -21,7 +21,7 @@ import { readingColumn, RecordActions, RecordDivider, RecordShell } from "./shar
 import { VirtualList } from "../../lib/virtual-list";
 
 // Adjacent notes stack their editor padding, so tighten it vertically in streams.
-const streamRow = "[&_.ProseMirror]:py-3";
+const streamRow = "[&_.ProseMirror]:py-3 [@media(hover:hover)]:[--action-space:3.625rem]";
 
 export type Row = RecordStream.ListItem;
 

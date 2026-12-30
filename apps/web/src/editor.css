@@ -885,3 +885,19 @@ prosekit-table-handle-drop-indicator {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
+
+/* Reserve the width of the actions on the first line only. */
+.reading-column .ProseMirror > :first-child {
+  &:is(p, h1, h2, h3, h4, h5, h6, blockquote):not(.prosekit-placeholder)::before,
+  &.prosemirror-flat-list > .list-content::before {
+    content: "";
+    float: right;
+    width: var(--action-space, 1.75rem);
+    height: 1em;
+    pointer-events: none;
+  }
+
+  &:is(pre, .tableWrapper) {
+    margin-right: var(--action-space, 1.75rem);
+  }
+}
