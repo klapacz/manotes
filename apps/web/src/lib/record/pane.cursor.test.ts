@@ -10,6 +10,17 @@ const decodePane = Schema.decodeUnknownSync(PaneSchema.Pane);
 
 const id = Model.RecordId.make("record-a");
 
+describe("PaneCursor.closeOthers", () => {
+  const first = decodePane(PaneSchema.make.stream({}));
+  const middle = decodePane(PaneSchema.make.record({ id }));
+  const last = decodePane(PaneSchema.make.branches({}));
+  const stack = [first, middle, last] as const;
+
+  it.each([0, 1, 2])("keeps only the pane at index %i", (index) => {
+    expect(PaneCursor.closeOthers({ stack, index })).toEqual([stack[index]]);
+  });
+});
+
 describe("PaneCursor.inputMatches", () => {
   it("matches records by ID and ignores pane identity", () => {
     const input = PaneSchema.make.record({ id });

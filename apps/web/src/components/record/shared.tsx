@@ -23,10 +23,9 @@ import {
   LinkIcon,
   MicIcon,
   PlusIcon,
-  RebaseIcon,
   XIcon,
 } from "../icons";
-import { Button } from "../ui/button";
+import { Button, toolbarButton } from "../ui/button";
 import { Picker } from "../ui/picker";
 import { callHandler } from "../../lib/call-handler";
 import { cx } from "../../lib/cva";
@@ -80,9 +79,15 @@ type PaneActionsProps = {
 };
 
 // Pane-level controls sit on the right; children (e.g. stream filters) fill the left.
-export function PaneHeader(props: ParentProps<PaneActionsProps & { class?: string }>) {
+export function PaneHeader(props: ParentProps<PaneActionsProps>) {
   return (
-    <div class={cx("flex items-center gap-3 justify-between p-4 pane:px-0", props.class)}>
+    <div
+      class={cx(
+        "flex h-header shrink-0 items-center justify-between gap-4 px-5.5",
+        "text-[0.9375rem] font-medium inset-shadow-[0_-1px_var(--color-hairline)]",
+        "@max-[42rem]/pane:gap-2 @max-[42rem]/pane:px-3.5 @max-[29rem]/pane:px-2",
+      )}
+    >
       {props.children}
       <PaneActions onCreate={props.onCreate} record={props.record} />
     </div>
@@ -118,17 +123,28 @@ export function PaneRefresh(props: { title: string; disabled: boolean; onRefresh
   );
 }
 
+function PaneActionDivider() {
+  return (
+    <span
+      class="mx-2 h-5 w-px bg-hairline first:ml-0 @max-[42rem]/pane:mx-0.5"
+      aria-hidden="true"
+    />
+  );
+}
+
 function PaneActions(props: PaneActionsProps) {
   const ctx = PaneCtx.use();
   const navigate = route.useNavigate();
   const fnode = Focus.useNode();
-  const canFocus = () => ctx.index() > 0;
-  const focusPane = () => void navigate(PaneCtx.linkOptions(ctx, PaneCursor.focus));
+  const hasOtherPanes = () => ctx.stack().length > 1;
+  const canClose = () => hasOtherPanes() || !PaneSchema.Pane.guards.stream(ctx.pane());
+  const closeOtherPanes = () => void navigate(PaneCtx.linkOptions(ctx, PaneCursor.closeOthers));
   const closePane = () => void navigate(PaneCtx.linkOptions(ctx, PaneCursor.close));
 
   fnode.registerShortcuts([
     {
       key: [["X"]],
+      enabled: canClose,
       handler: () => {
         closePane();
 
@@ -137,9 +153,9 @@ function PaneActions(props: PaneActionsProps) {
     },
     {
       key: [["Shift+F"]],
-      enabled: canFocus,
+      enabled: hasOtherPanes,
       handler: () => {
-        focusPane();
+        closeOtherPanes();
 
         return true;
       },
@@ -147,14 +163,31 @@ function PaneActions(props: PaneActionsProps) {
   ]);
 
   return (
-    <div class="ml-auto flex gap-1">
+    <div class="ml-auto flex items-center gap-1 @max-[42rem]/pane:gap-0.5 @max-[29rem]/pane:gap-0">
+      <Show when={PaneSchema.Pane.guards.stream(ctx.pane())}>
+        <PaneActionDivider />
+      </Show>
+      <Show when={props.onCreate}>
+        {(onCreate) => (
+          <Button
+            type="button"
+            {...toolbarButton}
+            title="Create record (⌘/Ctrl+Enter)"
+            aria-label="Create record"
+            onClick={() => onCreate()()}
+          >
+            <PlusIcon />
+          </Button>
+        )}
+      </Show>
+      <Show when={props.onCreate && PaneSchema.Pane.guards.stream(ctx.pane())}>
+        <FileRecord.UploadButton />
+      </Show>
       <Show when={props.record}>
         {(record) => (
           <Button
             type="button"
-            variant="ghost"
-            size="icon-xs"
-            rounded="full"
+            {...toolbarButton}
             title="Record audio memo"
             aria-label="Record audio memo"
             disabled={record().isDisabled}
@@ -164,30 +197,28 @@ function PaneActions(props: PaneActionsProps) {
           </Button>
         )}
       </Show>
-      <Show when={props.onCreate && PaneSchema.Pane.guards.stream(ctx.pane())}>
-        <FileRecord.UploadButton />
+      <Show when={props.onCreate || props.record}>
+        <PaneActionDivider />
       </Show>
-      <Show when={props.onCreate}>
-        {(onCreate) => (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            rounded="full"
-            title="Create record (Ctrl+Enter)"
-            aria-label="Create record"
-            onClick={() => onCreate()()}
-          >
-            <PlusIcon />
-          </Button>
-        )}
-      </Show>
-      <Show when={canFocus()}>
-        <Button type="button" variant="ghost" size="icon-xs" rounded="full" onClick={focusPane}>
-          <RebaseIcon />
+      <Show when={hasOtherPanes()}>
+        <Button
+          type="button"
+          {...toolbarButton}
+          title="Close other panes (Shift+F)"
+          aria-label="Close other panes"
+          onClick={closeOtherPanes}
+        >
+          <ArrowsOutIcon />
         </Button>
       </Show>
-      <Button type="button" variant="ghost" size="icon-xs" rounded="full" onClick={closePane}>
+      <Button
+        type="button"
+        title="Close pane (X)"
+        aria-label="Close pane"
+        {...toolbarButton}
+        disabled={!canClose()}
+        onClick={closePane}
+      >
         <XIcon />
       </Button>
     </div>

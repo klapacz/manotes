@@ -1,3 +1,4 @@
+import { toolbarButton } from "../ui/button";
 import { createMemo, createSignal, Show } from "solid-js";
 import { QueryEngine } from "../../lib/query-engine";
 import { MenuQuery } from "../../lib/menu-query";
@@ -106,8 +107,7 @@ export function Menu(props: {
     <Picker.Root label="Display settings" open={open()} onOpenChange={changeOpen}>
       <Picker.Trigger
         title="Display settings (Shift+V)"
-        size="icon-xs"
-        rounded="full"
+        {...toolbarButton}
         modified={changed().length > 0}
       >
         <DisplaySettingsIcon />

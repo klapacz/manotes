@@ -13,7 +13,7 @@ import { PaneNavigate } from "../../lib/record/pane.navigate";
 import { RecordFiles } from "../../lib/record-files";
 import { AudioPlayer } from "../audio-player";
 import { DownloadIcon, UploadIcon } from "../icons";
-import { Button, buttonVariants } from "../ui/button";
+import { Button, buttonVariants, toolbarButton } from "../ui/button";
 import { DescriptionList } from "../ui/description-list";
 import { toast } from "../ui/sonner";
 import { Surface } from "../ui/surface";
@@ -41,9 +41,7 @@ export function UploadButton() {
     <Show when={writable()}>
       <Button
         type="button"
-        variant="ghost"
-        size="icon-xs"
-        rounded="full"
+        {...toolbarButton}
         title="Upload file (up to 50 MB)"
         aria-label="Upload file"
         onClick={() => input?.click()}

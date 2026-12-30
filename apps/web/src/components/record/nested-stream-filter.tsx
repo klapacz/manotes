@@ -22,7 +22,7 @@ import {
 } from "@lucide/solid";
 import { createFilterLabels, useFilters, usePresets } from "../../lib/filters";
 import { cx } from "../../lib/cva";
-import { Button } from "../ui/button";
+import { Button, toolbarButton } from "../ui/button";
 import { ButtonGroup } from "../ui/button-group";
 import { FilterActions } from "./filter-actions";
 import { FilterLabel, FilterPicker, type FilterMenu } from "./filter-picker";
@@ -42,7 +42,7 @@ export function NestedStreamFilterEditor(props: {
   onMenuChange: (menu: FilterMenu) => void;
   onClose: () => void;
   onOpenRecord: (id: Model.RecordId) => void;
-  children: (trigger: JSX.Element, filters: JSX.Element, hasFilters: () => boolean) => JSX.Element;
+  children: (trigger: JSX.Element, filters: JSX.Element) => JSX.Element;
 }) {
   const registry = useFilters();
   const presets = usePresets();
@@ -108,10 +108,10 @@ export function NestedStreamFilterEditor(props: {
       onOpenRecord={props.onOpenRecord}
       onClose={props.onClose}
       triggerRef={(button) => (filterButton = button)}
-      class="w-7 justify-center px-0"
+      {...toolbarButton}
       title="Add filter (F)"
     >
-      <FunnelPlus class="size-3.5" />
+      <FunnelPlus />
     </FilterPicker>
   );
 
@@ -119,7 +119,10 @@ export function NestedStreamFilterEditor(props: {
 
   const content = (
     <Show when={hasFilters()}>
-      <section aria-label="Stream filters" class="mx-4 mb-3 min-w-0 pane:mx-0">
+      <section
+        aria-label="Stream filters"
+        class="min-w-0 border-b border-hairline px-6 py-2 @max-[29rem]/pane:px-3"
+      >
         <div id={treeId} class="min-w-0 py-1">
           <GroupRows
             expressions={rootGroup()?.val ?? props.filter}
@@ -164,7 +167,7 @@ export function NestedStreamFilterEditor(props: {
     </Show>
   );
 
-  return props.children(trigger, content, hasFilters);
+  return props.children(trigger, content);
 }
 
 type GroupRowsProps = {

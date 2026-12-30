@@ -100,19 +100,13 @@ export function PaneStreamFilter(props: {
         );
       }}
     >
-      {(trigger, filters, hasFilters) => (
+      {(trigger, filters) => (
         <>
-          <PaneHeader
-            class={hasFilters() ? "md:pb-2" : undefined}
-            onCreate={props.onCreate}
-            record={props.record}
-          >
-            <HorizontalScroll class="-my-2 -ml-4 -mr-3 flex-1" contentClass="gap-2 py-2">
+          <PaneHeader onCreate={props.onCreate} record={props.record}>
+            <HorizontalScroll class="-mx-4 flex-1 [scrollbar-width:none]" contentClass="gap-1 py-1">
               <Show when={!targetOnly()}>
                 <StreamSwitcher presets={presets()} matched={matchedStream()} />
               </Show>
-              {trigger}
-              <StreamDisplay.Menu settings={pane()} onChange={changeDisplay} />
               <Loading fallback={null}>
                 <Show when={props.dirty}>
                   <PaneRefresh
@@ -123,6 +117,10 @@ export function PaneStreamFilter(props: {
                 </Show>
               </Loading>
               <ReviewChangesButton />
+              <div class="ml-auto flex items-center gap-1 pl-1">
+                {trigger}
+                <StreamDisplay.Menu settings={pane()} onChange={changeDisplay} />
+              </div>
             </HorizontalScroll>
           </PaneHeader>
           {filters}

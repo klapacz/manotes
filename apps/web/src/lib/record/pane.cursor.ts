@@ -30,11 +30,7 @@ export const close: Transform = (cursor) => {
   return Array.splitAtNonEmpty(cursor.stack, cursor.index)[0];
 };
 
-export const focus: Transform = (cursor) => {
-  const current = pane(cursor);
-
-  return Array.prepend(Array.drop(cursor.stack, cursor.index + 1), current);
-};
+export const closeOthers: Transform = (cursor) => [pane(cursor)];
 
 export const updateCurrent = (
   update: (pane: PaneSchema.Pane) => PaneSchema.PaneInput,

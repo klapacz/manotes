@@ -49,6 +49,7 @@ export function FilterPicker(props: {
   children: JSX.Element;
   class?: string;
   variant?: ButtonProps["variant"];
+  size?: ButtonProps["size"];
   title?: string;
   triggerRef?: (button: HTMLButtonElement) => void;
   initiallyOpen?: boolean;
@@ -68,6 +69,7 @@ export function FilterPicker(props: {
         ref={props.triggerRef}
         class={props.class}
         variant={props.variant}
+        size={props.size}
         title={props.title}
       >
         {props.children}

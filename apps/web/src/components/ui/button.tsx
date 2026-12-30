@@ -66,6 +66,15 @@ export type ButtonProps = StyledProps<typeof Primitive> &
     href?: string;
   };
 
+export const toolbarButton = {
+  variant: "ghost",
+  size: "icon-sm",
+  class: "rounded-lg [&_svg]:size-4",
+} as const satisfies ButtonProps;
+
+export const toolbarMenuClass =
+  "shrink gap-2 px-2.75 text-[0.9rem] tracking-tight text-fg data-[open]:bg-control-hover";
+
 export function Button(props: ButtonProps) {
   const rest = omit(props, "class", "variant", "size", "rounded", "intent", "inline", "as");
 
