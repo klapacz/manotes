@@ -1,4 +1,5 @@
 import * as Model from "@manotes/model";
+import { Inbox } from "@lucide/solid";
 import type { ComponentProps } from "@solidjs/web";
 import { BuiltinAttrs } from "@manotes/shared/builtin-attrs";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
@@ -539,7 +540,11 @@ export function RecordDivider(props: { date: string }) {
   return (
     <time
       datetime={props.date}
-      class="block font-serif font-medium my-3 text-center text-fg-subtle"
+      class={cx(
+        "mx-4 mt-12 mb-3 flex items-center gap-4 font-serif font-medium text-fg-subtle",
+        "before:h-px before:flex-1 before:bg-hairline",
+        "after:h-px after:flex-1 after:bg-hairline",
+      )}
     >
       {RecordFormat.formatGroupLabel(props.date)}
     </time>
@@ -547,5 +552,10 @@ export function RecordDivider(props: { date: string }) {
 }
 
 export function PaneEmptyState(props: ParentProps) {
-  return <p class="px-4 py-12 text-sm text-fg-subtle pane:px-0">{props.children}</p>;
+  return (
+    <div class="my-auto grid justify-items-center gap-3 px-4 py-12 text-[0.9375rem] text-fg-subtle">
+      <Inbox class="size-8 opacity-65" />
+      <p>{props.children}</p>
+    </div>
+  );
 }

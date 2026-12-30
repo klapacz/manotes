@@ -226,7 +226,7 @@ export function PaneStream(props: ComponentProps<"section">) {
                   when={rows.length > 0}
                   fallback={
                     <PaneEmptyState>
-                      {hasSearch() ? "No records match your search." : "No records in this pane."}
+                      {hasSearch() ? "No records match your search." : "This stream is empty."}
                     </PaneEmptyState>
                   }
                 >
