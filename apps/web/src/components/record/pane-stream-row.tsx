@@ -17,8 +17,11 @@ import { EditorPool } from "./editor-pool";
 import { Focus } from "./focus";
 import type { RecordStream } from "../../lib/record/stream";
 import { PaneCtx } from "../../lib/record/pane.ctx";
-import { RecordActions, RecordDivider, RecordShell } from "./shared";
+import { readingColumn, RecordActions, RecordDivider, RecordShell } from "./shared";
 import { VirtualList } from "../../lib/virtual-list";
+
+// Adjacent notes stack their editor padding, so tighten it vertically in streams.
+const streamRow = "[&_.ProseMirror]:py-3";
 
 export type Row = RecordStream.ListItem;
 
@@ -91,11 +94,11 @@ function RecordingContent(props: {
 
   return (
     <Focus.NodeProvider node={node}>
-      <Focus.Element class="outline-none group">
+      <Focus.Element class={[readingColumn, streamRow]}>
         <Show when={props.firstInGroup}>
           <RecordDivider date={props.groupKey} />
         </Show>
-        <RecordShell>
+        <RecordShell class="hover:bg-bg-subtle">
           <AudioMemo.RecordingRow draft={props.draft} onCancel={props.onCancel} />
         </RecordShell>
       </Focus.Element>
@@ -166,12 +169,12 @@ function RecordContent(props: {
 
   return (
     <Focus.NodeProvider node={fnode}>
-      <Focus.Element class="outline-none group">
+      <Focus.Element class={[readingColumn, streamRow]}>
         <Show when={props.firstInGroup}>
           <RecordDivider date={props.groupKey} />
         </Show>
 
-        <RecordShell>
+        <RecordShell class="hover:bg-bg-subtle">
           <RecordActions record={props.record} />
           <MatchAsyncResult
             when={slotResult()}

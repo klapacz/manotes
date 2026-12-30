@@ -9,8 +9,8 @@ import { RecordLink } from "../../lib/record/link";
 import { RecordCreate } from "./record-create";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import {
+  readingColumn,
   RecordActions,
-  RecordDivider,
   RecordShell,
   PaneEmptyState,
   PaneHeader,
@@ -65,7 +65,9 @@ export function PaneRecord(props: ComponentProps<"section">) {
   return (
     <Focus.NodeProvider node={fnode}>
       <Focus.Element as={PaneShell} {...props}>
-        <PaneHeader onCreate={handleCreate} />
+        <PaneHeader onCreate={handleCreate}>
+          <span class="text-[0.9rem] font-[620] tracking-tight">Document</span>
+        </PaneHeader>
         <Errored fallback={<PaneEmptyState>Failed to load record.</PaneEmptyState>}>
           <Loading fallback={null}>
             <Show
@@ -91,9 +93,8 @@ function PaneRecordInner(props: { record: RecordRepo.Meta }) {
 
   return (
     <Focus.NodeProvider node={fnode}>
-      <Focus.Element class="overflow-y-auto outline-none group">
-        <RecordDivider date={props.record.date} />
-        <RecordShell>
+      <Focus.Element class={[readingColumn, "overflow-y-auto"]}>
+        <RecordShell class="data-highlighted:bg-transparent">
           <RecordActions record={props.record} />
           <Editor recordId={props.record.id} style={{ "min-height": "30svh" }} />
         </RecordShell>

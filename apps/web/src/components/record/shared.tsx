@@ -488,7 +488,9 @@ const RecordMenuAction = Data.taggedEnum<RecordMenuAction>();
 
 type RecordMenuChoice = Picker.Choice & RecordMenuAction;
 
-// The background marks the active record; the top border marks browse mode.
+export const readingColumn =
+  "reading-column group mx-auto w-[min(100%_-_3.5rem,46rem)] py-0.5 outline-none @max-[42rem]/pane:w-[calc(100%_-_1.5rem)]";
+
 // Keep this highlight while a local control or portal temporarily takes focus.
 export function RecordShell(props: ComponentProps<"article">) {
   const fnode = Focus.useNode();
@@ -498,13 +500,11 @@ export function RecordShell(props: ComponentProps<"article">) {
   return (
     <article
       {...rest}
-      class={[
-        cx("transition-colors relative border-t border-t-border-subtle", local.class),
-        {
-          "bg-bg-subtle": fnode.highlightWithin(),
-          "border-t-primary-border": fnode.highlighted(),
-        },
-      ]}
+      class={cx(
+        "group/record relative rounded-xl transition-colors duration-140 data-highlighted:bg-bg-subtle",
+        local.class,
+      )}
+      data-highlighted={fnode.highlightWithin() ? "" : undefined}
     >
       {local.children}
     </article>

@@ -386,12 +386,15 @@ prosekit-table-handle-drop-indicator {
 }
 
 .ProseMirror {
+  --paragraph-padding: 0.25rem;
+
   /* Disable margin collapsing */
   display: flex;
   flex-direction: column;
 
-  /* Match block-handle height */
-  line-height: 1.5;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+  line-height: 1.6;
 }
 
 .ProseMirror p:first-child,
@@ -465,7 +468,11 @@ prosekit-table-handle-drop-indicator {
   }
 }
 
-.ProseMirror p,
+.ProseMirror p {
+  margin: 0;
+  padding: var(--paragraph-padding) 0;
+}
+
 .ProseMirror ul,
 .ProseMirror ol,
 .ProseMirror pre {
@@ -481,21 +488,21 @@ prosekit-table-handle-drop-indicator {
 }
 
 .ProseMirror h1 {
-  margin: 1em 0;
-  font-size: 2em;
+  margin: 1em 0 0.45em;
+  font-size: 1.55em;
   font-family: var(--font-title-serif);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.035em;
 }
 
 .ProseMirror h2 {
-  margin: 1.5em 0 0.5em;
-  font-size: 1.5em;
+  margin: 1em 0 0.375em;
+  font-size: 1.3em;
 }
 
 .ProseMirror h3 {
-  margin: 1.25em 0 0.375em;
-  font-size: 1.25em;
+  margin: 0.875em 0 0.25em;
+  font-size: 1.125em;
 }
 
 .ProseMirror h4 {
@@ -586,13 +593,9 @@ prosekit-table-handle-drop-indicator {
   margin-bottom: 1em;
 }
 
-.ProseMirror .prosemirror-flat-list {
-  line-height: 1.5;
-}
-
 .ProseMirror .prosemirror-flat-list::before,
 .ProseMirror .prosemirror-flat-list > .list-marker {
-  top: 0.5rem;
+  top: var(--paragraph-padding);
 }
 
 .ProseMirror .prosemirror-flat-list:has(> div.list-content > h1)::before,
@@ -865,4 +868,20 @@ prosekit-table-handle-drop-indicator {
 .record-diff-block-del .ProseMirror {
   color: var(--color-error-fg-subtle);
   text-decoration: line-through;
+}
+
+.ProseMirror a:is([data-backlink], [data-stream-ref]) {
+  font-weight: 500;
+  border-radius: 0.25em;
+  background-color: color-mix(in oklch, var(--color-primary-control) 60%, transparent);
+  box-shadow:
+    0.1em 0 color-mix(in oklch, var(--color-primary-control) 60%, transparent),
+    -0.1em 0 color-mix(in oklch, var(--color-primary-control) 60%, transparent);
+  box-decoration-break: clone;
+}
+
+.ProseMirror a:is([data-backlink], [data-stream-ref]):hover {
+  background-color: var(--color-primary-control-hover);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
