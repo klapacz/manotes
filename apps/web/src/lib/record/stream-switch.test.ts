@@ -246,3 +246,112 @@ describe("StreamSwitch.switchStream", () => {
     expect(result?.[1]).not.toHaveProperty("paneId");
   });
 });
+
+describe("sidebar stream navigation", () => {
+  const firstPane = decodeStreamPane(PaneSchema.make.stream({ filter: notesFilter }));
+  const second = decodeStreamPane(PaneSchema.make.stream({ sort: "updated", view: "snippets" }));
+  const record = decodePane(PaneSchema.make.record({ id: Model.RecordId.make("rec-1") }));
+
+  it("keeps a matching first pane even when another stream has focus", () => {
+    const choice = StreamSwitch.presetChoice(notesPreset);
+
+    expect(StreamSwitch.sidebarPane({ firstPane, lastStream: second, choice })).toBe(firstPane);
+    expect(StreamSwitch.sidebarPane({ firstPane, lastStream: second, choice: documents })).toBe(
+      firstPane,
+    );
+  });
+
+  it("keeps Branches when it is first and another stream has focus", () => {
+    const branches = decodePane(PaneSchema.make.branches({}));
+
+    expect(
+      StreamSwitch.sidebarPane({
+        firstPane: branches,
+        lastStream: second,
+        choice: StreamSwitch.branches,
+      }),
+    ).toBe(branches);
+  });
+
+  it("keeps the active stream when focus moves to a record or the sidebar", () => {
+    const stack = [firstPane, second, record] as const;
+
+    const active = StreamSwitch.resolveLastStream({
+      stack,
+      focusedPaneId: second.paneId,
+      previousStreamId: undefined,
+    });
+
+    expect(active).toBe(second);
+
+    const onRecord = StreamSwitch.resolveLastStream({
+      stack,
+      focusedPaneId: record.paneId,
+      previousStreamId: active?.paneId,
+    });
+
+    expect(onRecord).toBe(second);
+
+    const lastStream = StreamSwitch.resolveLastStream({
+      stack,
+      focusedPaneId: undefined,
+      previousStreamId: onRecord?.paneId,
+    });
+
+    expect(lastStream).toBe(second);
+
+    const choice = StreamSwitch.presetChoice(untitledPreset);
+    expect(StreamSwitch.sidebarPane({ firstPane, lastStream, choice })).toEqual(
+      PaneSchema.make.stream({
+        paneId: second.paneId,
+        filter: untitledPreset.preset_filter,
+        sort: "updated",
+        view: "snippets",
+      }),
+    );
+  });
+
+  it("does not reuse Branches when the last stream closes", () => {
+    const branches = decodePane(PaneSchema.make.branches({}));
+
+    const lastStream = StreamSwitch.resolveLastStream({
+      stack: [record, branches],
+      focusedPaneId: record.paneId,
+      previousStreamId: firstPane.paneId,
+    });
+
+    expect(lastStream).toBeUndefined();
+    expect(StreamSwitch.sidebarPane({ firstPane: record, lastStream, choice: properties })).toEqual(
+      PaneSchema.make.stream(properties.settings),
+    );
+  });
+
+  it("preserves the current display when selecting the same system stream", () => {
+    const lastStream = decodeStreamPane(
+      PaneSchema.make.stream({ ...properties.settings, sort: "date" }),
+    );
+
+    expect(StreamSwitch.sidebarPane({ firstPane, lastStream, choice: properties })).toBe(
+      lastStream,
+    );
+  });
+
+  it("opens a new stream from a standalone record", () => {
+    const lastStream = StreamSwitch.resolveLastStream({
+      stack: [record],
+      focusedPaneId: record.paneId,
+      previousStreamId: undefined,
+    });
+
+    expect(lastStream).toBeUndefined();
+    expect(StreamSwitch.sidebarPane({ firstPane: record, lastStream, choice: properties })).toEqual(
+      PaneSchema.make.stream(properties.settings),
+    );
+  });
+
+  it("opens a new stream from the database", () => {
+    expect(
+      StreamSwitch.sidebarPane({ firstPane: undefined, lastStream: undefined, choice: properties }),
+    ).toEqual(PaneSchema.make.stream(properties.settings));
+  });
+});

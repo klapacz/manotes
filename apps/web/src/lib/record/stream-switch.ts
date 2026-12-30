@@ -103,7 +103,53 @@ export function switchStream(
   choice: Choice,
   next: boolean,
 ): PaneCursor.Transform {
-  const current = !next && PaneSchema.Pane.guards.stream(pane) ? pane : undefined;
+  if (next) return PaneCursor.openNext(makePane(choice));
+
+  return PaneCursor.updateCurrent(() => makePane(choice, pane));
+}
+
+export function resolveLastStream(input: {
+  stack: PaneCursor.Stack | undefined;
+  focusedPaneId: PaneSchema.Id | undefined;
+  previousStreamId: PaneSchema.Id | undefined;
+}) {
+  if (!input.stack) return;
+
+  const streams = input.stack.filter(PaneSchema.Pane.guards.stream);
+
+  return (
+    streams.find((pane) => pane.paneId === input.focusedPaneId) ??
+    streams.find((pane) => pane.paneId === input.previousStreamId) ??
+    streams.at(0)
+  );
+}
+
+export function sidebarPane(input: {
+  firstPane: PaneSchema.Pane | undefined;
+  lastStream: PaneSchema.PaneStream | undefined;
+  choice: Choice;
+}) {
+  // Reuse a matching pane so it keeps its scroll position and display settings.
+  if (input.firstPane && matchesChoice(input.firstPane, input.choice)) return input.firstPane;
+
+  if (input.lastStream && matchesChoice(input.lastStream, input.choice)) return input.lastStream;
+
+  // Keeping the stream's pane ID lets the stream switcher fade between views.
+  return makePane(input.choice, input.lastStream);
+}
+
+function matchesChoice(pane: PaneSchema.Pane, choice: Choice) {
+  if (Choice.$is("branches")(choice)) return PaneSchema.Pane.guards.branches(pane);
+
+  if (!PaneSchema.Pane.guards.stream(pane)) return false;
+
+  const filter = Choice.$is("system")(choice) ? choice.settings.filter : choice.filter;
+
+  return filterEq(pane.filter, filter);
+}
+
+function makePane(choice: Choice, pane?: PaneSchema.Pane) {
+  const current = pane && PaneSchema.Pane.guards.stream(pane) ? pane : undefined;
 
   const target = Match.value(choice).pipe(
     Match.tagsExhaustive({
@@ -125,9 +171,9 @@ export function switchStream(
     }),
   );
 
-  if (next) return PaneCursor.openNext(target);
+  if (!pane) return target;
 
-  return PaneCursor.updateCurrent(() => ({ ...target, paneId: pane.paneId }));
+  return { ...target, paneId: pane.paneId };
 }
 
 export * as StreamSwitch from "./stream-switch";
