@@ -1,13 +1,24 @@
 import type { JSX } from "@solidjs/web";
 import { keyArray } from "@solid-primitives/keyed";
 import { createListTransition, type OnListChange } from "@solid-primitives/transition-group";
-import { For, createContext, onSettled, useContext, type Accessor } from "solid-js";
+import {
+  For,
+  Show,
+  createContext,
+  createEffect,
+  createSignal,
+  onSettled,
+  useContext,
+  type Accessor,
+} from "solid-js";
 import { PaneCursor } from "./pane.cursor";
 import type { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Array, pipe, Option, Number } from "effect";
 import { DOMScroll } from "../dom-scroll";
 import { animate } from "motion";
 import { Focus } from "../../components/record/focus";
+import { ChevronLeftIcon, ChevronRightIcon } from "../../components/icons";
+import { Button } from "../../components/ui/button";
 import { PaneGrid } from "../../components/record/pane";
 
 type Props = {
@@ -20,8 +31,12 @@ type Props = {
 };
 
 type Ctx = {
+  firstVisible: Accessor<number>;
   scrollToPane: (input: PaneSchema.PaneInput) => { done: Promise<void>; found: boolean };
 };
+
+const edgeButton =
+  "absolute top-1/2 z-1 h-11 w-6 -translate-y-1/2 cursor-pointer border border-hairline bg-bg-subtle text-fg-subtle hover:bg-control hover:text-fg";
 
 const Context = createContext<Ctx>();
 
@@ -275,6 +290,22 @@ export function Root(props: Props): JSX.Element {
 
   const fnode = Focus.createNode(() => ({}));
 
+  const { firstVisible, visibleCount } = usePaneViewport(fnode.element, (first) => {
+    cancelResize?.();
+
+    // Keep focus in view when the pair collapses, unless the user already scrolled away.
+    const id = focus.targetId()?.paneId;
+
+    const pane = current()
+      .slice(first, first + 2)
+      .find((item) => item.value().paneId === id);
+
+    if (pane?.ref) void DOMScroll.reveal(pane.ref, { behavior: "instant" });
+  });
+
+  const previous = () => current()[firstVisible() - 1];
+  const next = () => current()[firstVisible() + visibleCount()];
+
   fnode.registerShortcuts([
     {
       key: [["L"], ["ArrowRight"]],
@@ -290,12 +321,40 @@ export function Root(props: Props): JSX.Element {
 
   return (
     <Focus.NodeProvider node={fnode}>
-      <Context value={{ scrollToPane }}>
+      <Context value={{ scrollToPane, firstVisible }}>
         <Focus.Element as={PaneGrid}>
           <For each={rendered()}>
             {(item) => props.children(item.value, item.index, (el) => mountPane(item, el))}
           </For>
         </Focus.Element>
+        <Show when={previous()}>
+          {(pane) => (
+            <Button
+              class={`${edgeButton} left-0 rounded-l-none rounded-r-xl border-l-0`}
+              variant="plain"
+              size="icon-sm"
+              aria-label="Show previous pane"
+              title="Show previous pane"
+              onClick={() => void scrollTo(pane())}
+            >
+              <ChevronLeftIcon />
+            </Button>
+          )}
+        </Show>
+        <Show when={next()}>
+          {(pane) => (
+            <Button
+              class={`${edgeButton} right-0 rounded-r-none rounded-l-xl border-r-0`}
+              variant="plain"
+              size="icon-sm"
+              aria-label="Show next pane"
+              title="Show next pane"
+              onClick={() => void scrollTo(pane())}
+            >
+              <ChevronRightIcon />
+            </Button>
+          )}
+        </Show>
       </Context>
     </Focus.NodeProvider>
   );
@@ -307,6 +366,50 @@ export function use(): Ctx {
   if (!ctx) throw new Error("PaneScroll.use must be used inside PaneScroll.Root");
 
   return ctx;
+}
+
+// Track the scroll position separately from focus. A trackpad can move the
+// workspace while the focused editor stays in the same pane.
+function usePaneViewport(
+  element: Accessor<HTMLElement | undefined>,
+  onSingleColumn: (first: number) => void,
+) {
+  const [firstVisible, setFirstVisible] = createSignal(0);
+  const [visibleCount, setVisibleCount] = createSignal(2);
+
+  createEffect(element, (grid) => {
+    if (!grid) return;
+
+    let viewportWidth = 0;
+    let paneWidth = 0;
+
+    const onScroll = () => {
+      // A resize can emit a scroll before the observer sees the new column width.
+      if (paneWidth > 0 && viewportWidth === grid.clientWidth) {
+        setFirstVisible(Math.round(grid.scrollLeft / paneWidth));
+      }
+    };
+
+    const observer = new ResizeObserver(() => {
+      const columns = parseInt(getComputedStyle(grid).getPropertyValue("--pane-columns"), 10);
+
+      if (paneWidth > 0 && columns < visibleCount()) onSingleColumn(firstVisible());
+      viewportWidth = grid.clientWidth;
+      paneWidth = viewportWidth / columns;
+      setVisibleCount(columns);
+      onScroll();
+    });
+
+    observer.observe(grid);
+    grid.addEventListener("scroll", onScroll);
+
+    return () => {
+      observer.disconnect();
+      grid.removeEventListener("scroll", onScroll);
+    };
+  });
+
+  return { firstVisible, visibleCount };
 }
 
 function resolveMicrotask() {
