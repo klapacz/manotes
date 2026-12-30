@@ -108,6 +108,8 @@ const execute = Command.make(
         userMessage: answer.error,
       });
     }
+
+    yield* ClientRelay.saveDownloads(answer.downloads);
   }),
 ).pipe(
   Command.withDescription(
@@ -117,7 +119,7 @@ const execute = Command.make(
     {
       command: "cat edit.js | manotes execute --graph manotes",
       description:
-        "Read JavaScript from stdin; api provides list, listProps, showList, createRecord and editRecord.",
+        "Read JavaScript from stdin. Use api.downloadFile(id, './take.wav') to save a file.",
     },
   ]),
 );

@@ -8,6 +8,7 @@ export type Methods = {
     ...args: typeof Args.ListPropsArgs.Encoded
   ) => Promise<readonly Model.PropDef[]>;
   readonly showList: (...args: typeof Args.ShowListArgs.Encoded) => Promise<void>;
+  readonly downloadFile: (...args: typeof Args.DownloadFileArgs.Encoded) => Promise<void>;
   readonly createRecord: (...args: typeof Args.CreateRecordArgs.Encoded) => Promise<Model.RecordId>;
   readonly editRecord: (...args: typeof Args.EditRecordArgs.Encoded) => Promise<void>;
 };

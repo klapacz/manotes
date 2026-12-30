@@ -23,7 +23,12 @@ const client = Effect.gen(function* () {
       return Effect.gen(function* () {
         const source = yield* AtomicScript.serialize(options);
 
-        const value = yield* ExecuteScript.run(source, "bots.js", api).pipe(
+        const value = yield* ExecuteScript.run(
+          source,
+          "bots.js",
+          api,
+          NodeTestRuntime.unexpectedDownload,
+        ).pipe(
           Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
           Effect.orDie,
         );
@@ -250,9 +255,12 @@ function executeScript(source: string) {
   return Effect.gen(function* () {
     const api = yield* ExecuteApi.makeApi();
 
-    return yield* ExecuteScript.run(source, "bots.js", api).pipe(
-      Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
-    );
+    return yield* ExecuteScript.run(
+      source,
+      "bots.js",
+      api,
+      NodeTestRuntime.unexpectedDownload,
+    ).pipe(Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox));
   });
 }
 

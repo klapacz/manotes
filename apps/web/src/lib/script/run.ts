@@ -1,6 +1,5 @@
 import type * as Model from "@manotes/model";
 import { McpRelay } from "@manotes/api/mcp/relay";
-import type { ExecuteApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import { Console, Effect, Result } from "effect";
 import { BranchService } from "../branch.service";
@@ -18,9 +17,9 @@ export const run = Effect.fn("ScriptRun.run")(function* (input: {
   const branches = yield* BranchService.Service;
 
   if (McpRelay.Target.guards.main(input.target)) {
-    const api = yield* branches.main(input.access);
+    const branch = yield* branches.main(input.access);
 
-    return yield* execute(input.source, input.label, api);
+    return yield* execute(input.source, input.label, branch);
   }
 
   const branch = yield* branches.open({
@@ -29,7 +28,7 @@ export const run = Effect.fn("ScriptRun.run")(function* (input: {
     uploads: input.uploads,
   });
 
-  const result = yield* execute(input.source, input.label, branch.api);
+  const result = yield* execute(input.source, input.label, branch);
 
   if (result.error === null) yield* branch.publish();
 
@@ -39,11 +38,15 @@ export const run = Effect.fn("ScriptRun.run")(function* (input: {
 const execute = Effect.fnUntraced(function* (
   source: string,
   label: string,
-  api: ExecuteApi.HostApi,
+  branch: BranchService.Branch,
 ) {
   const output: string[] = [];
+  const downloads: McpRelay.Download[] = [];
 
-  const result = yield* ExecuteScript.run(source, label, api).pipe(
+  const result = yield* ExecuteScript.run(source, label, branch.api, async (id, path, signal) => {
+    const bytes = await Effect.runPromise(branch.readFile(id), { signal });
+    downloads.push({ path, bytes });
+  }).pipe(
     Effect.provideService(ExecuteScript.Sandbox, ScriptSandbox.browserSandbox),
     Effect.provideService(Console.Console, {
       ...console,
@@ -57,7 +60,7 @@ const execute = Effect.fnUntraced(function* (
 
   if (Result.isFailure(result)) return { output, error: result.failure.message };
 
-  return { output, error: null, value: result.success };
+  return { output, error: null, value: result.success, downloads };
 });
 
 export * as ScriptRun from "./run";

@@ -19,6 +19,13 @@ export const Upload = Schema.Struct({
 
 export type Upload = typeof Upload.Type;
 
+export const Download = Schema.Struct({
+  path: Schema.NonEmptyString,
+  bytes: Schema.Uint8ArrayFromBase64,
+});
+
+export type Download = typeof Download.Type;
+
 export const RequestPayload = Schema.Struct({
   target: Target,
   source: Schema.String,
@@ -31,6 +38,7 @@ export const AnswerPayload = Schema.Struct({
   output: Schema.Array(Schema.String),
   error: Schema.NullOr(Schema.String),
   value: Schema.optional(Schema.Json),
+  downloads: Schema.optional(Schema.Array(Download)),
 });
 
 export const AnswerPayloadFromJson = Schema.fromJsonString(AnswerPayload);

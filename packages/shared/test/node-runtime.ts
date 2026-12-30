@@ -20,6 +20,8 @@ import { SqlClient } from "effect/sql";
 
 export const unexpectedFile = () => Effect.die("Unexpected file in a file-free fixture");
 
+export const unexpectedDownload = () => Promise.reject(new Error("Unexpected download"));
+
 export const nodeSandbox = ExecuteScript.Sandbox.of({
   make: (options) => new CodemodeSandbox(options),
 });

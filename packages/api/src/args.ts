@@ -9,6 +9,8 @@ export const ListPropsArgs = Schema.Tuple([]);
 
 export const ShowListArgs = Schema.Tuple([ListFormat, Schema.Array(Record)]);
 
+export const DownloadFileArgs = Schema.Tuple([Model.RecordId, Schema.NonEmptyString]);
+
 export const CreateRecordArgs = Schema.Tuple([
   CreateInit,
   Schema.optionalKey(Schema.Array(CreateOp)),

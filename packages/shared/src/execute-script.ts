@@ -1,10 +1,11 @@
 import * as Api from "@manotes/api";
+import * as Model from "@manotes/model";
 import type {
   CodemodeSandboxBase,
   CodemodeSandboxBaseOptions,
   CodemodeTool,
 } from "@earendil-works/pi-codemode/portable";
-import { Console, Context, Data, Effect, Schema } from "effect";
+import { Console, Context, Data, Effect, Predicate, Schema } from "effect";
 import type { HostApi } from "./execute-api";
 import { CliList } from "./list";
 
@@ -20,10 +21,13 @@ export class ScriptExecutionError extends Data.TaggedError("ExecuteScript.Script
   cause: unknown;
 }> {}
 
+type DownloadFile = (id: Model.RecordId, path: string, signal: AbortSignal) => Promise<void>;
+
 export const run = Effect.fn("ExecuteScript.run")(function* (
   source: string,
   scriptPath: string,
   api: HostApi,
+  downloadFile: DownloadFile,
 ) {
   const sandboxes = yield* Sandbox;
   const pending: Promise<unknown>[] = [];
@@ -32,7 +36,7 @@ export const run = Effect.fn("ExecuteScript.run")(function* (
   const result = yield* Effect.acquireUseRelease(
     Effect.sync(() => {
       return sandboxes.make({
-        globals: createGlobals(api, pending, output),
+        globals: createGlobals(api, pending, output, downloadFile),
         memoryLimitBytes: 256 * 1024 * 1024,
       });
     }),
@@ -78,7 +82,17 @@ function createGlobals(
   api: HostApi,
   pending: Promise<unknown>[],
   output: Console.Console,
+  downloadFile: DownloadFile,
 ): CodemodeTool[] {
+  const downloadVisibleFile: DownloadFile = async (id, path, signal) => {
+    const filter = [Model.makeFilterExpr.cmp({ val: ["id", "=", id] })];
+    const [record] = await api.list({ filter }, signal);
+
+    if (!Predicate.isTagged(record, "file")) throw new Error(`File not found: ${id}`);
+
+    await downloadFile(record.id, path, signal);
+  };
+
   return [
     {
       name: "api.list",
@@ -113,6 +127,18 @@ function createGlobals(
       },
     },
     {
+      name: "api.downloadFile",
+      spread: true,
+      execute: (args, { signal }) => {
+        const [id, path] = decodeDownloadFileArgs(args);
+
+        const call = downloadVisibleFile(id, path, signal);
+        pending.push(call);
+
+        return call;
+      },
+    },
+    {
       name: "api.editRecord",
       spread: true,
       execute: (args, { signal }) => {
@@ -136,6 +162,8 @@ function createGlobals(
     },
   ];
 }
+
+const decodeDownloadFileArgs = Schema.decodeUnknownSync(Api.DownloadFileArgs);
 
 const decodeValue = Schema.decodeUnknownEffect(Schema.UndefinedOr(Schema.Json));
 

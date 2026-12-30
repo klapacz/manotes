@@ -22,7 +22,9 @@ const mainApi: HostApi = {
 
 const mockRun = vi.fn();
 
-const mockMain = vi.fn(() => Effect.succeed(mainApi));
+const mockReadFile = vi.fn();
+
+const mockMain = vi.fn(() => Effect.succeed({ api: mainApi, readFile: mockReadFile }));
 
 const mockOpen = vi.fn();
 
@@ -70,9 +72,12 @@ describe("ScriptRun.run", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockOpen.mockReturnValue(
-      Effect.acquireRelease(Effect.succeed({ api: dummyApi, publish: mockPublish }), () => {
-        return Effect.sync(mockRelease);
-      }),
+      Effect.acquireRelease(
+        Effect.succeed({ api: dummyApi, readFile: mockReadFile, publish: mockPublish }),
+        () => {
+          return Effect.sync(mockRelease);
+        },
+      ),
     );
     mockPublish.mockReturnValue(Effect.void);
   });
@@ -123,16 +128,46 @@ describe("ScriptRun.run", () => {
       );
 
       if (McpRelay.Target.guards.main(target)) {
-        expect(mockRun).toHaveBeenCalledWith("await api.list()", "agent", mainApi);
+        expect(mockRun).toHaveBeenCalledWith(
+          "await api.list()",
+          "agent",
+          mainApi,
+          expect.any(Function),
+        );
         expect(mockMain).toHaveBeenCalledExactlyOnceWith(access);
         expect(mockOpen).not.toHaveBeenCalled();
         expect(mockPublish).not.toHaveBeenCalled();
       } else {
         expect(mockOpen).toHaveBeenCalledExactlyOnceWith({ clientId: otherId, access });
-        expect(mockRun).toHaveBeenCalledWith("await api.list()", "agent", dummyApi);
+        expect(mockRun).toHaveBeenCalledWith(
+          "await api.list()",
+          "agent",
+          dummyApi,
+          expect.any(Function),
+        );
       }
     },
   );
+
+  it.each([true, false])("only returns downloads on success, success=%s", async (success) => {
+    const bytes = new Uint8Array([0, 255, 1]);
+    const id = Model.RecordId.make("file");
+    const path = "./take.wav";
+    mockReadFile.mockReturnValue(Effect.succeed(bytes));
+    mockRun.mockImplementation((_source, _label, _api, download) => {
+      return Effect.gen(function* () {
+        yield* Effect.promise((signal) => download(id, path, signal));
+
+        if (!success) return yield* Effect.fail(new Error("script failed"));
+      });
+    });
+
+    const result = await Effect.runPromise(runScript("download", "agent"));
+    expect(mockReadFile).toHaveBeenCalledWith(id);
+
+    if (success) expect(result).toMatchObject({ error: null, downloads: [{ path, bytes }] });
+    else expect(result).toEqual({ output: [], error: "script failed" });
+  });
 
   it("publishes the branch and keeps a false return value separate from logs", async () => {
     const script = "console.log('hello world'); return false;";
@@ -155,6 +190,7 @@ describe("ScriptRun.run", () => {
       output: ["first line", "multiple tokens 42"],
       error: null,
       value: false,
+      downloads: [],
     });
     expect(mockOpen).toHaveBeenCalledWith({ clientId, access: [] });
     expect(mockPublish).toHaveBeenCalledTimes(1);
@@ -169,6 +205,7 @@ describe("ScriptRun.run", () => {
     expect(result).toEqual({
       output: [],
       error: null,
+      downloads: [],
     });
     expect(mockPublish).toHaveBeenCalledTimes(1);
     expect(mockRelease).toHaveBeenCalledTimes(1);

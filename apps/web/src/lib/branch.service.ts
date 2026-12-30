@@ -11,9 +11,10 @@ import { PropDef } from "@manotes/shared/prop-def.service";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
 import { SqliteWasmClient } from "@manotes/sql-sqlite-wasm/sqlite-client";
-import { Array, Context, Effect, Layer, Predicate } from "effect";
+import { Array, Bytes, Context, Effect, Layer, Predicate } from "effect";
 import { nanoid } from "nanoid";
 import { RecordFiles } from "./record-files";
+import { FileContent } from "./file-content";
 import { SqlLive } from "./db/sql-live";
 
 export class Service extends Context.Service<Service>()("BranchService.Service", {
@@ -25,9 +26,25 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
     const mainContext =
       yield* Effect.context<Effect.Services<ReturnType<typeof ExecuteApi.makeMainApi>>>();
 
-    const main = (access: Model.TargetFilter) => {
-      return ExecuteApi.makeMainApi(access).pipe(Effect.provideContext(mainContext));
-    };
+    const readStoredFile = Effect.fn("BranchService.readStoredFile")(function* (
+      recordId: Model.RecordId,
+    ) {
+      const bytes = yield* RecordFiles.readBytes(recordId).pipe(
+        Effect.provideService(DB.Config, config),
+      );
+
+      if (Bytes.Equivalence(bytes, FileContent.missing)) {
+        return yield* new RecordFiles.MissingFile({ recordId });
+      }
+
+      return bytes;
+    });
+
+    const main = Effect.fn("BranchService.main")(function* (access: Model.TargetFilter) {
+      const api = yield* ExecuteApi.makeMainApi(access).pipe(Effect.provideContext(mainContext));
+
+      return { api, readFile: readStoredFile };
+    });
 
     const forkSql = SqlLive.forkScoped().pipe(
       Effect.provideService(DB.Config, config),
@@ -72,6 +89,12 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
         Effect.provideContext(context),
       );
 
+      const readFile = (recordId: Model.RecordId) => {
+        const upload = uploads.find((file) => file.recordId === recordId);
+
+        return upload ? Effect.succeed(upload.bytes) : readStoredFile(recordId);
+      };
+
       const publish = Effect.fn("BranchService.publish")(function* () {
         const writes = yield* draft.pendingWrites;
 
@@ -90,7 +113,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
         yield* draft.publish();
       });
 
-      return { api, publish };
+      return { api, readFile, publish };
     });
 
     return { main, open };
@@ -106,5 +129,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
     ]),
   );
 }
+
+export type Branch = Effect.Success<ReturnType<(typeof Service.Service)["main" | "open"]>>;
 
 export * as BranchService from "./branch.service";

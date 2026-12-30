@@ -1,6 +1,6 @@
 import type * as Api from "@manotes/api";
 import type { McpRelay } from "@manotes/api/mcp/relay";
-import { Console, Context, Data, Effect, Layer, Schema } from "effect";
+import { Console, Context, Data, Effect, FileSystem, Layer, Schema } from "effect";
 import { Aead, SecureRandom } from "effect/crypto";
 import { HttpClient } from "effect/http";
 import { AtomicScript } from "./atomic-script";
@@ -31,7 +31,7 @@ type Config = { readonly graph: string };
 
 type OutputSchema = Schema.ConstraintCodec<unknown, Schema.Json | void, unknown, unknown>;
 
-type ReadApi = Pick<Api.Methods, "list" | "listProps" | "showList">;
+type ReadApi = Pick<Api.Methods, "list" | "listProps" | "showList" | "downloadFile">;
 
 type AtomicOptions<Input, Output extends OutputSchema, Target extends McpRelay.Target> = {
   /** Defaults to the client's writable branch. Main reads exclude pending edits. */
@@ -49,6 +49,7 @@ type AtomicOptions<Input, Output extends OutputSchema, Target extends McpRelay.T
 export class Service extends Context.Service<Service>()("Manotes.Service", {
   make: Effect.fn("Manotes.make")(function* (config: Config) {
     const graph = yield* ClientConfig.getGraph(config.graph);
+    const fs = yield* FileSystem.FileSystem;
     const http = yield* HttpClient.HttpClient;
     const aead = yield* Aead.Aead;
     const random = yield* SecureRandom.SecureRandom;
@@ -70,6 +71,10 @@ export class Service extends Context.Service<Service>()("Manotes.Service", {
       for (const line of answer.output) yield* Console.log(line);
 
       if (answer.error !== null) return yield* new ExecutionError({ message: answer.error });
+
+      yield* ClientRelay.saveDownloads(answer.downloads).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+      );
 
       return yield* Schema.decodeUnknownEffect(options.output)(answer.value).pipe(
         Effect.mapError((cause) => new OutputDecodeError({ cause })),

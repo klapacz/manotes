@@ -32,7 +32,7 @@ it("lists active tasks by state and priority using the task script", async () =>
   const output: string[] = [];
 
   await Effect.runPromise(
-    ExecuteScript.run(source, "tasks.js", api).pipe(
+    ExecuteScript.run(source, "tasks.js", api, NodeTestRuntime.unexpectedDownload).pipe(
       Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
       Effect.provideService(Console.Console, {
         ...console,

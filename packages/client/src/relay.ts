@@ -1,6 +1,6 @@
 import { McpEncryption } from "@manotes/api/mcp/encryption";
 import { McpRelay } from "@manotes/api/mcp/relay";
-import { Data, Effect, Redacted, Schema } from "effect";
+import { Data, Effect, FileSystem, Redacted, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { HttpBody, HttpClient, HttpClientResponse } from "effect/http";
 import { ClientConfig } from "./config";
@@ -67,6 +67,16 @@ export const execute = Effect.fn("ClientRelay.execute")(function* (
   });
 
   return yield* decodeAnswer(plaintext);
+});
+
+export const saveDownloads = Effect.fn("ClientRelay.saveDownloads")(function* (
+  downloads: ReadonlyArray<McpRelay.Download> | undefined,
+) {
+  const fs = yield* FileSystem.FileSystem;
+
+  for (const download of downloads ?? []) {
+    yield* fs.writeFile(download.path, download.bytes);
+  }
 });
 
 export * as ClientRelay from "./relay";

@@ -12,7 +12,7 @@ import { Console, DateTime, Effect, type FileSystem, Layer, Result } from "effec
 import { Query } from "effect-qb";
 import { Tables } from "@manotes/shared/db.tables";
 import { Reactivity } from "effect/reactivity";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { initProseMirrorDoc, prosemirrorJSONToYDoc, updateYFragment } from "y-prosemirror";
 import * as Y from "yjs";
 import { DB } from "@manotes/shared/db.service";
@@ -192,7 +192,7 @@ describe("ExecuteApi.editRecord", () => {
         expect(yield* opRepo.countPending()).toBe(0);
 
         yield* runTestScript(dedent`
-          if (Object.keys(api).sort().join(",") !== "createRecord,editRecord,list,listProps,showList") throw new Error("unexpected API");
+          if (Object.keys(api).sort().join(",") !== "createRecord,downloadFile,editRecord,list,listProps,showList") throw new Error("unexpected API");
           await api.editRecord("${RECORD_ID}", [
             { kind: "body.replace", text: "Alpha", with: "Beta" },
             { kind: "body.append", markdown: "Beta follows." },
@@ -557,6 +557,46 @@ describe("ExecuteApi prop operations", () => {
   });
 });
 
+describe("api.downloadFile", () => {
+  it("only sends visible file records to the host", async () => {
+    await runIntegration(
+      Effect.gen(function* () {
+        const api = yield* ExecuteApi.makeApi(
+          [],
+          [{ name: "vocals", filename: "take.wav", recordId: RECORD_ID }],
+        );
+
+        const download = vi.fn(async () => {});
+        const source = `await api.downloadFile("${RECORD_ID}", "./vocals.wav")`;
+
+        const run = (api: ExecuteApi.HostApi, script: string) => {
+          return ExecuteScript.run(script, "download.js", api, download).pipe(
+            Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
+          );
+        };
+
+        yield* run(api, 'await api.createRecord({ _tag: "file", upload: "vocals" })');
+
+        const hidden = yield* ExecuteApi.makeApi([
+          Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+        ]);
+
+        yield* Effect.flip(run(hidden, source));
+        yield* run(api, 'await api.createRecord({ _tag: "note", id: "note" })');
+        yield* Effect.flip(run(api, 'await api.downloadFile("note", "./note")'));
+        expect(download).not.toHaveBeenCalled();
+
+        yield* run(api, source);
+        expect(download).toHaveBeenCalledExactlyOnceWith(
+          RECORD_ID,
+          "./vocals.wav",
+          expect.any(AbortSignal),
+        );
+      }),
+    );
+  });
+});
+
 describe("ExecuteApi.createRecord", () => {
   it("uses named uploads and preserves an explicit heading", async () => {
     await runIntegration(
@@ -578,7 +618,7 @@ describe("ExecuteApi.createRecord", () => {
           ]);
         `;
 
-        yield* ExecuteScript.run(source, "upload.js", api).pipe(
+        yield* ExecuteScript.run(source, "upload.js", api, NodeTestRuntime.unexpectedDownload).pipe(
           Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
         );
 
@@ -1601,9 +1641,12 @@ function runTestScript(source: string) {
   return Effect.gen(function* () {
     const api = yield* ExecuteApi.makeApi();
 
-    return yield* ExecuteScript.run(source, "edit.js", api).pipe(
-      Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
-    );
+    return yield* ExecuteScript.run(
+      source,
+      "edit.js",
+      api,
+      NodeTestRuntime.unexpectedDownload,
+    ).pipe(Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox));
   });
 }
 

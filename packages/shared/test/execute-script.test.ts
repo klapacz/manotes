@@ -448,8 +448,8 @@ function makeApi() {
   };
 }
 
-function run(...args: Parameters<typeof ExecuteScript.run>) {
-  return ExecuteScript.run(...args).pipe(
+function run(source: string, label: string, api: HostApi) {
+  return ExecuteScript.run(source, label, api, NodeTestRuntime.unexpectedDownload).pipe(
     Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
   );
 }

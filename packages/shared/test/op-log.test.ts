@@ -821,7 +821,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const api = yield* ExecuteApi.makeMainApi();
 
         const run = (source: string) => {
-          return ExecuteScript.run(source, "agent", api).pipe(
+          return ExecuteScript.run(source, "agent", api, NodeTestRuntime.unexpectedDownload).pipe(
             Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
           );
         };
@@ -1363,7 +1363,7 @@ function draftLayer<R>(draft: { readonly layer: Layer.Layer<R | OpLog.Service> }
 const runDraftScript = Effect.fnUntraced(function* (draft: ClientBranch.Fork, source: string) {
   yield* Effect.gen(function* () {
     const api = yield* ExecuteApi.makeApi();
-    yield* ExecuteScript.run(source, "agent", api);
+    yield* ExecuteScript.run(source, "agent", api, NodeTestRuntime.unexpectedDownload);
   }).pipe(
     Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
     Effect.provide(draftLayer(draft)),
