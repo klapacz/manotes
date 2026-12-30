@@ -42,7 +42,7 @@ function RouteComponent() {
               <GraphRt.Provider graph={graph}>
                 {/* The mobile editor toolbar fits the shell above the keyboard. */}
                 <div
-                  class="flex flex-col overflow-hidden"
+                  class="relative flex flex-col overflow-hidden bg-bg-subtle font-ui antialiased [&_svg]:stroke-[1.75]"
                   style={{
                     height: "calc(var(--app-height, 100svh) - var(--editor-toolbar-height, 0px))",
                   }}

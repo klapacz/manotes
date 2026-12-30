@@ -215,7 +215,7 @@ export function Content(props: {
         class={cx(
           ctx.mobile()
             ? "bg-bg-subtle text-fg z-50 flex max-h-[85dvh] w-full flex-col rounded-t-xl border border-border-subtle pb-[env(safe-area-inset-bottom)] shadow-lg"
-            : "bg-bg-subtle text-fg z-50 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border border-border-subtle p-0 shadow-md outline-hidden",
+            : "bg-bg-subtle text-fg z-50 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border-subtle p-0 shadow-lg outline-hidden",
           props.class,
         )}
       >

@@ -5,7 +5,7 @@ import * as SDK from "@ui-sdk/solid/command";
 import { cx } from "../../lib/cva";
 import { SearchIcon } from "../icons";
 
-export const commandSurfaceClass = "bg-bg text-fg overflow-hidden rounded-md";
+export const commandSurfaceClass = "bg-bg text-fg overflow-hidden rounded-xl";
 
 export const commandRootClass = `${commandSurfaceClass} flex h-full w-full flex-col`;
 
@@ -15,7 +15,7 @@ export const commandListClass =
 export const commandEmptyClass = "py-6 text-center text-sm";
 
 export const commandItemBaseClass =
-  "[&_svg:not([class*='text-'])]:text-fg-subtle relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+  "[&_svg:not([class*='text-'])]:text-fg-subtle relative flex cursor-default items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 export const commandItemSelectedClass =
   "data-[highlighted]:bg-control-hover data-[highlighted]:text-fg";
@@ -32,7 +32,7 @@ export function CommandInput(props: CommandInputProps) {
   return (
     <div
       data-slot="command-input-wrapper"
-      class="border-border flex h-9 items-center gap-2 border-b px-3"
+      class="border-border-subtle flex h-11 items-center gap-2 border-b px-3"
     >
       <SearchIcon class="size-4 shrink-0 opacity-50" />
       <SDK.CommandInput
