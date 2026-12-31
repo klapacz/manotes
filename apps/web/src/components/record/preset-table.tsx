@@ -1,0 +1,139 @@
+import type * as Model from "@manotes/model";
+import { PaneSchema } from "@manotes/shared/record/pane.schema";
+import { StreamSettings } from "@manotes/shared/record/stream-settings";
+import type { ComponentProps } from "@solidjs/web";
+import { Effect, Option, Stream } from "effect";
+import { createMemo, For, Loading, Show } from "solid-js";
+import { BranchRt, RecordStreamCache } from "../../lib";
+import { usePresets } from "../../lib/filters";
+import { RecordLink } from "../../lib/record/link-component";
+import { PaneNavigate } from "../../lib/record/pane.navigate";
+import { PaneCtx } from "../../lib/record/pane.ctx";
+import { StreamSwitch } from "../../lib/record/stream-switch";
+import { PresetView } from "../../lib/record/preset-view";
+import { ScriptSandbox } from "../../lib/script/sandbox";
+import { RecordCreate } from "./record-create";
+import { RecordLabel } from "./record-label";
+import { Focus } from "./focus";
+import { PaneStreamFilter } from "./pane-stream-filter";
+import { PaneEmptyState, PaneShell } from "./shared";
+
+export function useView() {
+  const pane = PaneCtx.useStream();
+  const presets = usePresets();
+
+  // Memoize the script separately so changes to other presets do not restart the query and sandbox.
+  const script = createMemo(() => {
+    const current = pane();
+
+    if (current.source) return;
+
+    return StreamSwitch.matchPreset(current.filter, presets())?.preset_view;
+  });
+
+  return createMemo(() => {
+    const source = script();
+
+    if (source) return viewRows(pane().filter, source);
+  });
+}
+
+function viewRows(filter: Model.Filter, script: string) {
+  return RecordStreamCache.Service.useSync((cache) => cache.viewRecords(filter)).pipe(
+    Stream.unwrap,
+    Stream.changes,
+    Stream.switchMap((records) => {
+      return PresetView.run(() => ScriptSandbox.browserSandbox.make({}), script, records).pipe(
+        Effect.match({
+          onSuccess: (rows) => ({ rows, error: undefined }),
+          onFailure: (error) => ({ rows: [], error: error.message }),
+        }),
+        Stream.fromEffect,
+      );
+    }),
+  );
+}
+
+export function Root(
+  props: Pick<ComponentProps<"section">, "ref"> & { view: ReturnType<typeof viewRows> },
+) {
+  const fid = Focus.useId();
+  const node = Focus.createNode(() => ({ id: fid.pane(), focus: Focus.focusBrowseTarget }));
+  const result = BranchRt.useStream(() => props.view);
+  const pane = PaneCtx.useStream();
+  const createRecord = RecordCreate.useCreateRecord();
+  const openNext = PaneNavigate.useOpenNext();
+
+  const handleCreate = () => {
+    const date = Option.getOrUndefined(StreamSettings.firstDate(pane().filter));
+    createRecord({ pane: pane(), date }, (record) => {
+      return openNext(PaneSchema.make.record({ id: record.id }));
+    });
+  };
+
+  node.registerShortcuts([
+    {
+      key: RecordCreate.shortcut,
+      handler: () => {
+        handleCreate();
+
+        return true;
+      },
+    },
+  ]);
+
+  return (
+    <Focus.NodeProvider node={node}>
+      <Focus.Element as={PaneShell} ref={props.ref}>
+        <PaneStreamFilter onCreate={handleCreate} hideDisplay />
+        <Loading fallback={null}>
+          <Table result={result()} />
+        </Loading>
+      </Focus.Element>
+    </Focus.NodeProvider>
+  );
+}
+
+function Table(props: { result: Stream.Success<ReturnType<typeof viewRows>> }) {
+  const columns = () => Object.keys(props.result.rows[0] ?? {});
+
+  return (
+    <Show
+      when={props.result.rows.length > 0}
+      fallback={<PaneEmptyState>{props.result.error ?? "This stream is empty."}</PaneEmptyState>}
+    >
+      <div class="min-h-0 flex-1 overflow-auto px-6 @max-[29rem]/pane:px-3">
+        <table class="w-full text-left text-sm">
+          <thead class="sticky top-0 bg-bg text-fg-subtle">
+            <tr>
+              <For each={columns()}>{(name) => <th class="py-3 pr-4 font-medium">{name}</th>}</For>
+            </tr>
+          </thead>
+          <tbody>
+            <For each={props.result.rows}>
+              {(row) => (
+                <tr class="border-t border-hairline">
+                  <For each={columns()}>
+                    {(name) => (
+                      <td class="py-3 pr-4 align-top first:w-full first:text-fg [&:not(:first-child)]:whitespace-nowrap">
+                        <Show when={row[name]}>
+                          {(id) => (
+                            <RecordLink id={id()} class="text-primary-fg hover:underline">
+                              <RecordLabel.Root id={id()} />
+                            </RecordLink>
+                          )}
+                        </Show>
+                      </td>
+                    )}
+                  </For>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </div>
+    </Show>
+  );
+}
+
+export * as PresetTable from "./preset-table";

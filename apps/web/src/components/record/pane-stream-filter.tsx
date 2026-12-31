@@ -24,9 +24,10 @@ import { PresetFilter } from "./preset-filter";
 const route = getRouteApi("/$graph/");
 
 export function PaneStreamFilter(props: {
-  dirty: boolean;
-  onRefresh: () => void;
-  onCreate?: () => void;
+  dirty?: boolean;
+  onRefresh?: () => void;
+  onCreate: () => void;
+  hideDisplay?: boolean;
   record?: RecordControls;
 }) {
   const ctx = PaneCtx.use();
@@ -108,18 +109,22 @@ export function PaneStreamFilter(props: {
                 <StreamSwitcher presets={presets()} matched={matchedStream()} />
               </Show>
               <Loading fallback={null}>
-                <Show when={props.dirty}>
-                  <PaneRefresh
-                    title="Refresh records that moved or no longer match the filters"
-                    onRefresh={props.onRefresh}
-                    disabled={isPending(() => props.dirty)}
-                  />
+                <Show when={props.dirty && props.onRefresh}>
+                  {(refresh) => (
+                    <PaneRefresh
+                      title="Refresh records that moved or no longer match the filters"
+                      onRefresh={refresh()}
+                      disabled={isPending(() => props.dirty)}
+                    />
+                  )}
                 </Show>
               </Loading>
               <ReviewChangesButton />
               <div class="ml-auto flex items-center gap-1 pl-1">
                 {trigger}
-                <StreamDisplay.Menu settings={pane()} onChange={changeDisplay} />
+                <Show when={!props.hideDisplay}>
+                  <StreamDisplay.Menu settings={pane()} onChange={changeDisplay} />
+                </Show>
               </div>
             </HorizontalScroll>
           </PaneHeader>

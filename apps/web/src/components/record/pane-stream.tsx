@@ -20,6 +20,7 @@ import { EditorPool } from "./editor-pool";
 import { RecordCreate } from "./record-create";
 import { PaneStreamFilter } from "./pane-stream-filter";
 import { Focus } from "./focus";
+import { PresetTable } from "./preset-table";
 import { PaneStreamRow } from "./pane-stream-row";
 import { PaneStreamRecording } from "./pane-stream-recording";
 import { PaneEmptyState, PaneShell } from "./shared";
@@ -29,6 +30,16 @@ const PRELOAD_EDITOR_COUNT = 12;
 const MIN_SWITCH_HOLD = "150 millis";
 
 export function PaneStream(props: ComponentProps<"section">) {
+  const view = PresetTable.useView();
+
+  return (
+    <Show when={view()} fallback={<EditorStream {...props} />}>
+      {(view) => <PresetTable.Root ref={props.ref} view={view()} />}
+    </Show>
+  );
+}
+
+function EditorStream(props: ComponentProps<"section">) {
   const pane = PaneCtx.useStream();
   const focus = Focus.use();
   const fid = Focus.useId();

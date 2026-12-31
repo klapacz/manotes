@@ -1,3 +1,4 @@
+import type * as Model from "@manotes/model";
 import { Effect, Layer, RcMap, Context, Stream } from "effect";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
@@ -48,8 +49,15 @@ export class Service extends Context.Service<Service>()("RecordStreamCache.Servi
       return yield* RcMap.get(entries, structuredClone(query));
     });
 
+    const viewRecords = (filter: Model.Filter) => {
+      return sharedMetadata.pipe(
+        Stream.switchMap((metadata) => recordRepo.listViewRecords(filter, metadata).stream),
+      );
+    };
+
     return {
       changes,
+      viewRecords,
     };
   }),
 }) {

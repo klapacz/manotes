@@ -30,6 +30,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: "ui-sdk", test: /@ui-sdk/ },
+            { name: "effect", test: /node_modules\/effect\// },
             { name: "file-type", test: /node_modules\/file-type\// },
           ],
         },

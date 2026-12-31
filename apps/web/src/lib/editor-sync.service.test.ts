@@ -54,6 +54,7 @@ it("only saves editor updates when the branch provides a writer", async () => {
           findBootById: () => Effect.succeed(Option.none()),
           findAllNotes: vi.fn(),
           listStreamRecords: vi.fn(),
+          listViewRecords: vi.fn(),
           findPreview: vi.fn(),
           searchPreview: vi.fn(),
         }),

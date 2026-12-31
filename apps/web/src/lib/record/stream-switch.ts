@@ -83,13 +83,17 @@ export function presetChoices(presets: readonly PresetRecordRepo.Def[]) {
 
 const filterEq = Schema.toEquivalence(Model.Filter);
 
+export function matchPreset(filter: Model.Filter, presets: readonly PresetRecordRepo.Def[]) {
+  return presets.find((preset) => filterEq(filter, preset.preset_filter));
+}
+
 export function matchStream(
   filter: Model.Filter,
   presets: readonly PresetRecordRepo.Def[],
 ): Choice | undefined {
-  for (const preset of presets) {
-    if (filterEq(filter, preset.preset_filter)) return presetChoice(preset);
-  }
+  const preset = matchPreset(filter, presets);
+
+  if (preset) return presetChoice(preset);
 
   for (const stream of managementStreams) {
     if (filterEq(filter, stream.settings.filter)) return stream;

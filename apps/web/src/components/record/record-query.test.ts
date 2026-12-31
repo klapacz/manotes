@@ -34,6 +34,7 @@ function repoLayer(records: readonly RecordRepo.Preview[]) {
   return Layer.mock(RecordRepo.Service)({
     findAllNotes: unexpectedRead,
     listStreamRecords: unexpectedRead,
+    listViewRecords: unexpectedRead,
     findPreview: unexpectedRead,
     searchPreview: () => ({ exec: Effect.succeed(records), stream: Stream.succeed(records) }),
   });

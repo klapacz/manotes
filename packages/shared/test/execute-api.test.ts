@@ -18,6 +18,7 @@ import * as Y from "yjs";
 import { DB } from "@manotes/shared/db.service";
 import { Materializer } from "@manotes/shared/materializer.service";
 import type { UnknownNodeJSON } from "@manotes/shared/node-json";
+import { PresetRecordRepo } from "@manotes/shared/preset-record.repo";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RECORD_SCHEMA } from "@manotes/shared/prosemirror/app-schema";
 import { toLocalDateString } from "@manotes/shared/temporal/utils";
@@ -759,6 +760,48 @@ describe("ExecuteApi.createRecord", () => {
         const opRepo = yield* OpRepo.Service;
         expect(yield* recordRepo.findAllNotes().exec).toHaveLength(1);
         expect(yield* opRepo.countPending()).toBe(1);
+      }),
+    );
+  });
+
+  it("reads a saved view and its filtered property values", async () => {
+    await runIntegration(
+      Effect.gen(function* () {
+        const markdown = "# Tasks\n\n```view\nfunction transform(rows) { return rows }\n```";
+        yield* runTestScript(`
+          await api.createRecord({
+            _tag: "preset",
+            preset_filter: [{ _tag: "cmp", val: ["_tag", "=", "note"] }],
+          }, [{ kind: "body.append", markdown: ${JSON.stringify(markdown)} }]);
+          await api.createRecord({ _tag: "note", id: "task" }, [
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2026-01-01" } },
+            { kind: "prop.set", propId: "priority", ruleId: "task", value: { _tag: "number", val: 4 } }
+          ]);
+        `);
+        const presets = yield* PresetRecordRepo.Service.make;
+        const [preset] = yield* presets.listDefs().exec;
+
+        if (!preset) throw new Error("Missing preset");
+        expect(preset.preset_view).toBe("function transform(rows) { return rows }");
+        const records = yield* RecordRepo.Service;
+        const rows = yield* records.listViewRecords(preset.preset_filter, {}).exec;
+        expect(rows).toEqual([
+          {
+            id: "task",
+            props: expect.arrayContaining([
+              {
+                path: ["task"],
+                propId: "priority",
+                value: Model.PropValue.cases.number.make({ val: 4 }),
+              },
+              {
+                path: [],
+                propId: "builtin:date",
+                value: Model.PropValue.cases.date.make({ val: "2026-01-01" }),
+              },
+            ]),
+          },
+        ]);
       }),
     );
   });

@@ -37,6 +37,8 @@ export type ListRecord = Types.MergeRight<
   }
 >;
 
+export type ViewRecord = Pick<ListRecord, "id" | "props">;
+
 export class Service extends Context.Service<Service>()("RecordRepo.Service", {
   make: Effect.gen(function* () {
     const db = yield* DB.Service;
@@ -175,6 +177,15 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       );
     });
 
+    const savedProps = db.jsonArrayFrom(
+      Query.select(Struct.pick(Tables.props, ["path", "propId", "value"])).pipe(
+        Query.from(Tables.props),
+        Query.where(Query.eq(Tables.props.recordId, Tables.records.id)),
+        Query.orderBy(Tables.props.path),
+        Query.orderBy(Tables.props.propId),
+      ),
+    );
+
     const list = Effect.fn("RecordRepo.list")(function* (
       opts: Api.ListOpts = {},
       metadata: RecordFilter.Metadata = {},
@@ -212,14 +223,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
           "preset_default",
         ]),
         date: RecordDateExpr.effectiveDate,
-        props: db.jsonArrayFrom(
-          Query.select(Struct.pick(Tables.props, ["path", "propId", "value"])).pipe(
-            Query.from(Tables.props),
-            Query.where(Query.eq(Tables.props.recordId, Tables.records.id)),
-            Query.orderBy(Tables.props.path),
-            Query.orderBy(Tables.props.propId),
-          ),
-        ),
+        props: savedProps,
         rule_expects: db.jsonArrayFrom(
           Query.select(Struct.pick(Tables.ruleExpects, ["propId", "value"])).pipe(
             Query.from(Tables.ruleExpects),
@@ -265,6 +269,24 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
         Query.where(RecordFilter.filterPredicate(filter)),
         db.query,
         Effect.map((rows) => Array.map(rows, (row) => row.id)),
+      );
+    });
+
+    const listViewRecords: (
+      filter: Model.Filter,
+      metadata: RecordFilter.Metadata,
+    ) => EffectDB.ReadResult<ReadonlyArray<ViewRecord>> = db.read("RecordRepo.listViewRecords")((
+      filter: Model.Filter,
+      metadata: RecordFilter.Metadata,
+    ) => {
+      return Query.select({
+        id: Tables.records.id,
+        props: savedProps,
+      }).pipe(
+        Query.from(Tables.records),
+        Query.where(RecordFilter.filterPredicate(filter, metadata)),
+        Query.orderBy(Tables.records.id, "asc"),
+        EffectDB.query,
       );
     });
 
@@ -326,6 +348,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       listLabels,
       listIds,
       listStreamRecords,
+      listViewRecords,
       findPreview,
       searchPreview,
     };
