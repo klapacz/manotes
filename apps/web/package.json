@@ -47,6 +47,7 @@
     "kysely": "^0.28.8",
     "motion": "^12.40.0",
     "nanoid": "^5.1.6",
+    "pdfjs-dist": "^6.5.438",
     "prosekit": "^0.22.3",
     "prosemirror-flat-list": "^0.7.1",
     "prosemirror-model": "^1.25.12",

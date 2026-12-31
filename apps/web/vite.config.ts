@@ -63,7 +63,7 @@ export default defineConfig({
       injectManifest: {
         // Use the plugin's default absolute directory from Vite's resolved outDir.
         // Alchemy builds into dist/client; standalone Vite builds into dist.
-        globPatterns: ["**/*.{js,css,html,wasm,woff,woff2}"],
+        globPatterns: ["**/*.{js,mjs,css,html,wasm,woff,woff2}"],
       },
     }),
   ],

@@ -33,6 +33,7 @@ it("allows audio-only WebM even when file-type reports a video container", async
 });
 
 it.each([
+  ["%PDF-1.6", "application/pdf", "Pdf"],
   ["GIF89a", "image/gif", "Image"],
   ["\u0000\u0000\u0000\u0018ftypisom", "video/mp4", "Video"],
 ])("previews %s by content without trusting the extension", async (content, mime, tag) => {

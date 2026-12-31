@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
+import type { PDFDocumentLoadingTask, PDFPageProxy } from "pdfjs-dist";
+import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { Effect } from "effect";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { AudioPlayer } from "../audio-player";
 import { ArrowsInIcon, ArrowsOutIcon, ExternalLinkIcon } from "../icons";
 import { Button, buttonVariants } from "../ui/button";
@@ -97,6 +99,67 @@ export function Image(props: PreviewProps) {
       </Frame>
     </Show>
   );
+}
+
+export function Pdf(props: PreviewProps) {
+  const [canvas, setCanvas] = createSignal<HTMLCanvasElement>();
+  const [failed, setFailed] = createSignal(false);
+
+  createEffect(
+    () => ({ canvas: canvas(), url: props.url }),
+    (input) => {
+      if (!input.canvas) return;
+      let disposed = false;
+      let task: PDFDocumentLoadingTask | undefined;
+
+      async function render(canvas: HTMLCanvasElement) {
+        const pdfjs = await import("pdfjs-dist");
+
+        if (disposed) return;
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker;
+        task = pdfjs.getDocument({ url: input.url });
+        const document = await task.promise;
+        const page = await document.getPage(1);
+
+        if (disposed) return;
+
+        await renderThumbnail(canvas, page);
+      }
+
+      function dispose() {
+        if (disposed) return;
+        disposed = true;
+        void task?.destroy();
+      }
+
+      void render(input.canvas)
+        .catch(() => {
+          if (!disposed) setFailed(true);
+        })
+        .finally(dispose);
+
+      return dispose;
+    },
+  );
+
+  return (
+    <Show when={!failed()} fallback={<Surface.Error>PDF preview unavailable</Surface.Error>}>
+      <Frame {...props}>
+        <canvas ref={setCanvas} class="aspect-video w-full" />
+      </Frame>
+    </Show>
+  );
+}
+
+async function renderThumbnail(canvas: HTMLCanvasElement, page: PDFPageProxy) {
+  // Render only the visible top of the first page.
+  const size = page.getViewport({ scale: 1 });
+  canvas.width = Math.ceil(canvas.clientWidth * window.devicePixelRatio);
+  canvas.height = Math.ceil(canvas.clientHeight * window.devicePixelRatio);
+  const scale = Math.max(canvas.width / size.width, canvas.height / size.height);
+  const offsetX = (canvas.width - size.width * scale) / 2;
+  const viewport = page.getViewport({ scale, offsetX });
+  await page.render({ canvas, viewport }).promise;
 }
 
 function Frame(props: PreviewProps & { children: JSX.Element; actions?: JSX.Element }) {

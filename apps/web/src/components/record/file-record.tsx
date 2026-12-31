@@ -100,6 +100,7 @@ export function Root(props: { recordId: Model.RecordId; extension: string | unde
             cases={{
               Audio: (audio) => <FilePreview.Audio blob={audio().blob} />,
               Image: () => <FilePreview.Image url={url()} filename={filename()} />,
+              Pdf: () => <FilePreview.Pdf url={url()} filename={filename()} />,
               Video: (video) => (
                 <FilePreview.Video blob={video().blob} url={url()} filename={filename()} />
               ),

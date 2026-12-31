@@ -4,6 +4,7 @@ import { fileTypeFromBlob } from "file-type";
 export type Preview = Data.TaggedEnum<{
   Audio: { blob: Blob };
   Image: { blob: Blob };
+  Pdf: { blob: Blob };
   Video: { blob: Blob };
   DownloadOnly: { blob: Blob };
 }>;
@@ -21,6 +22,8 @@ export const prepare = Effect.fn("ComponentsRecordFilePlayback.prepare")(functio
     if (type.mime.startsWith("audio/")) return Preview.Audio({ blob });
 
     if (type.mime.startsWith("image/")) return Preview.Image({ blob });
+
+    if (type.mime === "application/pdf") return Preview.Pdf({ blob });
 
     if (type.mime.startsWith("video/")) return Preview.Video({ blob });
   }
