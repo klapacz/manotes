@@ -7,6 +7,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { Tables } from "../src/db.tables";
 import { DB } from "../src/db.service";
 import { BuiltinAttrs } from "../src/builtin-attrs";
+import { MdParse } from "../src/prosemirror/md/parse";
 import { RecordFilter } from "../src/record/filter";
 import { Filters } from "../src/record/filters";
 
@@ -19,6 +20,27 @@ const boolean = (value: { val: boolean }) => Model.PropValue.cases.bool.make(val
 const createdAt = DateTime.makeUnsafe("2026-10-15T12:00:00Z");
 
 describe("record filter expressions", () => {
+  it("matches attributes on one nested node and follows checklist edits", async () => {
+    await withRecords(async (executor, database) => {
+      const update = database.prepare("UPDATE records SET content = ? WHERE id = ?");
+
+      const set = (id: string, markdown: string) => {
+        update.run(JSON.stringify(MdParse.parse(markdown).toJSON()), id);
+      };
+
+      set("alpha", "- [x] parent\n  - [ ] child");
+      set("body", "- [x] done\n- plain");
+      set("prop", "literal [ ]");
+      const unchecked = Filters.uncheckedItems.make();
+      expect(await findIds(executor, [unchecked])).toEqual(["alpha"]);
+      expect(await findIds(executor, [expr.not({ val: unchecked })])).toEqual(["body", "prop"]);
+      set("alpha", "- [x] parent\n  - [x] child");
+      expect(await findIds(executor, [unchecked])).toEqual([]);
+      const lists = expr.cmp({ val: ["body", "hasNode", { type: "list" }] });
+      expect(await findIds(executor, [lists])).toEqual(["alpha", "body"]);
+    });
+  });
+
   it("negates the whole expression and includes untitled records in the complement", async () => {
     await withRecords(async (executor, database) => {
       database.prepare("UPDATE records SET title = NULL WHERE id = 'body'").run();

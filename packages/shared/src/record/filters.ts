@@ -252,6 +252,13 @@ export function property(definition: Model.PropDef): Group {
   return group({ label, entries: [equals, exists], propertyId: definition.id });
 }
 
+export const uncheckedItems = named({
+  expression: expr.cmp({
+    val: ["body", "hasNode", { type: "list", attrs: { kind: "task", checked: false } }],
+  }),
+  getLabel: () => Label.Literal({ val: "Unchecked items" }),
+});
+
 export const body = comparison({
   when: ["body", "contains", Match.string],
   make: (value: string) => ["body", "contains", value] as const,
@@ -389,6 +396,7 @@ const ruleViolationGroup = group({ label: "Rule violations", entries: [ruleViola
 export const groups = [
   group({ label: kind.picker.label, entries: [kind] }),
   group({ label: "Body", entries: [body] }),
+  group({ label: "Checklist", entries: [uncheckedItems] }),
   ...[titleExists, ...titleText, ...links, ownedType, ownedParent, propType].map((entry) => {
     return group({ label: entry.picker.label, entries: [entry] });
   }),

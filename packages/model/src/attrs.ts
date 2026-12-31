@@ -70,6 +70,16 @@ export const LinkTarget = Schema.Tuple([
   RecordId,
 ]);
 
+export const NodePattern = Schema.Struct({
+  type: Schema.String,
+  attrs: Schema.optional(
+    Schema.Record(
+      Schema.String,
+      Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Null]),
+    ),
+  ),
+});
+
 export const TargetFilterCmp = Schema.Union([
   Schema.Tuple([Schema.Literal("id"), Schema.Literal("="), RecordId]),
   Schema.Tuple([Schema.Literal("_tag"), Schema.Literal("="), RecordTag]),
@@ -80,6 +90,7 @@ export const TargetFilterCmp = Schema.Union([
   Schema.Tuple([Schema.Literal("title"), Schema.Literal("="), Schema.String]),
   Schema.Tuple([Schema.Literal("title"), Schema.Literal("contains"), Schema.String]),
   Schema.Tuple([Schema.Literal("body"), Schema.Literal("contains"), Schema.String]),
+  Schema.Tuple([Schema.Literal("body"), Schema.Literal("hasNode"), NodePattern]),
   Schema.Tuple([LinkTarget, Schema.Literal("exists"), Schema.Literal(true)]),
   Schema.Tuple([PropTarget, Schema.Literal("="), PropValue]),
   Schema.Tuple([PropTarget, Schema.Literal("exists"), Schema.Boolean]),

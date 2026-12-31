@@ -192,6 +192,9 @@ function comparisonPredicate(comparison: Model.FilterCmp, metadata: Metadata): R
     Match.when(["body", "contains", Match.string], ([, , text]) => {
       return containsPredicate(Tables.records.text, text);
     }),
+    Match.when(["body", "hasNode", Schema.is(Model.NodePattern)], ([, , pattern]) => {
+      return hasNodePredicate(pattern);
+    }),
     Match.when([Schema.is(Model.LinkTarget), "exists", true], ([[, direction, id]]) => {
       return linkPredicate(direction, id);
     }),
@@ -347,6 +350,30 @@ function propertyExistsPredicate(propId: Model.RecordId): RecordPredicate {
       ),
     ),
   );
+}
+
+function hasNodePredicate(pattern: typeof Model.NodePattern.Type): RecordPredicate {
+  const attrs = Query.literal(JSON.stringify(pattern.attrs ?? {}));
+
+  // Follow content only. A stream reference can itself contain a filter in its attrs.
+  return Fragment.expression({
+    dbType: Type.boolean(),
+    schema: Schema.Boolean,
+    nullability: "maybe",
+  })`EXISTS (
+    WITH RECURSIVE nodes(value) AS (
+      SELECT value FROM json_each(${Tables.records.content}, '$.content')
+      UNION ALL
+      SELECT child.value FROM nodes JOIN json_each(nodes.value, '$.content') AS child
+    )
+    SELECT 1 FROM nodes
+    WHERE json_extract(nodes.value, '$.type') = ${Query.literal(pattern.type)}
+      AND NOT EXISTS (
+        SELECT key, type, atom FROM json_each(${attrs})
+        EXCEPT
+        SELECT key, type, atom FROM json_each(nodes.value, '$.attrs')
+      )
+  )`;
 }
 
 function containsPredicate(
