@@ -5,19 +5,19 @@ import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { Effect, Option, Stream } from "effect";
 import { Atom } from "effect/reactivity";
 import { createMemo, Errored, Loading, onCleanup, Show } from "solid-js";
-import { BranchRt, GraphRt, RecordCache } from "../../lib";
+import { BranchRt, GraphRt, MatchTag, RecordCache } from "../../lib";
 import { useAtomResource } from "../../lib/atom-solid";
 import { FileContent } from "../../lib/file-content";
 import { FileSync } from "../../lib/file-sync";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
 import { RecordFiles } from "../../lib/record-files";
-import { AudioPlayer } from "../audio-player";
 import { DownloadIcon, UploadIcon } from "../icons";
 import { Button, buttonVariants, toolbarButton } from "../ui/button";
 import { DescriptionList } from "../ui/description-list";
 import { toast } from "../ui/sonner";
 import { Surface } from "../ui/surface";
 import { FilePlayback } from "./file-playback";
+import { FilePreview } from "./file-preview";
 import { Focus } from "./focus";
 import { RecordCreate } from "./record-create";
 
@@ -69,14 +69,8 @@ export function Root(props: { recordId: Model.RecordId; extension: string | unde
   const focus = Focus.useNode();
   const [file] = useAtomResource(() => fileByRecord()(props.recordId));
 
-  const audio = createMemo(() => {
-    const blob = file();
-
-    return FilePlayback.canPreview(blob.type) ? blob : undefined;
-  });
-
   const url = createMemo(() => {
-    const url = URL.createObjectURL(file());
+    const url = URL.createObjectURL(file().blob);
     onCleanup(() => URL.revokeObjectURL(url));
 
     return url;
@@ -100,9 +94,18 @@ export function Root(props: { recordId: Model.RecordId; extension: string | unde
     <Surface.Root highlighted={focus.highlightWithin()}>
       <Errored fallback={null}>
         <Loading fallback={null}>
-          <Show when={audio()} keyed>
-            {(blob) => <AudioPreview blob={blob} />}
-          </Show>
+          <MatchTag
+            when={file()}
+            keyed
+            cases={{
+              Audio: (audio) => <FilePreview.Audio blob={audio().blob} />,
+              Image: () => <FilePreview.Image url={url()} filename={filename()} />,
+              Video: (video) => (
+                <FilePreview.Video blob={video().blob} url={url()} filename={filename()} />
+              ),
+              DownloadOnly: () => null,
+            }}
+          />
         </Loading>
       </Errored>
       <DescriptionList.Root>
@@ -125,27 +128,6 @@ export function Root(props: { recordId: Model.RecordId; extension: string | unde
         </DescriptionList.Row>
       </DescriptionList.Root>
     </Surface.Root>
-  );
-}
-
-function AudioPreview(props: { blob: Blob }) {
-  const player = AudioPlayer.use(Effect.sync(() => props.blob));
-
-  return (
-    <div class="px-2">
-      <Show
-        when={!player.failed()}
-        fallback={<Surface.Error>Audio preview unavailable</Surface.Error>}
-      >
-        <AudioPlayer.RowBody>
-          <AudioPlayer.Waveform mount={player.mount} />
-          <AudioPlayer.Duration seconds={player.durationSeconds()} />
-          <AudioPlayer.Controls>
-            <AudioPlayer.PlayPauseButton player={player} />
-          </AudioPlayer.Controls>
-        </AudioPlayer.RowBody>
-      </Show>
-    </div>
   );
 }
 

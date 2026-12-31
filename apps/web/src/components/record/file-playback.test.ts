@@ -9,7 +9,8 @@ it("recognizes WAV by its bytes even with a different extension and a binary siz
 
   const result = await Effect.runPromise(FilePlayback.prepare(file));
 
-  expect(result.type).toBe("audio/wav");
+  expect(result._tag).toBe("Audio");
+  expect(result.blob.type).toBe("audio/wav");
 });
 
 it("recognizes MP3 without an ID3 tag", async () => {
@@ -17,7 +18,8 @@ it("recognizes MP3 without an ID3 tag", async () => {
 
   const result = await Effect.runPromise(FilePlayback.prepare(file));
 
-  expect(result.type).toBe("audio/mpeg");
+  expect(result._tag).toBe("Audio");
+  expect(result.blob.type).toBe("audio/mpeg");
 });
 
 it("allows audio-only WebM even when file-type reports a video container", async () => {
@@ -26,18 +28,28 @@ it("allows audio-only WebM even when file-type reports a video container", async
 
   const result = await Effect.runPromise(FilePlayback.prepare(file));
 
-  expect(result.type).toBe("video/webm");
-  expect(FilePlayback.canPreview(result.type)).toBe(true);
+  expect(result.blob.type).toBe("video/webm");
+  expect(result._tag).toBe("Video");
 });
 
-it.each(["text", "ID3", "%PDF-1.6"])(
-  "keeps %s downloadable without audio controls",
-  async (content) => {
-    const file = new Blob([content], { type: "audio/wav" });
+it.each([
+  ["GIF89a", "image/gif", "Image"],
+  ["\u0000\u0000\u0000\u0018ftypisom", "video/mp4", "Video"],
+])("previews %s by content without trusting the extension", async (content, mime, tag) => {
+  const file = new File([content], "audio.wav", { type: "audio/wav" });
+  const result = await Effect.runPromise(FilePlayback.prepare(file));
 
-    const result = await Effect.runPromise(FilePlayback.prepare(file));
+  expect(result._tag).toBe(tag);
+  expect(result.blob.type).toBe(mime);
+  expect(await result.blob.text()).toBe(content);
+});
 
-    expect(result.type).toBe("application/octet-stream");
-    expect(await result.text()).toBe(content);
-  },
-);
+it.each(["text", "ID3"])("keeps %s downloadable without a preview", async (content) => {
+  const file = new Blob([content], { type: "audio/wav" });
+
+  const result = await Effect.runPromise(FilePlayback.prepare(file));
+
+  expect(result._tag).toBe("DownloadOnly");
+  expect(result.blob.type).toBe("application/octet-stream");
+  expect(await result.blob.text()).toBe(content);
+});
