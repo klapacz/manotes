@@ -30,7 +30,9 @@ description: Kornel's personal Manotes development and guided review workflow. U
 
 ## Coding conventions
 
-- Keep SQL in repositories, business decisions in services and validation alongside schemas.
+- Keep business policy in services. Repositories handle SQL and take data such as filters and IDs without needing to know why the caller chose them.
+- Keep validation alongside schemas.
+- In Code Mode, use the isolated branch as the unit of work. Discard the draft on write failure. Avoid per-operation transactions for rollback.
 - Make dependencies required unless their absence represents a meaningful application state.
 - Use named errors and preserve the original failure unless the caller needs a different error to make a decision.
 - Use self-exporting modules and consistent names at call sites, like `BranchRt.bind` and `BranchRt.useStream`.
