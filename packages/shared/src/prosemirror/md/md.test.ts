@@ -184,7 +184,9 @@ describe("app Markdown conversion", () => {
     expect(attrs).not.toHaveProperty("paneId");
     expect(attrs).not.toHaveProperty("href");
     expect(MdParse.parse(markdown).toJSON()).toEqual(doc.toJSON());
-    expect(markdown).toContain("manotes://stream/");
+    expect(markdown).toContain(
+      '(<manotes://stream/{"filter":[{"_tag":"cmp","val":["_tag","=","note"]}',
+    );
     expect(
       StreamRefSpec.renderLabels(
         StreamRefSpec.labels({
@@ -245,8 +247,34 @@ describe("app Markdown conversion", () => {
   ])("omits default stream settings for %s and %s", (sort, view, encoded) => {
     const node = RECORD_SCHEMA.node("streamRef", { filter: [], sort, view });
     const markdown = MdSerialize.inline(node);
-    expect(markdown).toContain(`(manotes://stream/${encodeURIComponent(JSON.stringify(encoded))})`);
+    expect(markdown).toContain(`(<manotes://stream/${JSON.stringify(encoded)}>)`);
     expect(MdParse.parse(markdown).child(0).child(0).eq(node)).toBe(true);
+  });
+
+  it("reads previously encoded stream references", () => {
+    const doc = MdParse.parse("[All records](manotes://stream/%7B%22filter%22%3A%5B%5D%7D)");
+    expect(MdSerialize.serialize(doc)).toBe('[All records](<manotes://stream/{"filter":[]}>)\n');
+  });
+
+  it("keeps nested filters readable as JSON and intact in Markdown tables", () => {
+    const filter = [
+      Model.makeFilterExpr.not({
+        val: Model.makeFilterExpr.cmp({
+          val: ["body", "contains", 'a "quote" \\ | [link](x) <tag> &amp; /?# %20\n雪'],
+        }),
+      }),
+    ];
+
+    const node = RECORD_SCHEMA.node("streamRef", { filter });
+    const markdown = MdSerialize.inline(node);
+
+    const data = markdown.split("manotes://stream/")[1]!.slice(0, -2);
+    expect(JSON.parse(data)).toEqual({ filter });
+    const paragraph = RECORD_SCHEMA.node("paragraph", null, node);
+    const header = RECORD_SCHEMA.node("tableHeaderCell", null, paragraph);
+    const row = RECORD_SCHEMA.node("tableRow", null, header);
+    const doc = RECORD_SCHEMA.node("doc", null, RECORD_SCHEMA.node("table", null, row));
+    expect(MdParse.parse(MdSerialize.serialize(doc)).eq(doc)).toBe(true);
   });
 
   it("does not mistake relative links for backlinks", () => {

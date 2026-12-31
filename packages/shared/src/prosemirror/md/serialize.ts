@@ -152,7 +152,11 @@ function createSerializer(options: Options): MarkdownSerializer {
       },
       streamRef(state, node) {
         const attrs = StreamRefSpec.decodeAttrs(node.attrs);
-        const label = StreamRefSpec.renderLabels(StreamRefSpec.labels(attrs));
+
+        const label = StreamRefSpec.renderLabels(StreamRefSpec.labels(attrs)).replace(
+          /[\r\n]+/g,
+          " ",
+        );
 
         const data = JSON.stringify({
           filter: attrs.filter,
@@ -160,7 +164,15 @@ function createSerializer(options: Options): MarkdownSerializer {
           view: attrs.view === StreamSettings.defaultDisplay.view ? undefined : attrs.view,
         });
 
-        state.text(`[${state.esc(label)}](manotes://stream/${encodePathSegment(data)})`, false);
+        // Keep the payload valid JSON. Escape Markdown delimiters, URL separators and
+        // JSON escapes that Markdown would otherwise unescape before JSON.parse.
+        const readable = data.replace(/\\["\\]|[<>&%/?#|]/g, (match) => {
+          const code = match.charCodeAt(match.length - 1);
+
+          return "\\u" + code.toString(16).padStart(4, "0");
+        });
+
+        state.text(`[${state.esc(label)}](<manotes://stream/${readable}>)`, false);
       },
       backlink(state, node) {
         const { id } = BacklinkSpec.decodeAttrs(node.attrs);
