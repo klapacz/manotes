@@ -33,6 +33,11 @@ export function serialize(doc: Node, options: Options = {}): string {
   return withBlockSpans(doc, options).markdown;
 }
 
+/** Render a single inline node without the document's trailing newline. */
+export function inline(node: Node): string {
+  return createSerializer({}).serialize(node.type.schema.node("paragraph", null, node));
+}
+
 /** Contiguous top-level spans, including separators in the following block. */
 export function withBlockSpans(doc: Node, options: Options = {}): WithBlockSpansResult {
   doc.check();

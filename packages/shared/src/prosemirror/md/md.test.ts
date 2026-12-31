@@ -229,6 +229,13 @@ describe("app Markdown conversion", () => {
     expect(doc.child(2).attrs).toMatchObject({ kind: "task", checked: false });
   });
 
+  it("normalizes bare record filenames without changing paths or URLs", () => {
+    const doc = MdParse.parse("[Note](note.md) [path](dir/note.md) [mail](mailto:a@example.md)");
+    expect(MdSerialize.serialize(doc)).toBe(
+      "[note](./note.md) [path](dir/note.md) [mail](mailto:a@example.md)\n",
+    );
+  });
+
   it("does not mistake other relative links for backlinks", () => {
     const doc = MdParse.parse(
       "[asset](./asset.png) [parent](../record.md) [fragment](./record.md#section)",

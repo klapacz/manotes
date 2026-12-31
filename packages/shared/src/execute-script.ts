@@ -2,8 +2,11 @@ import * as Api from "@manotes/api";
 import * as Model from "@manotes/model";
 import { Console, Data, Effect, FiberSet, Predicate, Schema } from "effect";
 import { Host, type Runtime } from "psychoscript/effect";
+import type { Node } from "prosekit/pm/model";
 import type { HostApi } from "./execute-api";
 import { CliList } from "./list";
+import { RECORD_SCHEMA } from "./prosemirror/app-schema";
+import { MdSerialize } from "./prosemirror/md/serialize";
 import { ScriptRuntime } from "./script-runtime";
 
 export class ScriptExecutionError extends Data.TaggedError("ExecuteScript.ScriptExecutionError")<{
@@ -55,6 +58,10 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
         if (rendered.length > 0) output.log(rendered);
       });
     }),
+    recordRef: reference(Api.RecordRefArgs, ([id]) => RECORD_SCHEMA.node("backlink", { id })),
+    streamRef: reference(Api.StreamRefArgs, ([settings]) => {
+      return RECORD_SCHEMA.node("streamRef", settings);
+    }),
     downloadFile: tool(Api.DownloadFileArgs, ([id, path]) => {
       const filter = [Model.makeFilterExpr.cmp({ val: ["id", "=", id] })];
 
@@ -90,6 +97,14 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
 
   return yield* scriptValue(result, scriptPath);
 }, Effect.scoped);
+
+function reference<Args>(schema: Schema.Decoder<Args>, node: (args: Args) => Node) {
+  const decode = Schema.decodeUnknownEffect(schema);
+
+  return Host.fn((args) => {
+    return Effect.map(decode(args), (input) => MdSerialize.inline(node(input)));
+  });
+}
 
 function scriptValue(result: Runtime.Result, scriptPath: string) {
   if (!result.ok) {

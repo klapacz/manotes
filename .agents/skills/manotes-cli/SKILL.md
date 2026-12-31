@@ -31,6 +31,8 @@ interface Api {
   list(options?: ListOpts | null): Promise<readonly ListItem[]>;
   listProps(): Promise<readonly PropDef[]>;
   showList(format: ListFormat, items: readonly ListItem[]): Promise<void>;
+  recordRef(id: RecordId): string;
+  streamRef(options: { filter: Filter; sort?: "date" | "updated"; view?: "full" | "snippets" }): string;
   downloadFile(id: RecordId, path: string): Promise<void>;
   createRecord(init: CreateInit, ops?: readonly CreateOp[]): Promise<RecordId>;
   editRecord(id: RecordId, ops: readonly UpdateOp[]): Promise<void>;
@@ -118,7 +120,8 @@ For property definitions use `text(await api.listProps())`. Mixing output method
 
 ## Edit notes and assignments
 
-IDs omit `.md`. In Markdown, link a record with `[Title](./record-id.md)`.
+IDs omit `.md`. Use `api.recordRef(id)` and `api.streamRef({ filter })` directly in Markdown strings.
+Both return escaped Markdown synchronously. Streams default to `date` sort and `full` view.
 Capture an ordinary note without an H1. Use `# Title` for a page. Dates default to today.
 
 ```js

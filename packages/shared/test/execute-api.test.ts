@@ -193,7 +193,7 @@ describe("ExecuteApi.editRecord", () => {
         expect(yield* opRepo.countPending()).toBe(0);
 
         yield* runTestScript(dedent`
-          if (Object.keys(api).sort().join(",") !== "createRecord,downloadFile,editRecord,list,listProps,showList") throw new Error("unexpected API");
+          if (Object.keys(api).sort().join(",") !== "createRecord,downloadFile,editRecord,list,listProps,recordRef,showList,streamRef") throw new Error("unexpected API");
           await api.editRecord("${RECORD_ID}", [
             { kind: "body.replace", text: "Alpha", with: "Beta" },
             { kind: "body.append", markdown: "Beta follows." },

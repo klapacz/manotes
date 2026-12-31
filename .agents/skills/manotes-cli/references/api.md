@@ -13,6 +13,8 @@ interface Api {
   list(options?: ListOpts | null): Promise<readonly ListItem[]>;
   listProps(): Promise<readonly PropDef[]>; // Available definitions, including built-ins.
   showList(format: ListFormat, items: readonly ListItem[]): Promise<void>;
+  recordRef(id: RecordId): string;
+  streamRef(options: { filter: Filter; sort?: "date" | "updated"; view?: "full" | "snippets" }): string;
   downloadFile(id: RecordId, path: string): Promise<void>;
   createRecord(init: CreateInit, ops?: readonly CreateOp[]): Promise<RecordId>;
   editRecord(id: RecordId, ops: readonly UpdateOp[]): Promise<void>;

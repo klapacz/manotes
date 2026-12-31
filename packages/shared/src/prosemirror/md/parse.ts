@@ -128,9 +128,11 @@ function adaptRefs(tokens: readonly Token[]): Token[] {
   for (const [index, token] of tokens.entries()) {
     if (index < nextIndex) continue;
     const href = token.type === "link_open" ? token.attrGet("href") : null;
-    // Only ./<id>.md is a record ref. External links, parent paths, and
-    // links with query strings or fragments keep their normal link tokens.
-    const encodedId = /^\.\/([^/?#]+)\.md$/.exec(href ?? "")?.[1];
+
+    // Accept a missing ./ for bare filenames, keeping URL schemes and paths as links.
+    const encodedId =
+      /^\.\/([^/?#]+)\.md$/.exec(href ?? "")?.[1] ?? /^([^:/?#]+)\.md$/.exec(href ?? "")?.[1];
+
     const streamData = href?.startsWith("stream:") ? href.slice("stream:".length) : undefined;
 
     if (encodedId === undefined && streamData === undefined) {

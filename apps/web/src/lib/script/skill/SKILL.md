@@ -251,6 +251,12 @@ interface Api {
   list(options?: ListOpts): Promise<readonly ListItem[]>;
   listProps(): Promise<readonly PropDef[]>; // Available definitions, including built-ins.
   showList(format: ListFormat, items: readonly ListItem[]): Promise<void>;
+  recordRef(id: RecordId): string;
+  streamRef(options: {
+    filter: Filter;
+    sort?: "date" | "updated";
+    view?: "full" | "snippets";
+  }): string;
   createRecord(init: CreateInit, ops?: readonly CreateOp[]): Promise<RecordId>;
   editRecord(id: RecordId, ops: readonly UpdateOp[]): Promise<void>;
 }
@@ -260,6 +266,9 @@ Use `showList` for formatted bodies and props. `full` also shows the kind-specif
 defined in `ListItem` above. Use `text(records)` for the structured fields.
 Avoid mixing `showList` with `text()` or `console.log()` in the same script;
 their output can appear out of order.
+
+Use `api.recordRef(id)` and `api.streamRef({ filter })` directly in Markdown strings.
+Both return escaped Markdown synchronously. Streams default to `date` sort and `full` view.
 
 ## Query examples
 

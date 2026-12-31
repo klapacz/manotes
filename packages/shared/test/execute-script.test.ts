@@ -1,9 +1,10 @@
 import * as Api from "@manotes/api";
 import * as Model from "@manotes/model";
-import { Console, Effect, Exit, Result } from "effect";
+import { Console, Effect, Exit, Result, Schema } from "effect";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { HostApi } from "@manotes/shared/execute-api";
 import { ExecuteScript } from "@manotes/shared/execute-script";
+import { MdParse } from "@manotes/shared/prosemirror/md/parse";
 import { NodeTestRuntime } from "./node-runtime";
 
 const item = Api.Record.cases.note.make({
@@ -57,6 +58,33 @@ describe("ExecuteScript.run", () => {
         "function",
       ]),
     ]);
+  });
+
+  it("builds inline Markdown references synchronously", async () => {
+    const markdown = await Effect.runPromise(
+      run(
+        `const filter = [{ _tag: "cmp", val: ["id", "=", "a [b](c)/d"] }];
+        return [
+          api.recordRef("a [b](c)/d"),
+          api.streamRef({ filter }),
+          api.streamRef({ filter: [], sort: "updated", view: "snippets" }),
+        ].join(" ");`,
+        "refs.js",
+        makeApi(),
+      ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.String))),
+    );
+
+    expect(markdown).not.toContain("\n");
+    const paragraph = MdParse.parse(markdown).child(0);
+    expect(paragraph.child(0).type.name).toBe("backlink");
+    expect(paragraph.child(0).attrs.id).toBe("a [b](c)/d");
+    expect(paragraph.child(2).type.name).toBe("streamRef");
+    expect(paragraph.child(2).attrs).toEqual({
+      filter: [Model.makeFilterExpr.cmp({ val: ["id", "=", Model.RecordId.make("a [b](c)/d")] })],
+      sort: "date",
+      view: "full",
+    });
+    expect(paragraph.child(4).attrs).toEqual({ filter: [], sort: "updated", view: "snippets" });
   });
 
   it.each([
@@ -115,6 +143,10 @@ describe("ExecuteScript.run", () => {
     'await api.createRecord({ _tag: "note", id: "note" }, [{ kind: "body.replace", text: "a", with: "b" }]);',
     'await api.createRecord({ _tag: "note", id: "note" }, [{ kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2026-02-30" } }]);',
     'await api.createRecord({ _tag: "note", id: "note" }, [{ kind: "prop.clear", propId: "flag" }]);',
+    'api.recordRef("");',
+    "api.streamRef({});",
+    'api.streamRef({ filter: [], view: "bad" });',
+    'api.streamRef({ filter: [], sort: "bad" });',
     'await api.list("wrong");',
     'await api.listProps("wrong");',
     "await api.list({ limit: 0 });",

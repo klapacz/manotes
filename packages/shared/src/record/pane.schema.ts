@@ -1,25 +1,15 @@
+import * as Api from "@manotes/api";
 import * as Model from "@manotes/model";
 import { Data, Effect, Schema } from "effect";
 import { nanoid } from "nanoid";
 
-const StreamSort = Schema.Literals(["date", "updated"]).pipe(
-  Schema.withDecodingDefault(Effect.sync(() => "date" as const)),
-);
+export type StreamSort = typeof Api.StreamRefOptions.Type.sort;
 
-export type StreamSort = typeof StreamSort.Type;
-
-// Display only: snippets clamp each record to its first lines in the stream.
-const StreamView = Schema.Literals(["full", "snippets"]).pipe(
-  Schema.withDecodingDefault(Effect.sync(() => "full" as const)),
-  Schema.withConstructorDefault(Effect.succeed("full" as const)),
-);
-
-export type StreamView = typeof StreamView.Type;
+export type StreamView = typeof Api.StreamRefOptions.Type.view;
 
 export const StreamSettings = Schema.Struct({
+  ...Api.StreamRefOptions.fields,
   filter: Model.Filter.pipe(Schema.withDecodingDefault(Effect.sync((): Model.Filter => []))),
-  sort: StreamSort,
-  view: StreamView,
 });
 
 export type StreamSettings = typeof StreamSettings.Type;
