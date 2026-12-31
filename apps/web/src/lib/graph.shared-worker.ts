@@ -20,6 +20,7 @@ import {
   RpcWorker,
 } from "effect/rpc";
 import {
+  type DownloadStatus,
   GraphSharedWorkerRpc,
   GraphSharedInitialMessageSchema,
   GraphDedicatedRpc,
@@ -83,6 +84,7 @@ const RpcHandler = GraphSharedWorkerRpc.toLayer(
 
     const dedicatedWorkerHealth = yield* createDedicatedWorkerHealth;
 
+    const downloadStatusRef = yield* SubscriptionRef.make<DownloadStatus>("Idle");
     const audioMemoStatusRef = yield* SubscriptionRef.make<string | null>(null);
 
     const syncStatusRef = yield* SubscriptionRef.make<SyncStatus>(
@@ -105,9 +107,12 @@ const RpcHandler = GraphSharedWorkerRpc.toLayer(
           // Swapping the ScopedRef value guarantees old connection cleanup.
           const connected = yield* ScopedRef.set(
             dedicatedWorkerRef,
-            acquireDedicatedConnection(payload.port, syncStatusRef, audioMemoStatusRef).pipe(
-              Effect.map(Option.some),
-            ),
+            acquireDedicatedConnection(
+              payload.port,
+              syncStatusRef,
+              downloadStatusRef,
+              audioMemoStatusRef,
+            ).pipe(Effect.map(Option.some)),
           ).pipe(
             Effect.as(true),
             Effect.catchCause((cause) => {
@@ -178,6 +183,7 @@ const RpcHandler = GraphSharedWorkerRpc.toLayer(
       healthStream: () => SubscriptionRef.changes(dedicatedWorkerHealth.ref),
 
       syncStatusStream: () => SubscriptionRef.changes(syncStatusRef),
+      downloadStatusStream: () => SubscriptionRef.changes(downloadStatusRef),
       audioMemoStatusStream: () => SubscriptionRef.changes(audioMemoStatusRef),
     };
   }),
@@ -231,6 +237,7 @@ BrowserRuntime.runMain(
 const acquireDedicatedConnection = Effect.fn("SharedWorker.acquireDedicatedConnection")(function* (
   port: MessagePort,
   syncStatusRef: SubscriptionRef.SubscriptionRef<SyncStatus>,
+  downloadStatusRef: SubscriptionRef.SubscriptionRef<DownloadStatus>,
   audioMemoStatusRef: SubscriptionRef.SubscriptionRef<string | null>,
 ) {
   // Close this transferred port when the ScopedRef entry is released.
@@ -268,6 +275,15 @@ const acquireDedicatedConnection = Effect.fn("SharedWorker.acquireDedicatedConne
         });
       });
     }),
+    Effect.forkScoped,
+  );
+
+  yield* client.downloadStatusStream({}).pipe(
+    Stream.runForEach((status) => SubscriptionRef.set(downloadStatusRef, status)),
+    Effect.catchCause((cause) => {
+      return Effect.logWarning("downloadStatusStream from dedicated worker failed", cause);
+    }),
+    Effect.ensuring(SubscriptionRef.set(downloadStatusRef, "Idle")),
     Effect.forkScoped,
   );
 

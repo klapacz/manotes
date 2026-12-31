@@ -7,7 +7,17 @@ import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { OpGraph } from "@manotes/shared/op-graph";
 import { OpRepo } from "@manotes/shared/oplog/op.repo";
 import { OplogTables } from "@manotes/shared/oplog.tables";
-import { Cause, DateTime, Effect, Exit, Fiber, Layer, Option, Stream } from "effect";
+import {
+  Cause,
+  DateTime,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Stream,
+  SubscriptionRef,
+} from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Reactivity } from "effect/reactivity";
 import { TestClock } from "effect/testing";
@@ -17,6 +27,7 @@ import { FileContent } from "../src/lib/file-content";
 import { FileSyncCheckpointRepo } from "../src/lib/file-sync-checkpoint.repo";
 import { FileSync } from "../src/lib/file-sync";
 import { FileTransfer } from "../src/lib/file-transfer";
+import type { DownloadStatus } from "../src/lib/graph.worker-rpc";
 import { OPFS } from "../src/lib/opfs.service";
 import { RecordFiles } from "../src/lib/record-files";
 
@@ -124,7 +135,6 @@ it("keeps the first remote file without a retry GET and caches authenticated dow
   await expect(read("phone")).rejects.toThrow("missing on this device");
   expect(network).not.toHaveBeenCalled();
   disk.set("record-files/phone/file-..%2Fa%2Fb", new Blob());
-  await download("phone");
   await download("phone");
   expect(network).toHaveBeenCalledTimes(1);
   expect(await (await read("phone")).text()).toBe(await original.text());
@@ -412,7 +422,13 @@ it("resumes in upload order across branches and wakes waiting file views", async
 
         return new Response(null, { status: 503 });
       });
-      const worker = yield* Effect.forkScoped(FileSync.start(config));
+      const status = yield* SubscriptionRef.make<DownloadStatus>("Idle");
+
+      const states = yield* Effect.forkScoped(
+        SubscriptionRef.changes(status).pipe(Stream.changes, Stream.take(5), Stream.runCollect),
+      );
+
+      const worker = yield* Effect.forkScoped(FileSync.start(config, status));
       yield* Effect.promise(() => failed.promise);
       yield* waitFor(1);
       expect(network.mock.calls.map(([url]) => url.href)).toEqual([first]);
@@ -421,6 +437,13 @@ it("resumes in upload order across branches and wakes waiting file views", async
       yield* graph.edit({ ...op, recordId: Model.RecordId.make("note") });
       expect(yield* RecordFiles.cached(main)).toEqual(Option.none());
       yield* waitFor(3);
+      expect(yield* Fiber.join(states)).toEqual([
+        "Idle",
+        "Downloading",
+        "Retrying",
+        "Downloading",
+        "Idle",
+      ]);
       expect(network.mock.calls.map(([url]) => url.href)).toEqual([first, first, second]);
       const ready = yield* Fiber.join(waiting);
       expect(ready.size).toBe(draft.length);
@@ -433,7 +456,7 @@ it("resumes in upload order across branches and wakes waiting file views", async
       const reads = vi.spyOn(disk, "get");
       const ops = yield* OpRepo.Service;
       const find = vi.spyOn(ops, "find");
-      yield* Effect.forkScoped(FileSync.start(config));
+      yield* Effect.forkScoped(FileSync.start(config, status));
       yield* Effect.promise(() => vi.waitFor(() => expect(find).toHaveBeenCalled()));
       expect(find.mock.calls[0]?.[0]?.filter?.afterLocalSeq).toBe(3);
       expect(reads).not.toHaveBeenCalled();

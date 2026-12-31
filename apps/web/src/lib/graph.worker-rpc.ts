@@ -20,7 +20,17 @@ export class DedicatedWorkerHealth extends Schema.Class<DedicatedWorkerHealth>(
   lastFailure: Schema.String,
 }) {}
 
+export const DownloadStatus = Schema.Literals(["Idle", "Downloading", "Retrying"]);
+
+export type DownloadStatus = typeof DownloadStatus.Type;
+
 const GraphCommonRpc = RpcGroup.make(
+  Rpc.make("downloadStatusStream", {
+    payload: {},
+    success: DownloadStatus,
+    error: Schema.Never,
+    stream: true,
+  }),
   Rpc.make("audioMemoStatusStream", {
     payload: {},
     success: Schema.NullOr(Schema.String),

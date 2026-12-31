@@ -17,6 +17,35 @@ const SyncStatus = GraphRt.bind((rt) => {
   );
 });
 
+const DownloadStatus = GraphRt.bind((rt) => {
+  return rt.atom(
+    GraphWorkerClient.Service.useSync((svc) => svc.client.downloadStatusStream({})).pipe(
+      Stream.unwrap,
+      sampleLatest("1 second"),
+    ),
+  );
+});
+
+export function DownloadStatusIndicator() {
+  const status = createAtomStore(DownloadStatus, "Idle");
+
+  return (
+    <Show when={status.value !== "Idle"}>
+      <div
+        role="status"
+        class={cx(
+          "rounded-md border px-3 py-2 text-xs",
+          status.value === "Retrying"
+            ? "bg-warning-bg-subtle border-warning-border text-warning-fg-subtle"
+            : "bg-success-bg-subtle border-success-border text-success-fg-subtle",
+        )}
+      >
+        {status.value === "Retrying" ? "Download failed. Retrying…" : "Downloading files"}
+      </div>
+    </Show>
+  );
+}
+
 export function SyncStatusIndicator() {
   const status = createAtomStore(SyncStatus, initialStatus);
 

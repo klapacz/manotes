@@ -26,7 +26,11 @@ import { GraphSyncContext } from "@manotes/shared/graph-sync/context";
 import { GraphSyncEncryption } from "@manotes/shared/graph-sync/encryption/service";
 import { GraphSyncMachineErrors } from "@manotes/shared/graph-sync/machine/errors";
 import { GraphSyncOpLog } from "@manotes/shared/graph-sync/op-log.service";
-import { GraphDedicatedRpc, GraphDedicatedInitialMessage } from "./graph.worker-rpc";
+import {
+  type DownloadStatus,
+  GraphDedicatedRpc,
+  GraphDedicatedInitialMessage,
+} from "./graph.worker-rpc";
 import { SyncStatusCloud, SyncStatusLocal } from "@manotes/shared/graph-sync/status.schema";
 import { GraphSyncStatus } from "@manotes/shared/graph-sync/status";
 import { GraphDBResolution } from "./graph-access/graph-db-resolution";
@@ -122,7 +126,8 @@ function makeRpcHandler(
           },
         });
 
-        yield* FileSync.start(graphSyncConfig).pipe(
+        const downloadStatus = yield* SubscriptionRef.make<DownloadStatus>("Idle");
+        yield* FileSync.start(graphSyncConfig, downloadStatus).pipe(
           Effect.provide(OpRepo.Service.layer),
           Effect.forkScoped,
         );
@@ -164,6 +169,7 @@ function makeRpcHandler(
           placeholder: Effect.fn("DedicatedWorker.placeholder")(function* () {
             yield* Effect.logInfo("Placeholder RPC invoked");
           }),
+          downloadStatusStream: () => SubscriptionRef.changes(downloadStatus),
           syncStatusStream: () => SubscriptionRef.changes(syncStatusRef),
         } satisfies Handlers;
       }
@@ -174,6 +180,7 @@ function makeRpcHandler(
         placeholder: Effect.fn("DedicatedWorker.placeholder")(function* () {
           yield* Effect.logInfo("Placeholder RPC invoked");
         }),
+        downloadStatusStream: () => Stream.never,
         syncStatusStream: () => {
           return Stream.make(new SyncStatusLocal({ mode: "local" })).pipe(
             Stream.concat(Stream.never),

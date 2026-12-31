@@ -2,9 +2,10 @@ import type * as Model from "@manotes/model";
 import { GraphSyncConfiguration } from "@manotes/shared/graph-sync/config";
 import { OpRepo } from "@manotes/shared/oplog/op.repo";
 import { OplogTables } from "@manotes/shared/oplog.tables";
-import { Effect, Option, Schedule, Stream } from "effect";
+import { Effect, Option, Schedule, Stream, SubscriptionRef } from "effect";
 import { FileSyncCheckpointRepo } from "./file-sync-checkpoint.repo";
 import { FileTransfer } from "./file-transfer";
+import type { DownloadStatus } from "./graph.worker-rpc";
 import { RecordFiles } from "./record-files";
 
 // SQLite update hooks can fire before commit. Refresh idle subscriptions in case
@@ -13,15 +14,25 @@ const IDLE_REFRESH = "30 seconds";
 
 const retry = Schedule.min([Schedule.exponential("1 second"), Schedule.spaced("1 minute")]);
 
-export const start = Effect.fn("FileSync.start")((config: FileTransfer.Cloud) => {
-  return downloadNext(config).pipe(
+type StatusRef = SubscriptionRef.SubscriptionRef<DownloadStatus>;
+
+export const start = Effect.fn("FileSync.start")((
+  config: FileTransfer.Cloud,
+  status: StatusRef,
+) => {
+  return downloadNext(config, status).pipe(
+    Effect.tap(() => SubscriptionRef.set(status, "Idle")),
+    Effect.tapError(() => SubscriptionRef.set(status, "Retrying")),
     Effect.tapError((error) => Effect.logWarning("File sync will retry", error)),
     Effect.retry(retry),
     Effect.forever,
   );
 });
 
-const downloadNext = Effect.fn("FileSync.downloadNext")(function* (config: FileTransfer.Cloud) {
+const downloadNext = Effect.fn("FileSync.downloadNext")(function* (
+  config: FileTransfer.Cloud,
+  status: StatusRef,
+) {
   const ops = yield* OpRepo.Service;
   const checkpoint = yield* FileSyncCheckpointRepo.Service;
   const afterLocalSeq = yield* checkpoint.get().exec;
@@ -37,15 +48,17 @@ const downloadNext = Effect.fn("FileSync.downloadNext")(function* (config: FileT
 
   if (Option.isNone(next)) return;
 
-  yield* download({ config, recordId: next.value.recordId });
+  const existing = yield* RecordFiles.cached(next.value.recordId);
+
+  if (Option.isNone(existing)) {
+    yield* SubscriptionRef.set(status, "Downloading");
+    yield* download({ config, recordId: next.value.recordId });
+  }
+
   yield* checkpoint.advance(next.value.localSeq);
 });
 
 export const download = Effect.fn("FileSync.download")(function* (input: FileTransfer.RemoteFile) {
-  const existing = yield* RecordFiles.cached(input.recordId);
-
-  if (Option.isSome(existing)) return;
-
   const bytes = yield* FileTransfer.get(input).pipe(Effect.timeout("5 minutes"));
   const file = new Blob([new Uint8Array(bytes)]);
 

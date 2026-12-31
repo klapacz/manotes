@@ -10,7 +10,7 @@ import { StreamSwitch } from "../lib/record/stream-switch";
 import { AudioMemo } from "./audio-memo";
 import { GraphSidebar } from "./graph-sidebar";
 import { GraphMenu } from "./graph-menu";
-import { SyncStatusIndicator } from "./sync-status-indicator";
+import { DownloadStatusIndicator, SyncStatusIndicator } from "./sync-status-indicator";
 import { Button } from "./ui/button";
 import { WorkerHealthBanner } from "./worker-health-banner";
 
@@ -173,11 +173,12 @@ function GraphHealth() {
   return (
     <div
       class={[
-        "wrap-anywhere py-2 empty:hidden",
+        "wrap-anywhere grid gap-1 py-2 empty:hidden",
         { "fixed bottom-4 left-4 z-20 max-w-80": sidebar.collapsed() },
       ]}
     >
       <SyncStatusIndicator />
+      <DownloadStatusIndicator />
       <WorkerHealthBanner />
     </div>
   );

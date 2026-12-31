@@ -328,6 +328,7 @@ function makeClient(remove: () => Effect.Effect<void, string>) {
   return RpcTest.makeClient(GraphSharedWorkerRpc).pipe(
     Effect.provide(
       GraphSharedWorkerRpc.toLayer({
+        downloadStatusStream: () => Stream.empty,
         audioMemoStatusStream: () => Stream.empty,
         healthStream: () => Stream.empty,
         syncStatusStream: () => Stream.empty,
