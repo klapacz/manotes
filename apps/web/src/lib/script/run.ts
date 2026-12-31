@@ -29,9 +29,14 @@ export const run = Effect.fn("ScriptRun.run")(function* (input: {
 
   const result = yield* execute(input.source, input.label, branch);
 
-  if (result.error === null) yield* branch.publish();
+  if (result.error !== null) return result;
 
-  return result;
+  return yield* branch.publish().pipe(
+    Effect.as(result),
+    Effect.catchTag("ClientBranch.WriteAccessDenied", (error) => {
+      return Effect.succeed({ output: [], error: error.message });
+    }),
+  );
 }, Effect.scoped);
 
 const execute = Effect.fnUntraced(function* (

@@ -261,12 +261,14 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       );
     });
 
-    const listIds = Effect.fn("RecordRepo.listIds")(function* (
-      filter: Model.Filter,
-    ): Effect.fn.Return<readonly Model.RecordId[], QueryError> {
+    const listIds = Effect.fn("RecordRepo.listIds")(function* (input: {
+      readonly filter: Model.Filter;
+      readonly ids: Array.NonEmptyReadonlyArray<Model.RecordId>;
+    }): Effect.fn.Return<readonly Model.RecordId[], QueryError> {
       return yield* Query.select({ id: Tables.records.id }).pipe(
         Query.from(Tables.records),
-        Query.where(RecordFilter.filterPredicate(filter)),
+        Query.where(Query.in(Tables.records.id, ...input.ids)),
+        Query.where(RecordFilter.filterPredicate(input.filter)),
         db.query,
         Effect.map((rows) => Array.map(rows, (row) => row.id)),
       );

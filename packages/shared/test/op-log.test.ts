@@ -1091,7 +1091,8 @@ describe("oplog/projection split and buffered OpLog", () => {
         // Nothing from the buffered script has touched OplogDB yet.
         expect(yield* log.getMaxLocalSeq().exec).toBe(baseLocalSeq + 1);
         expect(yield* opRepo.findHeads({ branchId })).toEqual([]);
-        yield* draft.publish();
+        const pending = yield* draft.preparePublish([]);
+        yield* pending.publish;
 
         const writes = yield* opRepo.find({ filter: { branchId } }).exec;
         expect(writes).toHaveLength(2);
@@ -1100,6 +1101,79 @@ describe("oplog/projection split and buffered OpLog", () => {
         expect(yield* parents.find(first.id)).toEqual([original.id]);
         expect(yield* parents.find(second.id)).toEqual([first.id]);
         expect(yield* log.getMaxLocalSeq().exec).toBe(baseLocalSeq + 1);
+      }),
+    );
+  });
+
+  it("checks each changed record once in its final state before publishing any writes", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const repo = yield* OpRepo.Service;
+        const clientId = Model.RecordId.make("scoped");
+        const branchId = ClientBranch.branchIdFor(clientId);
+        const access = [Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] })];
+
+        const first = yield* branches.fork(clientId);
+        yield* runDraftScript(
+          first,
+          `
+          await api.createRecord({ _tag: "note", id: "page" });
+          await api.editRecord("page", [{ kind: "body.append", markdown: "# Allowed" }]);
+        `,
+          access,
+        );
+        const heads = yield* repo.findHeads({ branchId });
+        expect(heads).toHaveLength(1);
+
+        const second = yield* branches.fork(clientId);
+
+        const denied = yield* Effect.flip(
+          runDraftScript(
+            second,
+            `
+          await api.createRecord({ _tag: "note", id: "other" }, [
+            { kind: "body.append", markdown: "# Also allowed" },
+          ]);
+          await api.editRecord("page", [
+            { kind: "body.replace", text: "# Allowed", with: "No heading" },
+          ]);
+        `,
+            access,
+          ),
+        );
+
+        expect(denied).toBeInstanceOf(ClientBranch.WriteAccessDenied);
+        expect(yield* repo.findHeads({ branchId })).toEqual(heads);
+      }),
+    );
+  });
+
+  it("checks pending uploads even before the draft has materialized them", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const draft = yield* branches.fork(Model.RecordId.make("upload-client"));
+        const access = [Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] })];
+
+        yield* Effect.gen(function* () {
+          const writer = yield* OpLogWriter.Service;
+          yield* writer.upload({
+            recordId: Model.RecordId.make("upload"),
+            payload: encodeParagraph("No heading"),
+            createdAt: yield* DateTime.now,
+          });
+
+          const matching = [
+            Model.makeTargetFilterExpr.cmp({ val: ["body", "contains", "No heading"] }),
+          ];
+
+          const pending = yield* draft.preparePublish(matching);
+          expect(pending.writes).toHaveLength(1);
+
+          const denied = yield* Effect.flip(draft.preparePublish(access));
+          expect(denied).toBeInstanceOf(ClientBranch.WriteAccessDenied);
+        }).pipe(Effect.provide(draftLayer(draft)));
       }),
     );
   });
@@ -1177,7 +1251,8 @@ describe("oplog/projection split and buffered OpLog", () => {
         expect(mergedMarkdown).toContain("Next");
         expect(mergedMarkdown).toContain("Main");
         expect(mergedMarkdown).not.toContain("Draft");
-        yield* merged.publish();
+        const pending = yield* merged.preparePublish([]);
+        yield* pending.publish;
         expect(yield* opRepo.find({ filter: { branchId } }).exec).toEqual(writes);
       }),
     );
@@ -1206,7 +1281,8 @@ describe("oplog/projection split and buffered OpLog", () => {
           yield* writer.edit({ id: original.id, recordId, createdAt, payload });
         }).pipe(Effect.provide(draft.layer));
 
-        yield* Effect.flip(draft.publish());
+        const pending = yield* draft.preparePublish([]);
+        yield* Effect.flip(pending.publish);
         expect(yield* opRepo.getMaxLocalSeq().exec).toBe(original.localSeq);
         expect(yield* parents.find(OplogTables.OpId.make("first"))).toEqual([]);
       }),
@@ -1356,13 +1432,19 @@ function draftLayer<R>(draft: { readonly layer: Layer.Layer<R | OpLog.Service> }
   ).pipe(Layer.provideMerge(draft.layer), Layer.provide(NodeTestRuntime.dbLayer), Layer.fresh);
 }
 
-const runDraftScript = Effect.fnUntraced(function* (draft: ClientBranch.Fork, source: string) {
-  yield* Effect.gen(function* () {
-    const api = yield* ExecuteApi.makeApi();
+const runDraftScript = Effect.fnUntraced(function* (
+  draft: ClientBranch.Fork,
+  source: string,
+  access: Model.TargetFilter = [],
+) {
+  const pending = yield* Effect.gen(function* () {
+    const api = yield* ExecuteApi.makeApi(access);
     yield* ExecuteScript.run(source, "agent", api, NodeTestRuntime.unexpectedDownload);
+
+    return yield* draft.preparePublish(access);
   }).pipe(Effect.provide(draftLayer(draft)));
 
-  yield* draft.publish();
+  yield* pending.publish;
 });
 
 const readDraft = Effect.fnUntraced(function* (draft: ClientBranch.Fork) {

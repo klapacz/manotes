@@ -1,5 +1,6 @@
 import * as Model from "@manotes/model";
 import { BrowserCrypto } from "@effect/platform-browser";
+import { ClientBranch } from "@manotes/shared/client-branch.service";
 import { ClientRecordRepo } from "@manotes/shared/client-record.repo";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import type { HostApi } from "@manotes/shared/execute-api";
@@ -195,6 +196,16 @@ describe("ScriptRun.run", () => {
     expect(mockOpen).toHaveBeenCalledWith({ clientId, access: [] });
     expect(mockPublish).toHaveBeenCalledTimes(1);
     expect(mockRelease).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns a write access error without the rejected script result", async () => {
+    mockRun.mockReturnValue(Effect.succeed("discarded"));
+    const denied = new ClientBranch.WriteAccessDenied();
+    mockPublish.mockReturnValue(Effect.fail(denied));
+
+    const result = await Effect.runPromise(runScript("edit", "agent"));
+    expect(result).toEqual({ output: [], error: denied.message });
+    expect(mockRelease).toHaveBeenCalledOnce();
   });
 
   it("returns empty output and null error when script produces no output", async () => {

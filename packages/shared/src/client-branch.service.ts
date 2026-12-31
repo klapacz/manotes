@@ -14,6 +14,8 @@ import {
   pipe,
 } from "effect";
 import * as Y from "yjs";
+import { Materializer } from "./materializer.service";
+import { RecordRepo } from "./record.repo";
 import { OpLogSrcBuffered } from "./op-log-src.buffered";
 import { RecordDoc } from "./record/doc";
 import { RecordDiffEngine, type RecordSnapshot } from "./record/diff";
@@ -83,9 +85,9 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         draftOps: snapshot.draftOps,
       });
 
-      const publish = Effect.fn("ClientBranch.publish")(function* () {
-        const writes = yield* buffered.pendingWrites;
-
+      const publish = Effect.fn("ClientBranch.publish")(function* (
+        writes: readonly OplogTables.RecordOp[],
+      ) {
         if (writes.length === 0) return;
 
         // Only the first op joins the heads seen at fork time. Later ops form a chain.
@@ -101,7 +103,16 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
         ).pipe(db.transaction);
       });
 
-      return { layer: buffered.writable, publish, pendingWrites: buffered.pendingWrites };
+      const preparePublish = Effect.fn("ClientBranch.preparePublish")(function* (
+        access: Model.TargetFilter,
+      ) {
+        const writes = yield* buffered.pendingWrites;
+        yield* checkWriteAccess({ access, writes });
+
+        return { writes, publish: publish(writes) };
+      });
+
+      return { layer: buffered.writable, preparePublish };
     });
 
     const unmergedRecordOps = Effect.fnUntraced(function* (heads: {
@@ -227,6 +238,32 @@ export class Service extends Context.Service<Service>()("ClientBranch.Service", 
     Layer.provide([OpLog.main, OpRepo.Service.layer, OpGraph.Service.layer, OplogDB.Service.layer]),
   );
 }
+
+export class WriteAccessDenied extends Data.TaggedError("ClientBranch.WriteAccessDenied")<{}> {
+  override get message() {
+    return "A changed record is outside the client's access filter. No changes were published.";
+  }
+}
+
+const checkWriteAccess = Effect.fn("ClientBranch.checkWriteAccess")(function* (input: {
+  readonly access: Model.TargetFilter;
+  readonly writes: readonly OplogTables.RecordOp[];
+}) {
+  if (input.access.length === 0) return;
+
+  const ids = Array.dedupe(Array.map(input.writes, (write) => write.recordId));
+
+  if (!Array.isReadonlyArrayNonEmpty(ids)) return;
+
+  // Check the final draft, including buffered writes from interrupted host calls.
+  const materializer = yield* Materializer.Service;
+  yield* materializer.catchUp();
+
+  const records = yield* RecordRepo.Service;
+  const allowed = yield* records.listIds({ filter: input.access, ids });
+
+  if (allowed.length !== ids.length) return yield* new WriteAccessDenied();
+});
 
 export type Fork = Effect.Success<ReturnType<(typeof Service)["Service"]["fork"]>>;
 

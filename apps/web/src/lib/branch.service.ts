@@ -96,10 +96,12 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
       };
 
       const publish = Effect.fn("BranchService.publish")(function* () {
-        const writes = yield* draft.pendingWrites;
+        const pending = yield* draft
+          .preparePublish(input.access)
+          .pipe(Effect.provideContext(context));
 
         for (const upload of uploads) {
-          const used = Array.some(writes, (op) => {
+          const used = Array.some(pending.writes, (op) => {
             return Predicate.isTagged(op, "upload") && op.recordId === upload.recordId;
           });
 
@@ -110,7 +112,7 @@ export class Service extends Context.Service<Service>()("BranchService.Service",
           );
         }
 
-        yield* draft.publish();
+        yield* pending.publish;
       });
 
       return { api, readFile, publish };
