@@ -36,10 +36,10 @@ export const upload = GraphAccessRt.atom.fn(
 
 export const detach = Atom.family((localGraphId: string) => {
   return GraphAccessRt.atom.fn(
-    Effect.fn("GraphAccessCommandsAtom.detach")(function* () {
+    Effect.fn("GraphAccessCommandsAtom.detach")(function* (allowPendingDownloads: boolean) {
       const service = yield* GraphAccessCommandsSync.Service;
 
-      return yield* service.detach({ localGraphId });
+      return yield* service.detach({ localGraphId, allowPendingDownloads });
     }),
   );
 });

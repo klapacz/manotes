@@ -29,6 +29,15 @@ export const start = Effect.fn("FileSync.start")((
   );
 });
 
+export const hasPendingDownloads = Effect.fn("FileSync.hasPendingDownloads")(function* () {
+  const ops = yield* OpRepo.Service;
+  const checkpoint = yield* FileSyncCheckpointRepo.Service;
+  const lastUploadLocalSeq = yield* ops.getMaxLocalSeq({ tag: "upload" }).exec;
+  const lastDownloadedLocalSeq = yield* checkpoint.get().exec;
+
+  return lastDownloadedLocalSeq < lastUploadLocalSeq;
+});
+
 const downloadNext = Effect.fn("FileSync.downloadNext")(function* (
   config: FileTransfer.Cloud,
   status: StatusRef,

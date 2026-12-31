@@ -1,4 +1,8 @@
 import { Effect, Layer, Option, Context } from "effect";
+import { OpRepo } from "@manotes/shared/oplog/op.repo";
+import { FileSync } from "../../file-sync";
+import { FileSyncCheckpointRepo } from "../../file-sync-checkpoint.repo";
+import { GraphDatabase } from "../graph-database";
 import { GraphRtManager } from "../graph-rt-manager";
 import { GraphRtLock } from "../graph-rt-lock";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
@@ -14,6 +18,7 @@ export type UploadInput = {
 };
 
 export type DetachInput = {
+  allowPendingDownloads: boolean;
   localGraphId: string;
 };
 
@@ -74,9 +79,9 @@ export class Service extends Context.Service<Service>()("GraphAccess.Commands.Sy
       );
     });
 
-    const detach = Effect.fn("GraphAccessCommandsSync.detach")(function* ({
-      localGraphId,
-    }: DetachInput) {
+    const detach = Effect.fn("GraphAccessCommandsSync.detach")(function* (input: DetachInput) {
+      const localGraphId = input.localGraphId;
+
       // Stop this tab's worker. Keep all other runtimes out until the registry is local.
       yield* manager.remove(localGraphId);
       yield* GraphRtLock.tryAcquireExclusive(localGraphId);
@@ -88,6 +93,15 @@ export class Service extends Context.Service<Service>()("GraphAccess.Commands.Sy
       }
 
       if (originalGraph.value.mode === "local") return originalGraph.value;
+
+      if (!input.allowPendingDownloads) {
+        const pending = yield* FileSync.hasPendingDownloads().pipe(
+          Effect.provide([OpRepo.Service.layer, FileSyncCheckpointRepo.Service.layer]),
+          Effect.provide(GraphDatabase.layer({ localGraphId })),
+        );
+
+        if (pending) return yield* new GraphAccessErrors.PendingDownloads();
+      }
 
       // Flip the record back to local before removing the key from the store.
       // That keeps reactive resolution from observing a transient `CloudLocked`

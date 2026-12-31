@@ -1,10 +1,11 @@
-import { Effect, Exit } from "effect";
-import { For, Show } from "solid-js";
+import { Data, Effect, Exit } from "effect";
+import { createSignal, For, Show } from "solid-js";
 import { toast } from "./ui/sonner";
 import { GraphEncryption } from "@manotes/shared/graph-encryption";
 import { GraphRt } from "../lib";
 import { KeyStore } from "../lib/graph-access/key-store/service";
 import { LocalRegistry } from "../lib/graph-access/local-registry";
+import { FileSync } from "../lib/file-sync";
 import { RecordFiles } from "../lib/record-files";
 import { GraphBackupFile } from "../lib/graph-backup/file";
 import { GraphBackup } from "@manotes/shared/graph-backup/service";
@@ -29,6 +30,15 @@ import { ChevronLeftIcon, ChevronsUpDownIcon, DownloadIcon, LockIcon, PaletteIco
 import { GraphAccessRt } from "../lib/graph-access/graph-access-rt";
 import { useAtom } from "../lib/atom-solid";
 import { Button, toolbarMenuClass } from "./ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPortal,
+  DialogTitle,
+} from "./ui/dialog";
 import { GraphSidebar } from "./graph-sidebar";
 import { Database } from "@lucide/solid";
 import { OpenAIKeyModal } from "./openai-key-modal";
@@ -37,17 +47,35 @@ import { OpenAIKeyModal } from "./openai-key-modal";
 // Source: .reference/shadcn-solid/apps/docs/src/registry/blocks/sidebar-01/components/nav-user.tsx
 // Why: the current-graph control should own graph identity and graph actions.
 // Modifications: removed avatar visuals, replaced user identity with graph identity, and wired the export backup action with Manotes backup services and toast feedback.
+type ExportResult = Data.TaggedEnum<{
+  PendingDownloads: {};
+  Exported: {};
+}>;
+
+const ExportResult = Data.taggedEnum<ExportResult>();
+
 const ExportBackup = GraphRt.bind((rt) => {
   return rt.fn(
-    Effect.fn("ComponentsGraphMenu.exportBackup")(function* (sourceGraphDisplayName: string) {
+    Effect.fn("ComponentsGraphMenu.exportBackup")(function* (input: {
+      graph: LocalRegistry.Schema.Record;
+      allowPendingDownloads: boolean;
+    }) {
+      if (input.graph.mode === "cloud" && !input.allowPendingDownloads) {
+        const pending = yield* FileSync.hasPendingDownloads();
+
+        if (pending) return ExportResult.PendingDownloads();
+      }
+
       const backups = yield* GraphBackup.Service;
 
       const backup = yield* backups.exportBackup({
-        sourceGraphDisplayName,
+        sourceGraphDisplayName: input.graph.displayName,
         readFile: RecordFiles.readForBackup,
       });
 
       yield* GraphBackupFile.downloadBackupFile(backup);
+
+      return ExportResult.Exported();
     }),
   );
 });
@@ -75,6 +103,7 @@ const GraphMenuIdentity = (props: { graph: LocalRegistry.Schema.Record }) => {
 export const GraphMenu = () => {
   const sidebar = GraphSidebar.use();
   const graph = GraphRt.use();
+  const [confirmExport, setConfirmExport] = createSignal(false);
   const [exportBackupResult, exportBackup] = useAtom(ExportBackup, { mode: "promiseExit" });
   const [lockGraphResult, lockGraph] = useAtom(() => LockGraph, { mode: "promiseExit" });
 
@@ -84,8 +113,10 @@ export const GraphMenu = () => {
     return record.mode === "cloud" ? record : null;
   };
 
-  async function handleExportBackup(displayName: string) {
-    const exit = await exportBackup(displayName);
+  async function handleExportBackup() {
+    const allowPendingDownloads = confirmExport();
+    setConfirmExport(false);
+    const exit = await exportBackup({ graph: graph().record, allowPendingDownloads });
 
     if (Exit.isFailure(exit)) {
       toast.error("Failed to export backup");
@@ -93,7 +124,10 @@ export const GraphMenu = () => {
       return;
     }
 
-    toast.success("Backup exported");
+    ExportResult.$match(exit.value, {
+      PendingDownloads: () => setConfirmExport(true),
+      Exported: () => toast.success("Backup exported"),
+    });
   }
 
   async function handleLockGraph(envelope: GraphEncryption.GraphKeyEnvelope) {
@@ -129,7 +163,7 @@ export const GraphMenu = () => {
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem
-              onSelect={() => void handleExportBackup(graph().record.displayName)}
+              onSelect={() => void handleExportBackup()}
               disabled={exportBackupResult().waiting}
             >
               <DownloadIcon class="size-4" />
@@ -198,6 +232,30 @@ export const GraphMenu = () => {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenuPortal>
+      <Dialog open={confirmExport()} onOpenChange={setConfirmExport}>
+        <DialogPortal>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Export backup before downloads finish?</DialogTitle>
+              <DialogDescription>
+                Some files may be missing from this backup. For a complete backup, wait for the
+                downloads to finish.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirmExport(false)}>
+                Cancel
+              </Button>
+              <Button
+                disabled={exportBackupResult().waiting}
+                onClick={() => void handleExportBackup()}
+              >
+                Export anyway
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </DialogPortal>
+      </Dialog>
     </DropdownMenu>
   );
 };

@@ -1,6 +1,7 @@
 import type { ValidComponent } from "@solidjs/web";
 import { useAtom } from "../../lib/atom-solid";
-import { Exit } from "effect";
+import { Exit, Option } from "effect";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { createSignal, omit } from "solid-js";
 import { toast } from "../../components/ui/sonner";
 import { Alert, AlertDescription } from "../../components/ui/alert";
@@ -38,8 +39,14 @@ export function DetachGraphDialog<T extends ValidComponent = typeof Button>(prop
     },
   );
 
+  const pendingDownloads = () => {
+    const error = Option.getOrUndefined(AsyncResult.error(detachResult()));
+
+    return error?._tag === "GraphAccess.PendingDownloads";
+  };
+
   async function handleDetach() {
-    const exit = await detach();
+    const exit = await detach(pendingDownloads());
 
     if (Exit.isFailure(exit)) return;
 
@@ -52,6 +59,8 @@ export function DetachGraphDialog<T extends ValidComponent = typeof Button>(prop
       open={open()}
       onOpenChange={(nextOpen) => {
         if (detachResult().waiting) return;
+
+        if (nextOpen) void detach(Atom.Reset);
         setOpen(nextOpen);
       }}
     >
@@ -70,12 +79,15 @@ export function DetachGraphDialog<T extends ValidComponent = typeof Button>(prop
           <MatchAsyncResult
             when={detachResult()}
             onError={(error) => (
-              <Alert variant="destructive">
+              <Alert variant={pendingDownloads() ? "warning" : "destructive"}>
                 <AlertDescription>
                   <MatchTag
                     when={error()}
                     fallback="Failed to detach graph."
                     cases={{
+                      "GraphAccess.PendingDownloads": () => {
+                        return "File downloads are still pending. If you detach now, those files may be missing from the local graph.";
+                      },
                       "GraphAccess.GraphInUse": () => {
                         return "Close this graph in other tabs and try again.";
                       },
@@ -109,7 +121,7 @@ export function DetachGraphDialog<T extends ValidComponent = typeof Button>(prop
               onClick={() => void handleDetach()}
               disabled={detachResult().waiting}
             >
-              Detach
+              {pendingDownloads() ? "Detach anyway" : "Detach"}
             </Button>
           </DialogFooter>
         </DialogContent>

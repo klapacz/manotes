@@ -399,7 +399,9 @@ it("resumes in upload order across branches and wakes waiting file views", async
       }
 
       yield* RecordFiles.save({ recordId: local, file: new Blob([local]) });
+      expect(yield* FileSync.hasPendingDownloads()).toBe(false);
       yield* graph.upload({ ...op, recordId: local });
+      expect(yield* FileSync.hasPendingDownloads()).toBe(true);
       yield* graph.upload({
         ...op,
         branchId: OplogTables.BranchId.make("unmerged"),
@@ -431,12 +433,14 @@ it("resumes in upload order across branches and wakes waiting file views", async
       const worker = yield* Effect.forkScoped(FileSync.start(config, status));
       yield* Effect.promise(() => failed.promise);
       yield* waitFor(1);
+      expect(yield* FileSync.hasPendingDownloads()).toBe(true);
       expect(network.mock.calls.map(([url]) => url.href)).toEqual([first]);
 
       // A failed download leaves the log writable and the next file untouched.
       yield* graph.edit({ ...op, recordId: Model.RecordId.make("note") });
       expect(yield* RecordFiles.cached(main)).toEqual(Option.none());
       yield* waitFor(3);
+      expect(yield* FileSync.hasPendingDownloads()).toBe(false);
       expect(yield* Fiber.join(states)).toEqual([
         "Idle",
         "Downloading",

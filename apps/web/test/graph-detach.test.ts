@@ -4,6 +4,7 @@ import { Context, Effect, Fiber, Layer, Option, Queue, Stream, SubscriptionRef }
 import { AsyncResult, Atom, AtomRegistry, Reactivity } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { NodeTestRuntime } from "../../../packages/shared/test/node-runtime";
+import { FileSync } from "../src/lib/file-sync";
 import { ManagedRt } from "../src/lib/managed-rt";
 import { GraphAccessCommands } from "../src/lib/graph-access/commands";
 import { GraphAccessCommandsSync } from "../src/lib/graph-access/commands/sync";
@@ -17,6 +18,10 @@ import { SessionService } from "../src/lib/graph-access/session/service";
 
 vi.mock("../src/lib/graph-access/graph-layer", () => ({
   GraphLayer: { make: () => Layer.empty },
+}));
+
+vi.mock("../src/lib/graph-access/graph-database", () => ({
+  GraphDatabase: { layer: () => testLayer },
 }));
 
 const session = { accountId: "demo", email: "demo@example.com" };
@@ -60,7 +65,14 @@ const setup = Effect.gen(function* () {
     Effect.provideService(KeyStore.Service, keys),
   );
 
-  return { cloud, keys, manager, states, detach: commands.detach({ localGraphId }) };
+  return {
+    cloud,
+    keys,
+    manager,
+    states,
+    commands,
+    detach: commands.detach({ localGraphId, allowPendingDownloads: false }),
+  };
 });
 
 const signedIn = SessionService.Service.of({
@@ -71,7 +83,7 @@ const signedIn = SessionService.Service.of({
 });
 
 const testLayer = NodeTestRuntime.dbLayer.pipe(
-  Layer.provide(
+  Layer.provideMerge(
     Layer.succeed(DB.Config, {
       localGraphId,
       databasePath: ":memory:",
@@ -79,7 +91,7 @@ const testLayer = NodeTestRuntime.dbLayer.pipe(
     }),
   ),
   Layer.provide(NodeServices.layer),
-  Layer.provide(NodeCrypto.layer),
+  Layer.provideMerge(NodeCrypto.layer),
   Layer.provideMerge(Reactivity.layer),
   Layer.merge(Layer.succeed(AtomRegistry.AtomRegistry, AtomRegistry.make())),
 );
@@ -260,6 +272,38 @@ it("continues watching while locked or missing without blocking exclusive access
       Effect.provide(testLayer),
     ),
   );
+});
+
+it("keeps the graph attached until pending downloads are acknowledged", async () => {
+  const check = vi.spyOn(FileSync, "hasPendingDownloads").mockReturnValue(Effect.succeed(true));
+
+  try {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const graph = yield* setup;
+
+        expect(yield* Effect.flip(graph.detach)).toBeInstanceOf(GraphAccessErrors.PendingDownloads);
+        expect(yield* LocalRegistry.Repo.findGraph({ localGraphId })).toEqual(
+          Option.some(graph.cloud),
+        );
+        expect(yield* graph.keys.get(envelope)).toEqual(Option.some(graphKey));
+
+        const detached = yield* graph.commands.detach({
+          localGraphId,
+          allowPendingDownloads: true,
+        });
+
+        expect(detached.mode).toBe("local");
+        expect(yield* graph.keys.get(envelope)).toEqual(Option.none());
+      }).pipe(
+        Effect.scoped,
+        Effect.provideService(SessionService.Service, signedIn),
+        Effect.provide(testLayer),
+      ),
+    );
+  } finally {
+    check.mockRestore();
+  }
 });
 
 it("keeps watching the graph through detach and local deletion", async () => {

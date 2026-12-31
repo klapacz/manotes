@@ -16,4 +16,6 @@ export class GraphInUse extends Data.TaggedError("GraphAccess.GraphInUse")<{
   localGraphId: string;
 }> {}
 
+export class PendingDownloads extends Data.TaggedError("GraphAccess.PendingDownloads")<{}> {}
+
 export * as GraphAccessErrors from "./errors";

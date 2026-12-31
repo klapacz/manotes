@@ -1,3 +1,4 @@
+import { OpRepo } from "@manotes/shared/oplog/op.repo";
 import { GraphBackup } from "@manotes/shared/graph-backup/service";
 import { BrowserCrypto } from "@effect/platform-browser";
 import { Effect, Layer, References } from "effect";
@@ -29,6 +30,7 @@ export const make = (opts: SetupOpts) => {
   return Layer.mergeAll(
     ClientBranch.Service.layer,
     GraphBackup.Service.layer,
+    OpRepo.Service.layer,
     FileSyncCheckpointRepo.Service.layer,
     BrowserExtensionTabRecordService.Service.layer,
     GraphWorkerClient.Service.layer,
