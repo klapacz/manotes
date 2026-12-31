@@ -37,7 +37,7 @@ export type ListRecord = Types.MergeRight<
   }
 >;
 
-export type ViewRecord = Pick<ListRecord, "id" | "props">;
+export type ViewRecord = Pick<ListRecord, "id" | "title" | "props">;
 
 export class Service extends Context.Service<Service>()("RecordRepo.Service", {
   make: Effect.gen(function* () {
@@ -281,6 +281,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     ) => {
       return Query.select({
         id: Tables.records.id,
+        title: Tables.records.title,
         props: savedProps,
       }).pipe(
         Query.from(Tables.records),

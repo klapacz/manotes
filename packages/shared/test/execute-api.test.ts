@@ -774,6 +774,7 @@ describe("ExecuteApi.createRecord", () => {
             preset_filter: [{ _tag: "cmp", val: ["_tag", "=", "note"] }],
           }, [{ kind: "body.append", markdown: ${JSON.stringify(markdown)} }]);
           await api.createRecord({ _tag: "note", id: "task" }, [
+            { kind: "body.append", markdown: "# Plan" },
             { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2026-01-01" } },
             { kind: "prop.set", propId: "priority", ruleId: "task", value: { _tag: "number", val: 4 } }
           ]);
@@ -788,6 +789,7 @@ describe("ExecuteApi.createRecord", () => {
         expect(rows).toEqual([
           {
             id: "task",
+            title: "Plan",
             props: expect.arrayContaining([
               {
                 path: ["task"],

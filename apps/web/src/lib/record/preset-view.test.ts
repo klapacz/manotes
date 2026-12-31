@@ -11,13 +11,14 @@ const id = (value: string) => Model.RecordId.make(value);
 
 const sandbox = () => new CodemodeSandbox({});
 
-it("groups tasks by state and sorts each group by priority", async () => {
+it("groups tasks by state and sorts each group by priority then title", async () => {
   const source = PresetRecordRepo.viewSource(MdParse.parse(example).toJSON());
 
   if (!source) throw new Error("Missing view block");
 
-  const task = (name: string, priority: string, state: string) => ({
+  const task = (name: string, title: string, priority: string, state: string) => ({
     id: id(name),
+    title,
     props: [
       {
         path: [id("rule:task")],
@@ -39,10 +40,11 @@ it("groups tasks by state and sorts each group by priority", async () => {
 
   const table = await Effect.runPromise(
     PresetView.run(sandbox, source, [
-      { id: id("missing"), props: [] },
-      task("later", "low", "in-progress"),
-      task("second", "high", "todo"),
-      task("first", "high", "in-progress"),
+      { id: id("missing"), title: null, props: [] },
+      task("later", "Alpha", "low", "in-progress"),
+      task("second", "Work", "high", "todo"),
+      task("first", "Zulu", "high", "in-progress"),
+      task("third", "Bravo", "high", "in-progress"),
     ]),
   );
 
@@ -53,6 +55,7 @@ it("groups tasks by state and sorts each group by priority", async () => {
     null,
   ]);
   expect(table.groups.get(id("option:state:in-progress"))?.map((row) => row.Task)).toEqual([
+    "third",
     "first",
     "later",
   ]);
@@ -64,7 +67,7 @@ it("allows links outside the input", async () => {
     PresetView.run(
       sandbox,
       'function transform(records) { return records } function render() { return { Task: "other" } }',
-      [{ id: id("task"), props: [] }],
+      [{ id: id("task"), title: null, props: [] }],
     ),
   );
 

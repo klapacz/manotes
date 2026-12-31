@@ -20,7 +20,8 @@ function rank(record, name, order) {
 function transform(records) {
   return records.toSorted((a, b) =>
     rank(a, "state", states) - rank(b, "state", states) ||
-    rank(a, "priority", priorities) - rank(b, "priority", priorities)
+    rank(a, "priority", priorities) - rank(b, "priority", priorities) ||
+    (a.title ?? "").localeCompare(b.title ?? "")
   )
 }
 
@@ -33,7 +34,7 @@ function render(record) {
 }
 ```
 
-`transform` receives all matching records with saved properties as an array of `{ path, propId, value }`.
+`transform` receives an array of `{ id, title, props }` records. The title can be null. Each property has the shape `{ path, propId, value }`.
 An empty path means top-level. A grouped assignment has `[ruleId]` as its path.
 `render` returns column names and record IDs. Set `groupBy` to a rendered column name to show its values as group headings in first-seen order. Omit it for a flat table.
 Use `null` for an empty cell. Remove the block to return to the editor stream.
