@@ -11,7 +11,7 @@ export class UnsupportedCallbackError extends Data.TaggedError(
   }
 }
 
-/** Only the callback's source travels to QuickJS. Pass values from the caller through input. */
+/** Only the callback's source travels to Psychoscript. Pass values from the caller through input. */
 export const serialize = Effect.fn("AtomicScript.serialize")(function* <
   Output,
   const Input extends Schema.Json | undefined = undefined,

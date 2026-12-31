@@ -9,7 +9,6 @@
     "db:oplog": "effectdb migrate generate --config effectdb.oplog.config.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-codemode": "^1.2.0",
     "@effect-uai/core": "0.18.0",
     "@effect-uai/openai": "0.18.0",
     "@effect/platform-browser": "catalog:",
@@ -51,7 +50,7 @@
     "prosekit": "^0.22.3",
     "prosemirror-flat-list": "^0.7.1",
     "prosemirror-model": "^1.25.12",
-    "quickjs-wasi": "3.6.2",
+    "psychoscript": "^0.22.0",
     "solid-js": "2.0.3",
     "tailwind-merge": "^3.5.0",
     "tailwindcss": "^4.3.3",

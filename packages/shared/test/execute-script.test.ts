@@ -73,7 +73,7 @@ describe("ExecuteScript.run", () => {
       expect(result.failure).toBeInstanceOf(ExecuteScript.ScriptExecutionError);
       expect(result.failure).toMatchObject({
         scriptPath: "edit.js",
-        cause: { kind: "script" },
+        cause: { kind: expect.stringMatching(/^(ExecutionFailure|ParseError|UnsupportedSyntax)$/) },
       });
     }
   });
@@ -147,7 +147,6 @@ describe("ExecuteScript.run", () => {
     expect(api.createRecord).toHaveBeenCalledWith(
       Api.CreatePropInit.make({ prop_type: "text" }),
       [],
-      expect.any(AbortSignal),
     );
   });
 
@@ -179,21 +178,16 @@ describe("ExecuteScript.run", () => {
           value: Model.PropValue.cases.bool.make({ val: true }),
         },
       ],
-      expect.any(AbortSignal),
     );
-    expect(api.editRecord).toHaveBeenCalledWith(
-      "note",
-      [
-        {
-          kind: "prop.set",
-          propId: "status",
-          ruleId: "task",
-          value: Model.PropValue.cases.enum.make({ val: Model.RecordId.make("done") }),
-        },
-        { kind: "prop.clear", propId: "priority", ruleId: "task" },
-      ],
-      expect.any(AbortSignal),
-    );
+    expect(api.editRecord).toHaveBeenCalledWith("note", [
+      {
+        kind: "prop.set",
+        propId: "status",
+        ruleId: "task",
+        value: Model.PropValue.cases.enum.make({ val: Model.RecordId.make("done") }),
+      },
+      { kind: "prop.clear", propId: "priority", ruleId: "task" },
+    ]);
   });
 
   it("forwards non-note createRecord inits and attr edit ops", async () => {
@@ -228,34 +222,42 @@ describe("ExecuteScript.run", () => {
         preset_default: true,
       }),
       [],
-      expect.any(AbortSignal),
     );
-    expect(api.editRecord).toHaveBeenCalledWith(
-      "inbox",
-      [
-        { kind: "preset_filter.set", value: [] },
-        { kind: "preset_default.set", value: false },
-      ],
-      expect.any(AbortSignal),
-    );
+    expect(api.editRecord).toHaveBeenCalledWith("inbox", [
+      { kind: "preset_filter.set", value: [] },
+      { kind: "preset_default.set", value: false },
+    ]);
   });
 
   it.each(["", "undefined", "null"])("accepts omitted list options: %s", async (argument) => {
     const api = makeApi();
     await Effect.runPromise(run(`await api.list(${argument});`, "list.js", api));
-    expect(api.list).toHaveBeenCalledWith(undefined, expect.any(AbortSignal));
+    expect(api.list).toHaveBeenCalledWith(undefined);
+  });
+
+  it.each([
+    ["42;", 42],
+    ["return 1; 42;", 1],
+    ["return undefined;", null],
+    ["return null;", null],
+    ["const x = 1;", null],
+  ])("returns Psychoscript's native value for %s", async (source, expected) => {
+    expect(await Effect.runPromise(run(source, "result.js", makeApi()))).toBe(expected);
   });
 
   it("returns property definitions separately from printed output", async () => {
     const api = makeApi();
-    api.listProps.mockResolvedValue([
+
+    const definitions = [
       {
         id: Model.RecordId.make("builtin:archived"),
         title: "Archived",
         prop_type: "bool",
         prop_default: Model.PropValue.cases.bool.make({ val: false }),
       },
-    ]);
+    ] as const;
+
+    api.listProps.mockReturnValue(Effect.succeed(definitions));
     const output: unknown[] = [];
 
     const value = await Effect.runPromise(
@@ -269,14 +271,14 @@ describe("ExecuteScript.run", () => {
       ),
     );
 
-    expect(api.listProps).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(api.listProps).toHaveBeenCalledWith();
     expect(output).toEqual(["loading"]);
-    expect(value).toEqual(await api.listProps.mock.results[0]?.value);
+    expect(value).toEqual(definitions);
   });
 
   it("prints selected records and skips empty lists", async () => {
     const api = makeApi();
-    api.list.mockResolvedValue([item]);
+    api.list.mockReturnValue(Effect.succeed([item]));
     const output: unknown[] = [];
 
     await Effect.runPromise(
@@ -295,7 +297,7 @@ describe("ExecuteScript.run", () => {
     );
 
     expect(output).toEqual(["Untitled note 2026-11-08\n\n  First paragraph."]);
-    expect(api.list).toHaveBeenCalledWith({ limit: 1 }, expect.any(AbortSignal));
+    expect(api.list).toHaveBeenCalledWith({ limit: 1 });
   });
 
   it.each(["list", "listProps"] as const)(
@@ -305,26 +307,18 @@ describe("ExecuteScript.run", () => {
       const started = Promise.withResolvers<void>();
       const controller = new AbortController();
       let cleanedUp = false;
-      let receivedSignal: AbortSignal | undefined;
 
-      const request = (signal?: AbortSignal) => {
-        receivedSignal = signal;
+      const request = Effect.sync(() => started.resolve()).pipe(
+        Effect.andThen(Effect.never),
+        Effect.onInterrupt(() => {
+          return Effect.sync(() => {
+            cleanedUp = true;
+          });
+        }),
+      );
 
-        return Effect.runPromise(
-          Effect.sync(() => started.resolve()).pipe(
-            Effect.andThen(Effect.never),
-            Effect.onExit(() => {
-              return Effect.sync(() => {
-                cleanedUp = true;
-              });
-            }),
-          ),
-          { signal },
-        );
-      };
-
-      api.list.mockImplementation((_options, signal) => request(signal));
-      api.listProps.mockImplementation(request);
+      api.list.mockReturnValue(request);
+      api.listProps.mockReturnValue(request);
 
       const execution = Effect.runPromiseExit(run(`await api.${method}();`, "list.js", api), {
         signal: controller.signal,
@@ -333,12 +327,11 @@ describe("ExecuteScript.run", () => {
       await started.promise;
       controller.abort();
       expect(Exit.isFailure(await execution)).toBe(true);
-      expect(receivedSignal?.aborted).toBe(true);
       expect(cleanedUp).toBe(true);
     },
   );
 
-  it("keeps output before a tagged script failure", async () => {
+  it("keeps immediate text and buffered console logs on a script failure", async () => {
     const output: unknown[] = [];
 
     const result = await Effect.runPromise(
@@ -357,7 +350,7 @@ describe("ExecuteScript.run", () => {
       ),
     );
 
-    expect(output).toEqual(["before failure", '{"count":2}']);
+    expect(output).toEqual(['{"count":2}', "before failure"]);
     expect(Result.isFailure(result)).toBe(true);
 
     if (Result.isFailure(result)) {
@@ -366,28 +359,43 @@ describe("ExecuteScript.run", () => {
     }
   });
 
+  it("allows another API call while the first is pending", async () => {
+    const api = makeApi();
+    const first = Promise.withResolvers<void>();
+    api.list.mockReturnValue(Effect.promise(() => first.promise).pipe(Effect.as([item])));
+    api.listProps.mockReturnValue(
+      Effect.sync(() => {
+        first.resolve();
+
+        return [];
+      }),
+    );
+
+    const source =
+      "const records = api.list(); await api.listProps(); return (await records)[0].id;";
+
+    expect(await Effect.runPromise(run(source, "parallel.js", api))).toBe(item.id);
+  });
+
   it("forwards interruption and waits for host cleanup", async () => {
     const api = makeApi();
     const started = Promise.withResolvers<void>();
     const controller = new AbortController();
     let cleanedUp = false;
-    api.editRecord.mockImplementation((_id, _edits, signal) => {
-      return Effect.runPromise(
-        Effect.sync(() => started.resolve()).pipe(
-          Effect.andThen(Effect.never),
-          Effect.onExit(() => {
-            return Effect.sleep("10 millis").pipe(
-              Effect.andThen(
-                Effect.sync(() => {
-                  cleanedUp = true;
-                }),
-              ),
-            );
-          }),
-        ),
-        { signal },
-      );
-    });
+    api.editRecord.mockReturnValue(
+      Effect.sync(() => started.resolve()).pipe(
+        Effect.andThen(Effect.never),
+        Effect.onInterrupt(() => {
+          return Effect.sleep("10 millis").pipe(
+            Effect.andThen(
+              Effect.sync(() => {
+                cleanedUp = true;
+              }),
+            ),
+          );
+        }),
+      ),
+    );
 
     const execution = Effect.runPromiseExit(
       run('await api.editRecord("note", []);', "edit.js", api),
@@ -399,39 +407,34 @@ describe("ExecuteScript.run", () => {
     const result = await execution;
 
     expect(Exit.isFailure(result)).toBe(true);
-    expect(api.editRecord.mock.calls[0]?.[2]?.aborted).toBe(true);
     expect(cleanedUp).toBe(true);
   });
 
-  it.each(["", 'throw new Error("after starting a call");'])(
+  it.each(["return;", 'throw new Error("after starting a call");'])(
     "waits for unawaited host calls to clean up when a script ends: %s",
     async (ending) => {
       const api = makeApi();
       let cleanedUp = false;
-      api.editRecord.mockImplementation((_id, _edits, signal) => {
-        return Effect.runPromise(
-          Effect.never.pipe(
-            Effect.onExit(() => {
-              return Effect.sleep("10 millis").pipe(
-                Effect.andThen(
-                  Effect.sync(() => {
-                    cleanedUp = true;
-                  }),
-                ),
-              );
-            }),
-          ),
-          { signal },
-        );
-      });
+      api.editRecord.mockReturnValue(
+        Effect.never.pipe(
+          Effect.onInterrupt(() => {
+            return Effect.sleep("10 millis").pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  cleanedUp = true;
+                }),
+              ),
+            );
+          }),
+        ),
+      );
 
       const result = await Effect.runPromise(
         run(`api.editRecord("note", []); ${ending}`, "edit.js", api).pipe(Effect.result),
       );
 
-      expect(Result.isFailure(result)).toBe(ending !== "");
+      expect(Result.isFailure(result)).toBe(ending !== "return;");
       expect(api.editRecord).toHaveBeenCalledOnce();
-      expect(api.editRecord.mock.calls[0]?.[2]?.aborted).toBe(true);
       expect(cleanedUp).toBe(true);
     },
   );
@@ -439,17 +442,15 @@ describe("ExecuteScript.run", () => {
 
 function makeApi() {
   return {
-    list: vi.fn<HostApi["list"]>(async () => []),
-    listProps: vi.fn<HostApi["listProps"]>(async () => []),
-    editRecord: vi.fn<HostApi["editRecord"]>(async () => undefined),
-    createRecord: vi.fn<HostApi["createRecord"]>(
-      async (init) => ("id" in init && init.id) || Model.RecordId.make("generated-id"),
-    ),
+    list: vi.fn<HostApi["list"]>(() => Effect.succeed([])),
+    listProps: vi.fn<HostApi["listProps"]>(() => Effect.succeed([])),
+    editRecord: vi.fn<HostApi["editRecord"]>(() => Effect.void),
+    createRecord: vi.fn<HostApi["createRecord"]>((init) => {
+      return Effect.succeed(("id" in init && init.id) || Model.RecordId.make("generated-id"));
+    }),
   };
 }
 
 function run(source: string, label: string, api: HostApi) {
-  return ExecuteScript.run(source, label, api, NodeTestRuntime.unexpectedDownload).pipe(
-    Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
-  );
+  return ExecuteScript.run(source, label, api, NodeTestRuntime.unexpectedDownload);
 }

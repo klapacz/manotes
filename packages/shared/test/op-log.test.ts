@@ -821,9 +821,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const api = yield* ExecuteApi.makeMainApi();
 
         const run = (source: string) => {
-          return ExecuteScript.run(source, "agent", api, NodeTestRuntime.unexpectedDownload).pipe(
-            Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
-          );
+          return ExecuteScript.run(source, "agent", api, NodeTestRuntime.unexpectedDownload);
         };
 
         yield* runDraftScript(
@@ -843,7 +841,7 @@ describe("oplog/projection split and buffered OpLog", () => {
           Model.makeTargetFilterExpr.cmp({ val: ["_tag", "=", "prop"] }),
         ]);
 
-        expect(yield* Effect.promise(() => restricted.list())).toEqual([]);
+        expect(yield* restricted.list()).toEqual([]);
         expect(yield* run(list)).toEqual(["42"]);
 
         const create = yield* Effect.flip(run('await api.createRecord({ _tag: "note" }, [])'));
@@ -1072,20 +1070,18 @@ describe("oplog/projection split and buffered OpLog", () => {
 
         yield* Effect.gen(function* () {
           const api: ExecuteApi.HostApi = yield* ExecuteApi.makeApi();
-          const beforeList = yield* Effect.promise(() => api.list());
+          const beforeList = yield* api.list();
           expect(beforeList.map((item) => item.id)).toEqual([existingId]);
 
           const noteInit = Api.CreateInit.members[0].make({});
 
-          const createdId = yield* Effect.promise(() => {
-            return api.createRecord(noteInit, [{ kind: "body.append", markdown: "Draft body" }]);
-          });
+          const createdId = yield* api.createRecord(noteInit, [
+            { kind: "body.append", markdown: "Draft body" },
+          ]);
 
-          yield* Effect.promise(() => {
-            return api.editRecord(existingId, [{ kind: "body.append", markdown: "\nUpdated" }]);
-          });
+          yield* api.editRecord(existingId, [{ kind: "body.append", markdown: "\nUpdated" }]);
 
-          const afterList = yield* Effect.promise(() => api.list());
+          const afterList = yield* api.list();
           expect(afterList.map((item) => item.id).toSorted()).toEqual(
             [createdId, existingId].toSorted(),
           );
@@ -1364,10 +1360,7 @@ const runDraftScript = Effect.fnUntraced(function* (draft: ClientBranch.Fork, so
   yield* Effect.gen(function* () {
     const api = yield* ExecuteApi.makeApi();
     yield* ExecuteScript.run(source, "agent", api, NodeTestRuntime.unexpectedDownload);
-  }).pipe(
-    Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
-    Effect.provide(draftLayer(draft)),
-  );
+  }).pipe(Effect.provide(draftLayer(draft)));
 
   yield* draft.publish();
 });
@@ -1375,7 +1368,7 @@ const runDraftScript = Effect.fnUntraced(function* (draft: ClientBranch.Fork, so
 const readDraft = Effect.fnUntraced(function* (draft: ClientBranch.Fork) {
   return yield* Effect.gen(function* () {
     const api = yield* ExecuteApi.makeApi();
-    const records = yield* Effect.promise(() => api.list());
+    const records = yield* api.list();
 
     return records[0]?.markdown;
   }).pipe(Effect.provide(draftLayer(draft)));

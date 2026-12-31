@@ -1,5 +1,4 @@
 import { fileURLToPath } from "node:url";
-import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { SqliteClient } from "@effect/sql-sqlite-node";
 import { EffectDbSqliteFiles } from "@manotes/effect-db-sqlite/files";
 import { Attrs } from "@manotes/shared/attrs.service";
@@ -7,7 +6,6 @@ import { DB } from "@manotes/shared/db.service";
 import { OpRepo } from "@manotes/shared/oplog/op.repo";
 import { OpLogWriter } from "@manotes/shared/op-log-writer.service";
 import { OpLog } from "@manotes/shared/op-log.service";
-import { ExecuteScript } from "@manotes/shared/execute-script";
 import { Materializer } from "@manotes/shared/materializer.service";
 import { Migrator } from "@manotes/shared/migrator";
 import { OplogDB } from "@manotes/shared/oplog-db.service";
@@ -20,11 +18,7 @@ import { SqlClient } from "effect/sql";
 
 export const unexpectedFile = () => Effect.die("Unexpected file in a file-free fixture");
 
-export const unexpectedDownload = () => Promise.reject(new Error("Unexpected download"));
-
-export const nodeSandbox = ExecuteScript.Sandbox.of({
-  make: (options) => new CodemodeSandbox(options),
-});
+export const unexpectedDownload = () => Effect.die("Unexpected download");
 
 export const oplogMigrations = EffectDbSqliteFiles.readMigrations(
   fileURLToPath(new URL("../../../apps/web/migrations-oplog", import.meta.url)),

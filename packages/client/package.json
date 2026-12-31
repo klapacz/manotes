@@ -15,10 +15,10 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@earendil-works/pi-codemode": "^1.2.0",
     "@effect/platform-node": "catalog:",
     "@manotes/model": "workspace:",
     "@types/node": "^25.9.1",
+    "psychoscript": "^0.22.0",
     "vite-plus": "catalog:"
   }
 }

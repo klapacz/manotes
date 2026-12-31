@@ -15,25 +15,26 @@ it("lists active tasks by state and priority using the task script", async () =>
   if (source === undefined) throw new Error("Missing task board script");
 
   const api = {
-    list: vi.fn<HostApi["list"]>(async () => {
-      return [
+    list: vi.fn<HostApi["list"]>(() => {
+      return Effect.succeed([
         task("HIGH", "in-progress", "high"),
         { ...task("TODO", "todo", "mid"), title: "Write CLI docs" },
         task("DONE", "done", "urgent"),
         task("URGT", "in-progress", "urgent"),
         { ...task("MISS", "todo", "low"), props: { top: [], groups: [] } },
-      ];
+      ]);
     }),
-    listProps: vi.fn<HostApi["listProps"]>(async () => []),
-    editRecord: vi.fn<HostApi["editRecord"]>(async () => undefined),
-    createRecord: vi.fn<HostApi["createRecord"]>(async () => Model.RecordId.make("unused")),
+    listProps: vi.fn<HostApi["listProps"]>(() => Effect.succeed([])),
+    editRecord: vi.fn<HostApi["editRecord"]>(() => Effect.void),
+    createRecord: vi.fn<HostApi["createRecord"]>(() => {
+      return Effect.succeed(Model.RecordId.make("unused"));
+    }),
   };
 
   const output: string[] = [];
 
   await Effect.runPromise(
     ExecuteScript.run(source, "tasks.js", api, NodeTestRuntime.unexpectedDownload).pipe(
-      Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
       Effect.provideService(Console.Console, {
         ...console,
         log: (...args) => {
@@ -52,41 +53,38 @@ it("lists active tasks by state and priority using the task script", async () =>
   expect(output[4]).toContain("Task context.");
   expect(output).toHaveLength(5);
   expect(output.join("\n")).not.toContain("record-");
-  expect(api.list).toHaveBeenCalledWith(
-    {
-      filter: [
-        Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
-        Model.makeFilterExpr.cmp({
-          val: [
-            ["prop", Model.RecordId.make("prop:kind")],
-            "=",
-            Model.PropValue.cases.enum.make({ val: Model.RecordId.make("option:kind:task") }),
-          ],
+  expect(api.list).toHaveBeenCalledWith({
+    filter: [
+      Model.makeFilterExpr.cmp({ val: ["_tag", "=", "note"] }),
+      Model.makeFilterExpr.cmp({
+        val: [
+          ["prop", Model.RecordId.make("prop:kind")],
+          "=",
+          Model.PropValue.cases.enum.make({ val: Model.RecordId.make("option:kind:task") }),
+        ],
+      }),
+      Model.makeFilterExpr.cmp({
+        val: [
+          ["prop", Model.RecordId.make("builtin:archived")],
+          "=",
+          Model.PropValue.cases.bool.make({ val: false }),
+        ],
+      }),
+      Model.makeFilterExpr.or({
+        val: ["in-progress", "todo"].map((state) => {
+          return Model.makeFilterExpr.cmp({
+            val: [
+              ["prop", Model.RecordId.make("prop:state")],
+              "=",
+              Model.PropValue.cases.enum.make({
+                val: Model.RecordId.make(`option:state:${state}`),
+              }),
+            ],
+          });
         }),
-        Model.makeFilterExpr.cmp({
-          val: [
-            ["prop", Model.RecordId.make("builtin:archived")],
-            "=",
-            Model.PropValue.cases.bool.make({ val: false }),
-          ],
-        }),
-        Model.makeFilterExpr.or({
-          val: ["in-progress", "todo"].map((state) => {
-            return Model.makeFilterExpr.cmp({
-              val: [
-                ["prop", Model.RecordId.make("prop:state")],
-                "=",
-                Model.PropValue.cases.enum.make({
-                  val: Model.RecordId.make(`option:state:${state}`),
-                }),
-              ],
-            });
-          }),
-        }),
-      ],
-    },
-    expect.any(AbortSignal),
-  );
+      }),
+    ],
+  });
   expect(api.editRecord).not.toHaveBeenCalled();
   expect(api.createRecord).not.toHaveBeenCalled();
 });

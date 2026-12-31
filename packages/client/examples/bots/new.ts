@@ -8,7 +8,7 @@ type Input = {
   readonly graph: string;
 };
 
-// QuickJS has no imports. Keep all record creation in this one atomic call.
+// Manotes scripts cannot import local modules. Keep all record creation in this one atomic call.
 /* oxlint-disable anti-slop-effect/no-manual-tagged-construction */
 export async function createBot(api: Api.Methods, input: Input) {
   const { definitions, name, graph, path } = input;

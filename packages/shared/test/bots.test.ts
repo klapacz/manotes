@@ -28,10 +28,7 @@ const client = Effect.gen(function* () {
           "bots.js",
           api,
           NodeTestRuntime.unexpectedDownload,
-        ).pipe(
-          Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
-          Effect.orDie,
-        );
+        ).pipe(Effect.orDie);
 
         return yield* Schema.decodeUnknownEffect(options.output)(value);
       });
@@ -104,7 +101,7 @@ describe("bots setup", () => {
 
         const { kind, bot } = yield* setup;
         const api = yield* ExecuteApi.makeApi();
-        const records = yield* Effect.promise(() => api.list());
+        const records = yield* api.list();
         const options = records.filter(Api.Record.guards.owned);
         expect(options.find((record) => record.id === bot)?.owned_parent).toBe(kind);
         expect(records.filter((record) => record.title === "Kind")).toHaveLength(1);
@@ -175,20 +172,14 @@ describe("listInstructions", () => {
         const definitions = yield* BotSetup.run(manotes, BotSetup.Mode.Setup());
         const api = yield* ExecuteApi.makeApi();
 
-        yield* Effect.promise((signal) => {
-          return api.createRecord(
-            Api.CreateNoteInit.make({}),
-            [
-              { kind: "body.append", markdown: "# Unlinked" },
-              {
-                kind: "prop.set",
-                propId: definitions.kind,
-                value: Model.PropValue.cases.enum.make({ val: definitions.instructions }),
-              },
-            ],
-            signal,
-          );
-        });
+        yield* api.createRecord(Api.CreateNoteInit.make({}), [
+          { kind: "body.append", markdown: "# Unlinked" },
+          {
+            kind: "prop.set",
+            propId: definitions.kind,
+            value: Model.PropValue.cases.enum.make({ val: definitions.instructions }),
+          },
+        ]);
 
         const error = yield* Effect.flip(listInstructions(manotes, McpRelay.client));
         expect(error.message).toContain("Missing or invalid Bot link on Unlinked");
@@ -215,7 +206,7 @@ describe("bots new", () => {
         expect(error.message).toContain("already exists");
 
         const api = yield* ExecuteApi.makeApi();
-        const records = yield* Effect.promise(() => api.list());
+        const records = yield* api.list();
         const pages = records.filter((record) => record.title === name);
         expect(pages).toHaveLength(2);
         const bot = pages.find((page) => page.markdown.includes("](stream:"));
@@ -255,12 +246,7 @@ function executeScript(source: string) {
   return Effect.gen(function* () {
     const api = yield* ExecuteApi.makeApi();
 
-    return yield* ExecuteScript.run(
-      source,
-      "bots.js",
-      api,
-      NodeTestRuntime.unexpectedDownload,
-    ).pipe(Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox));
+    return yield* ExecuteScript.run(source, "bots.js", api, NodeTestRuntime.unexpectedDownload);
   });
 }
 

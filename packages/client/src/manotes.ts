@@ -39,7 +39,7 @@ type AtomicOptions<Input, Output extends OutputSchema, Target extends McpRelay.T
   readonly input?: Input;
   /** Decoded locally after the device publishes the script's writes. */
   readonly output: Output;
-  /** Runs in QuickJS. Pass local values through input instead of capturing them. */
+  /** Runs in Psychoscript. Pass local values through input instead of capturing them. */
   readonly run: (
     api: Target["readonly"] extends false ? Api.Methods : ReadApi,
     input: NoInfer<Input>,

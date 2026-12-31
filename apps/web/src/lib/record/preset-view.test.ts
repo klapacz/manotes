@@ -1,4 +1,3 @@
-import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import * as Model from "@manotes/model";
 import { PresetRecordRepo } from "@manotes/shared/preset-record.repo";
 import { MdParse } from "@manotes/shared/prosemirror/md/parse";
@@ -8,8 +7,6 @@ import example from "../../../../../docs/task-view.md?raw";
 import { PresetView } from "./preset-view";
 
 const id = (value: string) => Model.RecordId.make(value);
-
-const sandbox = () => new CodemodeSandbox({});
 
 it("groups tasks by state and sorts each group by priority then title", async () => {
   const source = PresetRecordRepo.viewSource(MdParse.parse(example).toJSON());
@@ -39,7 +36,7 @@ it("groups tasks by state and sorts each group by priority then title", async ()
   });
 
   const table = await Effect.runPromise(
-    PresetView.run(sandbox, source, [
+    PresetView.run(source, [
       { id: id("missing"), title: null, props: [] },
       task("later", "Alpha", "low", "in-progress"),
       task("second", "Work", "high", "todo"),
@@ -65,7 +62,6 @@ it("groups tasks by state and sorts each group by priority then title", async ()
 it("allows links outside the input", async () => {
   const result = await Effect.runPromise(
     PresetView.run(
-      sandbox,
       'function transform(records) { return records } function render() { return { Task: "other" } }',
       [{ id: id("task"), title: null, props: [] }],
     ),
@@ -73,4 +69,15 @@ it("allows links outside the input", async () => {
 
   expect(result.groupBy).toBeNull();
   expect(result.groups.get(null)).toEqual([{ Task: "other" }]);
+});
+
+it("keeps the Manotes API out of preset views", async () => {
+  const result = await Effect.runPromise(
+    PresetView.run(
+      'function transform(records) { if (typeof api !== "undefined") throw new Error("Unexpected API"); return records }',
+      [],
+    ),
+  );
+
+  expect(result.columns).toEqual([]);
 });

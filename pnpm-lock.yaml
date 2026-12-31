@@ -151,9 +151,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@earendil-works/pi-codemode':
-        specifier: ^1.2.0
-        version: 1.2.0
       '@effect-uai/core':
         specifier: 0.18.0
         version: 0.18.0(effect@4.1.5)
@@ -277,9 +274,9 @@ importers:
       prosemirror-model:
         specifier: ^1.25.12
         version: 1.25.12
-      quickjs-wasi:
-        specifier: 3.6.2
-        version: 3.6.2
+      psychoscript:
+        specifier: ^0.22.0
+        version: 0.22.0(effect@4.1.5)
       solid-js:
         specifier: 2.0.3
         version: 2.0.3
@@ -425,9 +422,6 @@ importers:
         specifier: 'catalog:'
         version: 4.1.5
     devDependencies:
-      '@earendil-works/pi-codemode':
-        specifier: ^1.2.0
-        version: 1.2.0
       '@effect/platform-node':
         specifier: 4.1.5
         version: 4.1.5(effect@4.1.5)(redis@6.2.1)
@@ -437,6 +431,9 @@ importers:
       '@types/node':
         specifier: ^25.9.1
         version: 25.9.6
+      psychoscript:
+        specifier: ^0.22.0
+        version: 0.22.0(effect@4.1.5)
       vite-plus:
         specifier: 'catalog:'
         version: 0.3.1(@types/node@25.9.6)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@27.4.0)(terser@5.51.2)(tsx@4.21.0)(typescript@7.0.2)(yaml@2.9.1)
@@ -553,9 +550,6 @@ importers:
 
   packages/shared:
     dependencies:
-      '@earendil-works/pi-codemode':
-        specifier: ^1.2.0
-        version: 1.2.0
       '@manotes/api':
         specifier: workspace:*
         version: link:../api
@@ -598,6 +592,9 @@ importers:
       prosemirror-markdown:
         specifier: ^1.13.7
         version: 1.13.8
+      psychoscript:
+        specifier: ^0.22.0
+        version: 0.22.0(effect@4.1.5)
       temporal-polyfill:
         specifier: ^0.3.0
         version: 0.3.0
@@ -1438,10 +1435,6 @@ packages:
 
   '@drizzle-team/brocli@0.12.1':
     resolution: {integrity: sha512-yHwomvolVafvUXhy5TdiJVkuNCxXn+bKOs2aWiWEQh/5YaV97Oa/abJz3dmx7lxgIUsUlS1Jl4mEfvJPo3YsVw==}
-
-  '@earendil-works/pi-codemode@1.2.0':
-    resolution: {integrity: sha512-UZF7IN0IIrf3bop2wTxrwoAakGctH6d3zdPwhPN+QHMECfoI5E6B6l6I17YGFZPj8cmGex6xX7mLCNJXRf7wsw==}
-    engines: {node: '>=22.19.0'}
 
   '@effect-uai/core@0.18.0':
     resolution: {integrity: sha512-6fxcTKayLlgGmv2XjOa2AkUg9DRRT5OIC8gdEy/Va9FxQ1E0S5hPmplwx9rTR47x2ypQZwuBG5hEuqUga0IABQ==}
@@ -4356,6 +4349,11 @@ packages:
   '@zag-js/utils@1.44.0':
     resolution: {integrity: sha512-XO4UoPSRBE/CQ781eSqYELOzsc8Bch33340L6/iVEP+5rW8SL5yCyKewu9w0t0bG1Y+EETLlmvswDjI252t1Vw==}
 
+  acorn@8.16.0:
+    resolution: {integrity: sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
   acorn@8.18.0:
     resolution: {integrity: sha512-lGq+9yr1/GuAWaVYIHRjvvySG5/4VfKIvC8EWxStPdcDh/Ka7FG3twP6v4d5BkravUilhIAsG4Qj83t02LWUPQ==}
     engines: {node: '>=0.4.0'}
@@ -6310,6 +6308,15 @@ packages:
   prosemirror-view@1.42.6:
     resolution: {integrity: sha512-3g25f6hKV2bBxo3puH3EcYWmmVNSH0iWmNsMVT7sugDSpA025jgpOLarcDWr39SdzPjYMaiYtRdNtXialPSjEQ==}
 
+  psychoscript@0.22.0:
+    resolution: {integrity: sha512-/xAt3TPdkwrKZ7LtDYewJLDrqdz2GsGLICc0z/wFL16uFQ1LpsEVJqCDVk0/UVGDzJXzWucsCCfyfzpGXbY0fw==}
+    engines: {bun: '>=1.4', node: '>=24'}
+    peerDependencies:
+      effect: ^4.1.0
+    peerDependenciesMeta:
+      effect:
+        optional: true
+
   publish-browser-extension@6.1.1:
     resolution: {integrity: sha512-ovfBOz+cZIOBHZ+oxTfpv1kSGU7ruzy8CXoFGvhXsUbJuty45srGzf1ufEePs69virOWXfFbhZRoNQUdgPvwXA==}
     engines: {node: '>=22.0.0'}
@@ -6328,9 +6335,6 @@ packages:
 
   quansync@0.2.11:
     resolution: {integrity: sha512-AifT7QEbW9Nri4tAwR5M/uzpBuqfZf+zwaEM/QkzEjj7NBuFD2rBuy0K3dE+8wltbezDV7JMA0WfnCPYRSYbXA==}
-
-  quickjs-wasi@3.6.2:
-    resolution: {integrity: sha512-FCqGtGOrMgzUiIrMNMA2YnsOxCNwo31dzqXvclXUC6xeT35NJLKXQJsvbeCTjvoFAwZgEAPg8U6+KAPDGXn8Mg==}
 
   railroad-diagrams@1.0.0:
     resolution: {integrity: sha512-cz93DjNeLY0idrCNOH6PviZGRN9GJhsdm9hpn1YCS879fj4W+x5IFJhhkRZcwVgMmFF7R82UA/7Oh+R8lLZg6A==}
@@ -8250,10 +8254,6 @@ snapshots:
       effect: 4.1.5
 
   '@drizzle-team/brocli@0.12.1': {}
-
-  '@earendil-works/pi-codemode@1.2.0':
-    dependencies:
-      quickjs-wasi: 3.6.2
 
   '@effect-uai/core@0.18.0(effect@4.1.5)':
     dependencies:
@@ -10665,6 +10665,8 @@ snapshots:
 
   '@zag-js/utils@1.44.0': {}
 
+  acorn@8.16.0: {}
+
   acorn@8.18.0: {}
 
   agent-base@7.1.4: {}
@@ -12702,6 +12704,12 @@ snapshots:
       prosemirror-state: 1.4.4
       prosemirror-transform: 1.12.2
 
+  psychoscript@0.22.0(effect@4.1.5):
+    dependencies:
+      acorn: 8.16.0
+    optionalDependencies:
+      effect: 4.1.5
+
   publish-browser-extension@6.1.1:
     dependencies:
       '@topcli/prompts': 4.0.0
@@ -12719,8 +12727,6 @@ snapshots:
   punycode@2.3.1: {}
 
   quansync@0.2.11: {}
-
-  quickjs-wasi@3.6.2: {}
 
   railroad-diagrams@1.0.0: {}
 

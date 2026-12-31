@@ -13,12 +13,12 @@ import { BranchService } from "../branch.service";
 import { ScriptRelay } from "./relay";
 import { ScriptRun } from "./run";
 
-const mainApi: HostApi = {
+const mainApi = {
   list: vi.fn(),
   listProps: vi.fn(),
   editRecord: vi.fn(),
   createRecord: vi.fn(),
-};
+} satisfies HostApi;
 
 const mockRun = vi.fn();
 
@@ -156,7 +156,7 @@ describe("ScriptRun.run", () => {
     mockReadFile.mockReturnValue(Effect.succeed(bytes));
     mockRun.mockImplementation((_source, _label, _api, download) => {
       return Effect.gen(function* () {
-        yield* Effect.promise((signal) => download(id, path, signal));
+        yield* download(id, path);
 
         if (!success) return yield* Effect.fail(new Error("script failed"));
       });

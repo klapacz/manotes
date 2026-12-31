@@ -32,6 +32,7 @@ export default defineConfig({
             { name: "ui-sdk", test: /@ui-sdk/ },
             { name: "effect", test: /node_modules\/effect\// },
             { name: "file-type", test: /node_modules\/file-type\// },
+            { name: "psychoscript", test: /node_modules\/psychoscript\// },
           ],
         },
       },

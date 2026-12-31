@@ -1,7 +1,9 @@
-import type { CodemodeSandboxBase } from "@earendil-works/pi-codemode/portable";
+import { ScriptRuntime } from "@manotes/shared/script-runtime";
 import * as Model from "@manotes/model";
 import type { RecordRepo } from "@manotes/shared/record.repo";
 import { Data, Effect, Schema } from "effect";
+
+const runtime = ScriptRuntime.make({});
 
 const Rows = Schema.Array(Schema.Record(Schema.String, Schema.NullOr(Model.RecordId)));
 
@@ -16,7 +18,6 @@ export class ViewError extends Data.TaggedError("PresetView.ViewError")<{ messag
 
 /** A view receives only the filtered records. It has no Code Mode tools. */
 export const run = Effect.fn("PresetView.run")(function* (
-  make: () => CodemodeSandboxBase,
   source: string,
   records: readonly RecordRepo.ViewRecord[],
 ) {
@@ -27,11 +28,7 @@ export const run = Effect.fn("PresetView.run")(function* (
       groupBy: typeof groupBy === "undefined" ? null : groupBy,
     };`;
 
-  const result = yield* Effect.acquireUseRelease(
-    Effect.sync(make),
-    (sandbox) => Effect.tryPromise((signal) => sandbox.execute(script, { signal })),
-    (sandbox) => Effect.promise(() => sandbox.close()),
-  );
+  const result = yield* runtime.execute(script);
 
   if (!result.ok) return yield* new ViewError({ message: result.error.message });
 

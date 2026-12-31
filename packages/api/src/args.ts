@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { ListFormat, ListOpts, Record } from "./list";
 import { CreateInit, CreateOp, UpdateOp } from "./operations";
 
-export const ListArgs = Schema.Tuple([Schema.optionalKey(Schema.NullOr(ListOpts))]);
+export const ListArgs = Schema.Tuple([Schema.optional(Schema.NullOr(ListOpts))]);
 
 export const ListPropsArgs = Schema.Tuple([]);
 

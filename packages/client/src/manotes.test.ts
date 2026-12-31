@@ -1,21 +1,21 @@
-import { CodemodeSandbox } from "@earendil-works/pi-codemode";
+import { Host, Runtime } from "psychoscript/effect";
 import { NodeCrypto } from "@effect/platform-node";
 import * as Api from "@manotes/api";
 import { Console, Effect, FileSystem, Layer, Path, Schema } from "effect";
 import { HttpClient } from "effect/http";
-import { afterAll, describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
+import { describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
 import { Manotes } from "./manotes";
 import { ClientRelay } from "./relay";
 import { TestRelay } from "./test-relay";
 
-const sandbox = new CodemodeSandbox({
-  globals: [
-    { name: "api.createRecord", spread: true, execute: () => "42" },
-    { name: "api.editRecord", spread: true, execute: () => undefined },
-  ],
+const sandbox = Runtime.make({
+  globals: () => ({
+    api: {
+      createRecord: Host.fn(() => "42", { type: "async" }),
+      editRecord: Host.fn(() => undefined, { type: "async" }),
+    },
+  }),
 });
-
-afterAll(() => sandbox.close());
 
 describe("Manotes.atomic", () => {
   it("sends a read-only main target inside the encrypted request", async () => {
@@ -129,8 +129,8 @@ describe("Manotes.atomic", () => {
 });
 
 const execute = Effect.fnUntraced(function* (script: string) {
-  const result = yield* Effect.promise(() => sandbox.execute(script));
-  const output = result.output.flatMap((item) => (item.type === "text" ? [item.text] : []));
+  const result = yield* sandbox.execute(script);
+  const output = result.logs ?? [];
 
   if (!result.ok) return { output, error: result.error.message };
 

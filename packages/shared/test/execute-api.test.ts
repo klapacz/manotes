@@ -567,13 +567,11 @@ describe("api.downloadFile", () => {
           [{ name: "vocals", filename: "take.wav", recordId: RECORD_ID }],
         );
 
-        const download = vi.fn(async () => {});
+        const download = vi.fn(() => Effect.void);
         const source = `await api.downloadFile("${RECORD_ID}", "./vocals.wav")`;
 
         const run = (api: ExecuteApi.HostApi, script: string) => {
-          return ExecuteScript.run(script, "download.js", api, download).pipe(
-            Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
-          );
+          return ExecuteScript.run(script, "download.js", api, download);
         };
 
         yield* run(api, 'await api.createRecord({ _tag: "file", upload: "vocals" })');
@@ -588,11 +586,7 @@ describe("api.downloadFile", () => {
         expect(download).not.toHaveBeenCalled();
 
         yield* run(api, source);
-        expect(download).toHaveBeenCalledExactlyOnceWith(
-          RECORD_ID,
-          "./vocals.wav",
-          expect.any(AbortSignal),
-        );
+        expect(download).toHaveBeenCalledExactlyOnceWith(RECORD_ID, "./vocals.wav");
       }),
     );
   });
@@ -619,9 +613,7 @@ describe("ExecuteApi.createRecord", () => {
           ]);
         `;
 
-        yield* ExecuteScript.run(source, "upload.js", api, NodeTestRuntime.unexpectedDownload).pipe(
-          Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox),
-        );
+        yield* ExecuteScript.run(source, "upload.js", api, NodeTestRuntime.unexpectedDownload);
 
         const records = yield* RecordRepo.Service;
         const log = yield* OpLog.Service;
@@ -1068,7 +1060,7 @@ describe("ExecuteApi.list", () => {
         const expr = Model.makeTargetFilterExpr;
         const access = [expr.not({ val: expr.cmp({ val: ["id", "=", hidden] }) })];
         const api = yield* ExecuteApi.makeApi(access);
-        const items = yield* Effect.promise(() => api.list({ sort: "updated", limit: 1 }));
+        const items = yield* api.list({ sort: "updated", limit: 1 });
 
         expect(items.map((item) => item.id)).toEqual([RECORD_ID]);
         expect(items[0]?.markdown).toContain("[hidden](./hidden.md)");
@@ -1076,12 +1068,12 @@ describe("ExecuteApi.list", () => {
 
         for (const direction of ["->", "<-"] as const) {
           const filter = [expr.cmp({ val: [["link", direction, hidden], "exists", true] })];
-          const linked = yield* Effect.promise(() => api.list({ filter }));
+          const linked = yield* api.list({ filter });
           expect(linked.map((item) => item.id)).toEqual([RECORD_ID]);
         }
 
         const filter = [expr.cmp({ val: ["id", "=", hidden] })];
-        expect(yield* Effect.promise(() => api.list({ filter }))).toEqual([]);
+        expect(yield* api.list({ filter })).toEqual([]);
       }),
     );
   });
@@ -1135,12 +1127,12 @@ describe("ExecuteApi.list", () => {
         ];
 
         const api = yield* ExecuteApi.makeApi(access);
-        const defs = yield* Effect.promise(() => api.listProps());
+        const defs = yield* api.listProps();
         expect(defs.map((def) => def.id)).toContain("builtin:date");
         expect(defs.map((def) => def.id)).toContain(related);
         expect(defs.map((def) => def.id)).not.toContain(salary);
 
-        const items = yield* Effect.promise(() => api.list());
+        const items = yield* api.list();
         const note = items.find((item) => item.id === RECORD_ID);
         expect(items).toHaveLength(2);
         expect(items.map((item) => item.id)).not.toContain(rule);
@@ -1172,11 +1164,11 @@ describe("ExecuteApi.list", () => {
 
         // The note has an assignment and the related property inherits the same default.
         const filter = [expr.cmp({ val: [["prop", salary], "=", value] })];
-        const matches = yield* Effect.promise(() => api.list({ filter }));
+        const matches = yield* api.list({ filter });
         expect(matches).toEqual(items);
 
         const violations = [Model.makeFilterExpr.cmp({ val: [["rule", rule], "violation", true] })];
-        const missing = yield* Effect.promise(() => api.list({ filter: violations }));
+        const missing = yield* api.list({ filter: violations });
         expect(missing.map((record) => record.id)).toEqual([related]);
         expect(missing[0]?.props.groups).toMatchObject([
           {
@@ -1444,7 +1436,7 @@ describe("ExecuteApi.list", () => {
         const opRepo = yield* OpRepo.Service;
         const before = yield* opRepo.countPending();
         const api = yield* ExecuteApi.makeApi();
-        const defs = yield* Effect.promise(() => api.listProps());
+        const defs = yield* api.listProps();
         expect(defs.map((def) => def.id)).toEqual(
           expect.arrayContaining(["builtin:archived", "builtin:date"]),
         );
@@ -1453,16 +1445,14 @@ describe("ExecuteApi.list", () => {
           prop_default: Model.PropValue.cases.number.make({ val: 2 }),
         });
 
-        const items = yield* Effect.promise(() => {
-          return api.list({
-            filter: [
-              Model.makeFilterExpr.or({
-                val: [RECORD_ID, task, related, done].map((id) => {
-                  return Model.makeFilterExpr.cmp({ val: ["id", "=", id] });
-                }),
+        const items = yield* api.list({
+          filter: [
+            Model.makeFilterExpr.or({
+              val: [RECORD_ID, task, related, done].map((id) => {
+                return Model.makeFilterExpr.cmp({ val: ["id", "=", id] });
               }),
-            ],
-          });
+            }),
+          ],
         });
 
         const note = items.find((item) => item.id === RECORD_ID);
@@ -1677,7 +1667,7 @@ describe("ExecuteApi.list", () => {
 describe("ExecuteScript.run with ExecuteApi", () => {
   it("rejects module exports instead of executing them on the host", async () => {
     await expect(runIntegration(runTestScript("export const edit = true;\n"))).rejects.toThrow(
-      /unsupported keyword: export/i,
+      /Exports aren't available/i,
     );
   });
 });
@@ -1686,12 +1676,7 @@ function runTestScript(source: string) {
   return Effect.gen(function* () {
     const api = yield* ExecuteApi.makeApi();
 
-    return yield* ExecuteScript.run(
-      source,
-      "edit.js",
-      api,
-      NodeTestRuntime.unexpectedDownload,
-    ).pipe(Effect.provideService(ExecuteScript.Sandbox, NodeTestRuntime.nodeSandbox));
+    return yield* ExecuteScript.run(source, "edit.js", api, NodeTestRuntime.unexpectedDownload);
   });
 }
 

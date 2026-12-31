@@ -3,7 +3,6 @@ import { McpRelay } from "@manotes/api/mcp/relay";
 import { ExecuteScript } from "@manotes/shared/execute-script";
 import { Console, Effect, Result } from "effect";
 import { BranchService } from "../branch.service";
-import { ScriptSandbox } from "./sandbox";
 
 /** Publish the run's buffered writes to the client's branch only after the sandbox exits successfully. */
 export const run = Effect.fn("ScriptRun.run")(function* (input: {
@@ -43,11 +42,12 @@ const execute = Effect.fnUntraced(function* (
   const output: string[] = [];
   const downloads: McpRelay.Download[] = [];
 
-  const result = yield* ExecuteScript.run(source, label, branch.api, async (id, path, signal) => {
-    const bytes = await Effect.runPromise(branch.readFile(id), { signal });
-    downloads.push({ path, bytes });
+  const result = yield* ExecuteScript.run(source, label, branch.api, (id, path) => {
+    return Effect.gen(function* () {
+      const bytes = yield* branch.readFile(id);
+      downloads.push({ path, bytes });
+    });
   }).pipe(
-    Effect.provideService(ExecuteScript.Sandbox, ScriptSandbox.browserSandbox),
     Effect.provideService(Console.Console, {
       ...console,
       // `ExecuteScript.run` logs each text item the script printed.

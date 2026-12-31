@@ -11,7 +11,6 @@ import { PaneNavigate } from "../../lib/record/pane.navigate";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { PresetView } from "../../lib/record/preset-view";
-import { ScriptSandbox } from "../../lib/script/sandbox";
 import { RecordCreate } from "./record-create";
 import { RecordLabel } from "./record-label";
 import { Focus } from "./focus";
@@ -43,7 +42,7 @@ function viewRows(filter: Model.Filter, script: string) {
     Stream.unwrap,
     Stream.changes,
     Stream.switchMap((records) => {
-      return PresetView.run(() => ScriptSandbox.browserSandbox.make({}), script, records).pipe(
+      return PresetView.run(script, records).pipe(
         Effect.match({
           onSuccess: (table) => ({ table, error: undefined }),
           onFailure: (error) => ({ table: undefined, error: error.message }),

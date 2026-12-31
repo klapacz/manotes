@@ -25,21 +25,16 @@ import { Attrs } from "./attrs.service";
 import { ExecuteProps } from "./execute-props";
 
 export type HostApi = {
-  readonly list: (
-    options?: Api.ListOpts,
-    signal?: AbortSignal,
-  ) => Promise<ReadonlyArray<Api.Record>>;
-  readonly listProps: (signal?: AbortSignal) => Promise<readonly Model.PropDef[]>;
+  readonly list: (options?: Api.ListOpts) => Effect.Effect<readonly Api.Record[], unknown>;
+  readonly listProps: () => Effect.Effect<readonly Model.PropDef[], unknown>;
   readonly editRecord: (
     id: Model.RecordId,
     ops: readonly Api.UpdateOp[],
-    signal?: AbortSignal,
-  ) => Promise<void>;
+  ) => Effect.Effect<void, unknown>;
   readonly createRecord: (
     init: Api.CreateInit,
     ops: readonly Api.CreateOp[],
-    signal?: AbortSignal,
-  ) => Promise<Model.RecordId>;
+  ) => Effect.Effect<Model.RecordId, unknown>;
 };
 
 export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* (
@@ -55,15 +50,13 @@ export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* (
   });
 
   const reads = yield* makeReads(waitForMain, access);
-  const rejectWrite = () => Promise.reject(new OpLogWriter.ReadOnlyError());
+  const rejectWrite = () => Effect.fail(new OpLogWriter.ReadOnlyError());
 
-  const api: HostApi = {
+  return {
     ...reads,
     editRecord: rejectWrite,
     createRecord: rejectWrite,
-  };
-
-  return api;
+  } satisfies HostApi;
 });
 
 export type Upload = {
@@ -168,23 +161,15 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (
 
   return {
     ...reads,
-    editRecord: (id, ops, signal) => {
-      return Effect.runPromise(
-        editRecord(id, ops).pipe(Effect.provideService(Attrs.Service, attrs)),
-        { signal },
-      );
-    },
-    createRecord: (init, ops, signal) => {
-      return Effect.runPromise(
-        createRecord(init, ops).pipe(Effect.provideService(Attrs.Service, attrs)),
-        { signal },
-      );
+    editRecord: (id, ops) => editRecord(id, ops).pipe(Effect.provideService(Attrs.Service, attrs)),
+    createRecord: (init, ops) => {
+      return createRecord(init, ops).pipe(Effect.provideService(Attrs.Service, attrs));
     },
   } satisfies HostApi;
 });
 
-const makeReads = Effect.fnUntraced(function* (
-  beforeRead: Effect.Effect<void, unknown>,
+const makeReads = Effect.fnUntraced(function* <E>(
+  beforeRead: Effect.Effect<void, E>,
   access: Model.TargetFilter,
 ) {
   const records = yield* RecordRepo.Service;
@@ -207,12 +192,7 @@ const makeReads = Effect.fnUntraced(function* (
     return yield* defs.listDefs(access).exec;
   });
 
-  const reads: Pick<HostApi, "list" | "listProps"> = {
-    list: (options, signal) => Effect.runPromise(list(options), { signal }),
-    listProps: (signal) => Effect.runPromise(listProps(), { signal }),
-  };
-
-  return reads;
+  return { list, listProps };
 });
 
 function resolveOps(ops: readonly Api.UpdateOp[]) {

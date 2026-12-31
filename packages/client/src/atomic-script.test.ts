@@ -1,20 +1,20 @@
-import { CodemodeSandbox } from "@earendil-works/pi-codemode";
+import { Host, Runtime } from "psychoscript/effect";
 import * as Api from "@manotes/api";
 import { Effect, Result } from "effect";
-import { afterAll, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { AtomicScript } from "./atomic-script";
 
 const edit = vi.fn();
 
-const sandbox = new CodemodeSandbox({
-  globals: [
-    { name: "api.list", spread: true, execute: () => [] },
-    { name: "api.createRecord", spread: true, execute: () => "new-id" },
-    { name: "api.editRecord", spread: true, execute: edit },
-  ],
+const sandbox = Runtime.make({
+  globals: () => ({
+    api: {
+      list: Host.fn(() => [], { type: "async" }),
+      createRecord: Host.fn(() => "new-id", { type: "async" }),
+      editRecord: Host.fn(edit, { type: "async" }),
+    },
+  }),
 });
-
-afterAll(() => sandbox.close());
 
 describe("AtomicScript.serialize", () => {
   it("uses a created record's ID in a later edit and returns a structured result", async () => {
@@ -30,7 +30,7 @@ describe("AtomicScript.serialize", () => {
       }),
     );
 
-    const result = await sandbox.execute(script);
+    const result = await Effect.runPromise(sandbox.execute(script));
 
     expect(result).toMatchObject({ ok: true, value: { id: "new-id", title: "Instructions" } });
     expect(edit).toHaveBeenCalledWith(
@@ -49,12 +49,15 @@ describe("AtomicScript.serialize", () => {
       AtomicScript.serialize({
         input,
         async run(_api, data) {
-          return data;
+          return JSON.stringify(data);
         },
       }),
     );
 
-    expect(await sandbox.execute(script)).toMatchObject({ ok: true, value: input });
+    expect(await Effect.runPromise(sandbox.execute(script))).toMatchObject({
+      ok: true,
+      value: JSON.stringify(input),
+    });
   });
 
   it("supports a method returning a promise without input", async () => {
@@ -66,7 +69,7 @@ describe("AtomicScript.serialize", () => {
       }),
     );
 
-    expect(await sandbox.execute(script)).toMatchObject({ ok: true, value: [] });
+    expect(await Effect.runPromise(sandbox.execute(script))).toMatchObject({ ok: true, value: [] });
   });
 
   it("runs a named function without access to the caller's closure", async () => {
@@ -80,9 +83,9 @@ describe("AtomicScript.serialize", () => {
       }),
     );
 
-    expect(await sandbox.execute(script)).toMatchObject({
+    expect(await Effect.runPromise(sandbox.execute(script))).toMatchObject({
       ok: false,
-      error: { name: "ReferenceError" },
+      error: { message: expect.stringContaining("ReferenceError") },
     });
   });
 
