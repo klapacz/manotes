@@ -3,7 +3,9 @@ import type * as Api from "@manotes/api";
 import { RecordSchema } from "./record.schema";
 import {
   Array,
+  Context,
   Data,
+  Deferred,
   DateTime,
   Effect,
   flow,
@@ -65,6 +67,22 @@ export class AccessDenied extends Data.TaggedError("ExecuteApi.AccessDenied")<{
   message: string;
 }> {}
 
+export const RunDenial = Context.Reference<Deferred.Deferred<never, AccessDenied> | undefined>(
+  "ExecuteApi.RunDenial",
+  { defaultValue: () => undefined },
+);
+
+// Record the denial before rollback. An unfinished host call can be interrupted
+// during rollback, before its error reaches Psychoscript.
+const deny = Effect.fn("ExecuteApi.deny")(function* (message: string) {
+  const error = new AccessDenied({ message });
+  const denied = yield* RunDenial;
+
+  if (denied) yield* Deferred.fail(denied, error);
+
+  return yield* error;
+}, Effect.uninterruptible);
+
 export type Upload = {
   readonly name: string;
   readonly filename: string;
@@ -93,7 +111,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (
     if (!Array.isArrayNonEmpty(ids)) return;
     const visible = yield* recordRepo.listIds({ filter: access, ids });
 
-    if (visible.length !== ids.length) return yield* new AccessDenied({ message });
+    if (visible.length !== ids.length) return yield* deny(message);
   });
 
   const save = Effect.fn("ExecuteApi.save")(function* (
@@ -126,7 +144,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (
         if (Option.isNone(found)) {
           const message = `Record not found: ${id}`;
 
-          if (access.length > 0) return yield* new AccessDenied({ message });
+          if (access.length > 0) return yield* deny(message);
 
           return yield* Effect.fail(new Error(message));
         }

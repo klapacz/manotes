@@ -26,7 +26,18 @@ import { ProsemirrorEncode } from "@manotes/shared/prosemirror/encode";
 import { RecordRepo } from "@manotes/shared/record.repo";
 import { RecordDoc } from "@manotes/shared/record/doc";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
-import { Array, Context, DateTime, Effect, Fiber, Layer, Option, type Scope, Stream } from "effect";
+import {
+  Array,
+  Context,
+  DateTime,
+  Deferred,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  type Scope,
+  Stream,
+} from "effect";
 import { Reactivity } from "effect/reactivity";
 import { SqlClient } from "effect/sql";
 import { Query } from "effect-qb";
@@ -1170,6 +1181,64 @@ describe("oplog/projection split and buffered OpLog", () => {
           });
           expect(yield* repo.findHeads({ branchId })).toEqual([]);
         }
+      }),
+    );
+  });
+
+  it("discards earlier writes when the script ends during a denied edit's rollback", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const repo = yield* OpRepo.Service;
+        const clientId = Model.RecordId.make("interrupted");
+        const branchId = ClientBranch.branchIdFor(clientId);
+        const draft = yield* branches.fork(clientId);
+        const access = [Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] })];
+
+        const attempt = Effect.gen(function* () {
+          const rollingBack = yield* Deferred.make<void>();
+          const db = yield* DB.Service;
+
+          // Hold the failed transaction open until Psychoscript interrupts the call.
+          const api = yield* ExecuteApi.makeApi(access).pipe(
+            Effect.provideService(DB.Service, {
+              ...db,
+              transaction: (effect) => {
+                const delayRollback = Effect.andThen(
+                  Deferred.succeed(rollingBack, undefined),
+                  Effect.never,
+                );
+
+                return db.transaction(effect.pipe(Effect.tapError(() => delayRollback)));
+              },
+            }),
+          );
+
+          const source = `
+            await api.createRecord({ _tag: "note", id: "page" }, [
+              { kind: "body.append", markdown: "# Allowed" },
+            ]);
+            api.editRecord("page", [{ kind: "body.append", markdown: "[Link](manotes://record/missing)" }]);
+            await api.listProps();
+          `;
+
+          yield* ExecuteScript.run(
+            source,
+            "agent",
+            {
+              ...api,
+              listProps: () => Deferred.await(rollingBack).pipe(Effect.as([])),
+            },
+            NodeTestRuntime.unexpectedDownload,
+          );
+          const pending = yield* draft.preparePublish(access);
+          yield* pending.publish;
+        }).pipe(Effect.provide(draftLayer(draft)));
+
+        const failure = yield* Effect.flip(attempt);
+        expect(yield* repo.findHeads({ branchId })).toEqual([]);
+        expect(failure).toBeInstanceOf(ExecuteScript.ScriptExecutionError);
+        expect(failure).toMatchObject({ message: expect.stringContaining("Link target") });
       }),
     );
   });

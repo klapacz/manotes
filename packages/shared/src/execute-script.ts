@@ -3,7 +3,7 @@ import * as Model from "@manotes/model";
 import { Console, Data, Deferred, Effect, FiberSet, Predicate, Schema } from "effect";
 import { Host, type Runtime } from "psychoscript/effect";
 import type { Node } from "prosekit/pm/model";
-import { AccessDenied, type HostApi } from "./execute-api";
+import { type AccessDenied, type HostApi, RunDenial } from "./execute-api";
 import { CliList } from "./list";
 import { RECORD_SCHEMA } from "./prosemirror/app-schema";
 import { MdSerialize } from "./prosemirror/md/serialize";
@@ -27,18 +27,7 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
   // before the caller publishes writes or closes the database.
   const pending = yield* FiberSet.make();
   const output = yield* Console.Console;
-  const denied = yield* Deferred.make<never, ScriptExecutionError>();
-
-  // End the run outside Psychoscript so guest try/catch cannot rescue the draft.
-  const abortOnDenied = (cause: AccessDenied) => {
-    const error = new ScriptExecutionError({
-      scriptPath,
-      message: `${scriptPath}: ${cause.message}`,
-      cause,
-    });
-
-    return Deferred.fail(denied, error).pipe(Effect.andThen(Effect.never));
-  };
+  const denied = yield* Deferred.make<never, AccessDenied>();
 
   function tool<Args, A, E>(
     schema: Schema.Decoder<Args>,
@@ -53,12 +42,7 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
           yield* FiberSet.add(pending, fiber);
           const input = yield* decode(args);
 
-          return yield* execute(input).pipe(
-            Effect.catchIf(
-              (cause) => cause instanceof AccessDenied,
-              (cause) => abortOnDenied(cause),
-            ),
-          );
+          return yield* execute(input).pipe(Effect.provideService(RunDenial, denied));
         });
       },
       { type: "async" },
@@ -105,13 +89,30 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
   const globals = { api: apiMethods, text };
   const runtime = ScriptRuntime.make({ ...globals, globalThis: globals });
 
-  // Host logs (e.g. materialization progress) must not enter the script output.
-  const result = yield* runtime
-    .execute(source)
-    .pipe(
-      Effect.provideService(Console.Console, console),
-      Effect.raceFirst(Deferred.await(denied)),
-    );
+  const execution = Effect.gen(function* () {
+    // Keep host logs out of the script output.
+    const result = yield* runtime
+      .execute(source)
+      .pipe(Effect.provideService(Console.Console, console));
+
+    // The script can finish while an unawaited call is rolling back.
+    yield* FiberSet.clear(pending);
+    const failed = yield* Deferred.isDone(denied);
+
+    if (failed) return yield* Deferred.await(denied);
+
+    return result;
+  });
+
+  const result = yield* Effect.raceFirst(execution, Deferred.await(denied)).pipe(
+    Effect.mapError((cause) => {
+      return new ScriptExecutionError({
+        scriptPath,
+        message: `${scriptPath}: ${cause.message}`,
+        cause,
+      });
+    }),
+  );
 
   for (const line of result.logs ?? []) yield* Console.log(line);
 
