@@ -91,6 +91,7 @@ describe("blank record creation", () => {
   it("creates a rule with default unarchived note targets and an empty expectations map", () => {
     const payload = Effect.runSync(
       prefilledPayload(
+        Model.RecordId.make("new-record"),
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("rules"),
           filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "rule"] })],
@@ -123,6 +124,7 @@ describe("blank record creation", () => {
   it("creates a preset with default unarchived note filter and an editable heading", () => {
     const payload = Effect.runSync(
       prefilledPayload(
+        Model.RecordId.make("new-record"),
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("presets"),
           filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "preset"] })],
@@ -153,6 +155,7 @@ describe("blank record creation", () => {
   it("creates a client with a generated 32-byte key and an editable heading", async () => {
     const payload = await Effect.runPromise(
       prefilledPayload(
+        Model.RecordId.make("new-record"),
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("clients"),
           filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "client"] })],
@@ -182,6 +185,7 @@ describe("blank record creation", () => {
 
     const payload = Effect.runSync(
       prefilledPayload(
+        Model.RecordId.make("new-record"),
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("options"),
           filter: [Filters.enumOptions.make(enum_parent)],
@@ -213,6 +217,7 @@ describe("blank record creation", () => {
   it("seeds a bool property with an editable title and no default in the same Yjs update", () => {
     const payload = Effect.runSync(
       prefilledPayload(
+        Model.RecordId.make("new-record"),
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("prop"),
           filter: [Model.makeFilterExpr.cmp({ val: ["_tag", "=", "prop"] })],
@@ -324,6 +329,7 @@ describe("blank record creation", () => {
     expectBlankPayload(
       Effect.runSync(
         prefilledPayload(
+          Model.RecordId.make("new-record"),
           PaneSchema.Pane.cases.stream.make({
             paneId: PaneSchema.Id.make("stream"),
             filter: [
@@ -342,6 +348,7 @@ describe("blank record creation", () => {
   it("seeds a titled stream with an editable heading", () => {
     const payload = Effect.runSync(
       prefilledPayload(
+        Model.RecordId.make("new-record"),
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("pages"),
           filter: [
@@ -370,6 +377,49 @@ describe("blank record creation", () => {
     }
   });
 
+  it("prefills required property equalities without choosing between alternatives", () => {
+    const expr = Model.makeFilterExpr;
+    const task = Model.PropValue.cases.enum.make({ val: Model.RecordId.make("option:kind:task") });
+
+    const project = Model.PropValue.cases.link.make({
+      val: Model.RecordId.make("project:manotes"),
+    });
+
+    const eq = (id: string, value: Model.PropValue) => {
+      return expr.cmp({ val: [["prop", Model.RecordId.make(id)], "=", value] });
+    };
+
+    const pane = PaneSchema.Pane.cases.stream.make({
+      paneId: PaneSchema.Id.make("tasks"),
+      ...StreamSettings.defaultDisplay,
+      filter: [
+        ...StreamSettings.defaultFilter,
+        eq("prop:kind", task),
+        expr.and({ val: [eq("prop:project", project)] }),
+        expr.or({ val: [eq("optional", task)] }),
+        expr.not({ val: eq("excluded", task) }),
+        eq("conflict", task),
+        eq("conflict", Model.PropValue.cases.enum.make({ val: Model.RecordId.make("other") })),
+      ],
+    });
+
+    const payload = Effect.runSync(
+      prefilledPayload(Model.RecordId.make("new-record"), pane).pipe(Effect.provide(testLayer)),
+    );
+
+    const { doc, attrs } = RecordDoc.make();
+
+    try {
+      Y.applyUpdate(doc, payload);
+      expect(Effect.runSync(YSchema.exportStrict(attrs)).props).toEqual({
+        "prop:kind": task,
+        "prop:project": project,
+      });
+    } finally {
+      doc.destroy();
+    }
+  });
+
   it("prefills all required outgoing links and skips incoming and optional links", () => {
     const first = Model.RecordId.make("first");
     const second = Model.RecordId.make("second");
@@ -378,6 +428,7 @@ describe("blank record creation", () => {
 
     const payload = Effect.runSync(
       prefilledPayload(
+        Model.RecordId.make("new-record"),
         PaneSchema.Pane.cases.stream.make({
           paneId: PaneSchema.Id.make("links"),
           ...StreamSettings.defaultDisplay,

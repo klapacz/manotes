@@ -1,7 +1,7 @@
 import * as Model from "@manotes/model";
 import type { RecordRepo } from "@manotes/shared/record.repo";
 import { useAtom } from "../../lib/atom-solid";
-import { Array, DateTime, Effect, Match, Option, Result } from "effect";
+import { Array, DateTime, Effect, Equal, Match, Option, Record, Result, Schema } from "effect";
 import { nanoid } from "nanoid";
 import { toast } from "../ui/sonner";
 import { RecordFiles } from "../../lib/record-files";
@@ -55,17 +55,20 @@ const resolvePayload = Effect.fn("ComponentsRecordCreate.resolvePayload")(functi
 ) {
   if (input.upload) return yield* filePayload(recordId, input.upload);
 
-  const base = yield* basePayload(input);
+  const base = yield* basePayload(recordId, input);
 
   if (input.date === undefined) return base;
 
   return yield* withDate(recordId, base, input.date);
 });
 
-const basePayload = Effect.fn("ComponentsRecordCreate.basePayload")(function* (input: CreateInput) {
+const basePayload = Effect.fn("ComponentsRecordCreate.basePayload")(function* (
+  recordId: Model.RecordId,
+  input: CreateInput,
+) {
   if (input.payload !== undefined) return input.payload;
 
-  if (input.pane !== undefined) return yield* prefilledPayload(input.pane);
+  if (input.pane !== undefined) return yield* prefilledPayload(recordId, input.pane);
 
   return ProsemirrorEncode.encodeDocument([{ type: "paragraph" }]);
 });
@@ -134,7 +137,7 @@ export function pagePayload(title: string): Uint8Array<ArrayBufferLike> {
 
 /** Seeds a new record's content from the stream pane's filters. */
 export const prefilledPayload = Effect.fn("ComponentsRecordRecordCreate.prefilledPayload")(
-  function* (pane: PaneSchema.PaneStream) {
+  function* (recordId: Model.RecordId, pane: PaneSchema.PaneStream) {
     const comparisons = StreamSettings.requiredComparisons(pane.filter);
     const content = Array.empty<UnknownNodeJSON>();
     const tag = Option.getOrUndefined(StreamSettings.firstTag(pane.filter));
@@ -184,10 +187,39 @@ export const prefilledPayload = Effect.fn("ComponentsRecordRecordCreate.prefille
       Match.orElse(() => Effect.void),
     );
 
+    yield* Effect.forEach(
+      propertyDefaults(comparisons),
+      ({ propId, value }) => attrs.setProp({ doc, recordId, propId, value }),
+      { discard: true },
+    );
+
     return yield* Effect.sync(() => Y.encodeStateAsUpdate(doc));
   },
   Effect.scoped,
 );
+
+function propertyDefaults(comparisons: readonly Model.FilterCmp[]) {
+  const assignments = Array.filterMap(comparisons, (comparison) => {
+    return Match.value(comparison).pipe(
+      Match.when(
+        [["prop", Schema.is(Model.RecordId)], "=", Schema.is(Model.PropValue)],
+        ([[, propId], , value]) => ({ propId, value }),
+      ),
+      Match.result,
+    );
+  });
+
+  // A filter can match different groups, but a new note has only one top-level slot per property.
+  const groups = Array.groupBy(assignments, ({ propId }) => propId);
+
+  return Array.flatMap(Record.values(groups), ([first, ...rest]) => {
+    if (BuiltinAttrs.isBuiltin(first.propId)) return [];
+
+    if (rest.some(({ value }) => !Equal.equals(value, first.value))) return [];
+
+    return [first];
+  });
+}
 
 function needsHeading(comparisons: readonly Model.FilterCmp[]): boolean {
   return Array.some(comparisons, (comparison) => {
