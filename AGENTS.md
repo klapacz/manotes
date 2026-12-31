@@ -18,6 +18,7 @@
 - See [database maintenance](docs/database.md) for column codecs, query helpers, and migration/patch references.
 - Generate SQLite migrations with `effectdb migrate generate --config apps/web/effectdb.config.ts` from the workspace root. Rebuild `@manotes/shared` and `@manotes/effect-db-sqlite` after schema/tool changes. Never edit applied SQL files.
 - After dependency or pnpm changes, use [nix-deps](.agents/skills/nix-deps/SKILL.md).
-- After making changes, run exactly `vp check --fix` with no additional arguments. When changing a Jujutsu stack, run it on every revision whose contents changed. Get explicit permission before running any other typechecking, linting, or testing command.
+- After making changes, run `vp check --fix` with no additional arguments. When changing a Jujutsu stack, run it on every revision whose contents changed.
+- Run any other checks, tests or dev servers you need without asking for permission.
 
 IMPORTANT: Explicit user requests take precedence over the rules above.

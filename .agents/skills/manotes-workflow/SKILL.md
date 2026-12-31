@@ -9,6 +9,11 @@ description: Kornel's personal Manotes development and guided review workflow. U
 
 **Prototype first.** When explicitly prototyping, build broadly and iterate on the working experience together before reviewing code. Inspect the final diff, cut unnecessary changes, split it into reviewable JJ changes and begin guided review.
 
+## Working together
+
+- Open the workspace in a Rex.app tab in the existing Manotes session. Name the tab and the T3 thread after the Manotes task.
+- Use T3's built-in preview browser instead of Dia. For UI work, send Kornel screenshots of the changed states.
+
 ## Design
 
 - Never introduce a restriction, validation or fallback unless it follows from an explicit requirement or an existing invariant.
@@ -36,12 +41,14 @@ description: Kornel's personal Manotes development and guided review workflow. U
 - A simple ternary is fine. For multiline branches, prefer `if` or Effect's `Match` helpers.
 - Lean toward pure, functional transformations when they make the code easier to follow.
 - Favor explicit types and field assignments when they make the data shape easier to see at a glance.
+- Prefer direct property access over destructuring. Keep the source of each value visible where it's used.
 - Keep the original field name when forwarding a value unchanged.
 - Place parameter and result types immediately above the function they describe.
 - Prefer named arguments when they make a call easier to understand at a glance.
 
 ## Guided review
 
+- Before review, mark test files as reviewed in tuicr.
 - Follow one concrete example through the code, a few related hunks at a time. Pause after each batch for feedback.
 - When fixing review comments, limit edits to the feedback and preserve already-reviewed hunks wherever possible.
 - Track review progress and Fix later items on the [Manotes task](../manotes-tasks/SKILL.md#during-review-and-at-close).
