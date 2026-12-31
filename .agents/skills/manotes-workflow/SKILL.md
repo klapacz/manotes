@@ -42,6 +42,7 @@ description: Kornel's personal Manotes development and guided review workflow. U
 - Give important decisions a name before branching on them. Keep `yield*` out of `if` conditions.
 - A simple ternary is fine. For multiline branches, prefer `if` or Effect's `Match` helpers.
 - Prefer `Data.TaggedEnum` and `$match` for distinct operation outcomes.
+- Prefer `MatchTag` when rendering tagged unions in Solid components.
 - Lean toward pure, functional transformations when they make the code easier to follow.
 - Favor explicit types and field assignments when they make the data shape easier to see at a glance.
 - Prefer direct property access over destructuring. Keep the source of each value visible where it's used.
