@@ -20,7 +20,7 @@ interface Api {
   editRecord(id: RecordId, ops: readonly UpdateOp[]): Promise<void>;
 }
 
-type RecordId = string; // Non-empty, without the .md suffix.
+type RecordId = string; // Non-empty.
 type RecordTag = "note" | "file" | "prop" | "owned" | "rule" | "preset" | "client";
 type PropType = "text" | "number" | "bool" | "date" | "enum" | "link";
 

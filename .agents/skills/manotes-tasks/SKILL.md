@@ -22,7 +22,7 @@ JS
 
 - The preset shows Persistent, In progress, Todo and Backlog. For closed tasks, check `records` for Done or Cancelled.
 - If no active task matches, suggest reopening a closed task or creating one before starting work.
-- Refer to tasks by title. Use `manotes url -g manotask <record-id>` for links in chat and `[Title](./record-id.md)` inside notes. Never assign task codes or use `prop:id`.
+- Refer to tasks by title. Use `manotes url -g manotask <record-id>` for links in chat and `api.recordRef(id)` inside notes. Never assign task codes or use `prop:id`.
 - Move the task to In progress when work starts. Keep it there through review.
 
 ## Writing tasks

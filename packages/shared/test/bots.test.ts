@@ -209,10 +209,10 @@ describe("bots new", () => {
         const records = yield* api.list();
         const pages = records.filter((record) => record.title === name);
         expect(pages).toHaveLength(2);
-        const bot = pages.find((page) => page.markdown.includes("](stream:"));
+        const bot = pages.find((page) => page.markdown.includes("](manotes://stream/"));
         const instructions = pages.find((page) => page.props.groups.length > 0);
         assert(bot && instructions);
-        expect(bot.markdown).toContain(`(./${instructions.id}.md)`);
+        expect(bot.markdown).toContain(`(manotes://record/${instructions.id})`);
         expect(instructions.markdown).toContain(bot.id);
         expect(instructions.markdown).toContain(instructions.id);
         expect(instructions.markdown).toContain("bots-cli");

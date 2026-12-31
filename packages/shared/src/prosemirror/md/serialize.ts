@@ -5,6 +5,7 @@ import { defaultMarkdownSerializer, MarkdownSerializer } from "prosemirror-markd
 import { Fragment, type Node } from "prosekit/pm/model";
 import { numberOrderedLists } from "./number-ordered-lists";
 import { BacklinkSpec } from "../../editor/backlink/spec";
+import { StreamSettings } from "../../record/stream-settings";
 import { StreamRefSpec } from "../../editor/stream-ref/spec";
 import { decodeResolvedAppListAttrs } from "../../editor/list/spec";
 
@@ -153,30 +154,19 @@ function createSerializer(options: Options): MarkdownSerializer {
         const attrs = StreamRefSpec.decodeAttrs(node.attrs);
         const label = StreamRefSpec.renderLabels(StreamRefSpec.labels(attrs));
 
-        const data = encodeURIComponent(JSON.stringify(attrs)).replace(
-          /[!'()*]/g,
-          (char) => `%${char.charCodeAt(0).toString(16)}`,
-        );
+        const data = JSON.stringify({
+          filter: attrs.filter,
+          sort: attrs.sort === StreamSettings.defaultDisplay.sort ? undefined : attrs.sort,
+          view: attrs.view === StreamSettings.defaultDisplay.view ? undefined : attrs.view,
+        });
 
-        // Markdown transport only; the document stores settings, never a URL.
-        state.text(`[${state.esc(label)}](stream:${data})`, false);
+        state.text(`[${state.esc(label)}](manotes://stream/${encodePathSegment(data)})`, false);
       },
       backlink(state, node) {
         const { id } = BacklinkSpec.decodeAttrs(node.attrs);
-
-        // Labels are display-only; the encoded record id is the link destination.
         const label = options.backlinkLabel?.(id) ?? id;
 
-        // encodeURIComponent leaves these punctuation characters unescaped;
-        // encode them too so ids cannot interfere with Markdown link syntax.
-        const path = encodeURIComponent(id).replace(
-          /[!'()*]/g,
-          (char) => `%${char.charCodeAt(0).toString(16)}`,
-        );
-
-        // Escape the label once, then write the assembled Markdown without
-        // escaping its brackets and parentheses a second time.
-        state.text(`[${state.esc(label)}](./${path}.md)`, false);
+        state.text(`[${state.esc(label)}](manotes://record/${encodePathSegment(id)})`, false);
       },
     },
     {
@@ -191,6 +181,14 @@ function createSerializer(options: Options): MarkdownSerializer {
   );
 
   return serializer;
+}
+
+// encodeURIComponent leaves punctuation that can interfere with Markdown link syntax.
+function encodePathSegment(value: string): string {
+  return encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16)}`,
+  );
 }
 
 // Library maps have arbitrary string keys. Check lookups instead of asserting

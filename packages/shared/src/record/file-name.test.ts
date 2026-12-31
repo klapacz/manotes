@@ -28,8 +28,8 @@ it("uses the current plain-text H1 and extension after edits", () => {
 
 it.each([
   ["Only notes", "wav", "take-1.wav"],
-  ["# [Link](./other.md)\n\n# Later", "wav", "take-1.wav"],
-  ["> # Take [Link](./other.md) 2", "wav", "Take 2.wav"],
+  ["# [Link](manotes://record/other)\n\n# Later", "wav", "take-1.wav"],
+  ["> # Take [Link](manotes://record/other) 2", "wav", "Take 2.wav"],
   ["# ...", undefined, "take-1"],
   ["# /:*?|", "...", "take-1"],
   ["# Take/2: demo?", "w/a:v", "Take2 demo.wav"],

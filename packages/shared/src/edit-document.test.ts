@@ -24,7 +24,7 @@ describe("EditDocument.apply", () => {
     const doc = MdParse.parse(dedent`
       Hello.
 
-      - Keep **formatting** and [record](./record-id.md)
+      - Keep **formatting** and [record](manotes://record/record-id)
     `);
 
     const updated = EditDocument.apply(doc, [
@@ -215,7 +215,7 @@ describe("EditDocument.apply", () => {
   });
   it("keeps nested code and following backlinks when replacing a parent item", () => {
     const doc = MdParse.parse(
-      "- parent\n\n  - ```ts\n    const n = 1;\n    ```\n\n  - [after](./after.md)",
+      "- parent\n\n  - ```ts\n    const n = 1;\n    ```\n\n  - [after](manotes://record/after)",
     );
 
     const edited = EditDocument.apply(doc, [

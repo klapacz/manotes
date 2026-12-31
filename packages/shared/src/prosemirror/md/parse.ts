@@ -129,13 +129,10 @@ function adaptRefs(tokens: readonly Token[]): Token[] {
     if (index < nextIndex) continue;
     const href = token.type === "link_open" ? token.attrGet("href") : null;
 
-    // Accept a missing ./ for bare filenames, keeping URL schemes and paths as links.
-    const encodedId =
-      /^\.\/([^/?#]+)\.md$/.exec(href ?? "")?.[1] ?? /^([^:/?#]+)\.md$/.exec(href ?? "")?.[1];
+    const match = /^manotes:\/\/(record|stream)\/([^/?#]+)$/.exec(href ?? "");
+    const data = match?.[2];
 
-    const streamData = href?.startsWith("stream:") ? href.slice("stream:".length) : undefined;
-
-    if (encodedId === undefined && streamData === undefined) {
+    if (!data) {
       result.push(token);
       continue;
     }
@@ -147,10 +144,12 @@ function adaptRefs(tokens: readonly Token[]): Token[] {
     );
 
     if (end < 0) throw new Error("Unclosed ref");
-    const ref = new Token(streamData === undefined ? "backlink" : "stream_ref", "", 0);
+    const stream = match?.[1] === "stream";
+    const ref = new Token(stream ? "stream_ref" : "backlink", "", 0);
+    const value = decodeURIComponent(data);
 
-    if (streamData !== undefined) ref.content = decodeURIComponent(streamData);
-    else if (encodedId !== undefined) ref.attrSet("id", decodeURIComponent(encodedId));
+    if (stream) ref.content = value;
+    else ref.attrSet("id", value);
 
     result.push(ref);
     nextIndex = end + 1;

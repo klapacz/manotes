@@ -54,23 +54,19 @@ export async function createBot(api: Api.Methods, input: Input) {
 
   await api.editRecord(instructionsId, [{ kind: "body.append", markdown }]);
 
-  const stream = {
+  const memory = api.streamRef({
     filter: [
       { _tag: "cmp", val: ["_tag", "=", "note"] },
       { _tag: "cmp", val: [["prop", "builtin:archived"], "=", { _tag: "bool", val: false }] },
       { _tag: "cmp", val: [["prop", botLink], "=", { _tag: "link", val: botId }] },
       { _tag: "cmp", val: [["prop", kind], "exists", false] },
     ],
-    sort: "date",
-    view: "full",
-  };
-
-  const url = encodeURIComponent(JSON.stringify(stream));
+  });
 
   await api.editRecord(botId, [
     {
       kind: "body.append",
-      markdown: `[Instructions](./${instructionsId}.md)\n\n[Memory](stream:${url})`,
+      markdown: `${api.recordRef(instructionsId)}\n\n${memory}`,
     },
   ]);
 

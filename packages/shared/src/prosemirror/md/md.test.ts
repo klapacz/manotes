@@ -114,23 +114,23 @@ describe("app Markdown conversion", () => {
     expect(doc.child(2).attrs.kind).toBe("toggle");
   });
 
-  it("maps relative record links to atoms and resolves display labels only on export", () => {
+  it("maps Manotes record links to atoms and resolves display labels only on export", () => {
     const doc = MdParse.parse(
-      "See [**Display**](./record%20%281%29.md) and [remote](https://example.com/record.md).",
+      "See [**Display**](manotes://record/record%20%281%29) and [remote](https://example.com/record.md).",
     );
 
     const backlink = doc.firstChild!.child(1);
     expect(backlink.type.name).toBe("backlink");
     expect(backlink.attrs.id).toBe("record (1)");
     const output = MdSerialize.serialize(doc, { backlinkLabel: () => "A [label] *with* marks" });
-    expect(output).toContain("[A \\[label\\] \\*with\\* marks](./record%20%281%29.md)");
+    expect(output).toContain("[A \\[label\\] \\*with\\* marks](manotes://record/record%20%281%29)");
     expect(MdParse.parse(output).toJSON()).toEqual(doc.toJSON());
     expect(MdSerialize.serialize(doc)).toContain("[record (1)]");
   });
 
   it("preserves text and marks around adjacent backlinks", () => {
     const doc = MdParse.parse(
-      "Before **[one](./one.md)[two](./two.md)** after [web](https://example.com).",
+      "Before **[one](manotes://record/one)[two](manotes://record/two)** after [web](https://example.com).",
     );
 
     const paragraph = doc.firstChild!;
@@ -184,7 +184,7 @@ describe("app Markdown conversion", () => {
     expect(attrs).not.toHaveProperty("paneId");
     expect(attrs).not.toHaveProperty("href");
     expect(MdParse.parse(markdown).toJSON()).toEqual(doc.toJSON());
-    expect(markdown).toContain("stream:");
+    expect(markdown).toContain("manotes://stream/");
     expect(
       StreamRefSpec.renderLabels(
         StreamRefSpec.labels({
@@ -213,7 +213,7 @@ describe("app Markdown conversion", () => {
       view: "full",
     });
     expect(() => StreamRefSpec.decodeAttrs({ ...attrs, sort: "invalid" })).toThrow();
-    expect(() => MdParse.parse("[Stream](stream:%7Bbroken)")).toThrow();
+    expect(() => MdParse.parse("[Stream](manotes://stream/%7Bbroken)")).toThrow();
   });
 
   it("distinguishes escaped task markers from actual tasks", () => {
@@ -229,14 +229,27 @@ describe("app Markdown conversion", () => {
     expect(doc.child(2).attrs).toMatchObject({ kind: "task", checked: false });
   });
 
-  it("normalizes bare record filenames without changing paths or URLs", () => {
-    const doc = MdParse.parse("[Note](note.md) [path](dir/note.md) [mail](mailto:a@example.md)");
-    expect(MdSerialize.serialize(doc)).toBe(
-      "[note](./note.md) [path](dir/note.md) [mail](mailto:a@example.md)\n",
-    );
+  it("leaves old record and stream syntax as ordinary links", () => {
+    const markdown = "[Note](note.md) [Note](./note.md) [Stream](stream:%7B%7D)";
+    const doc = MdParse.parse(markdown);
+    expect(MdSerialize.serialize(doc)).toBe(markdown + "\n");
+    expect(doc.firstChild!.child(0).marks[0]!.type.name).toBe("link");
+    expect(doc.firstChild!.child(2).marks[0]!.type.name).toBe("link");
+    expect(doc.firstChild!.child(4).marks[0]!.type.name).toBe("link");
   });
 
-  it("does not mistake other relative links for backlinks", () => {
+  it.each([
+    ["date", "full", { filter: [] }],
+    ["updated", "full", { filter: [], sort: "updated" }],
+    ["date", "snippets", { filter: [], view: "snippets" }],
+  ])("omits default stream settings for %s and %s", (sort, view, encoded) => {
+    const node = RECORD_SCHEMA.node("streamRef", { filter: [], sort, view });
+    const markdown = MdSerialize.inline(node);
+    expect(markdown).toContain(`(manotes://stream/${encodeURIComponent(JSON.stringify(encoded))})`);
+    expect(MdParse.parse(markdown).child(0).child(0).eq(node)).toBe(true);
+  });
+
+  it("does not mistake relative links for backlinks", () => {
     const doc = MdParse.parse(
       "[asset](./asset.png) [parent](../record.md) [fragment](./record.md#section)",
     );
@@ -355,7 +368,7 @@ describe("app Markdown conversion", () => {
     "| A | B | C |\n| :--- | :---: | ---: |\n| one | | three |",
     "| **bold** | *italic* |\n| --- | --- |\n| ~~strike~~ | `code` |",
     "| A | B |\n| --- | --- |\n| a\\|b | `c\\|d` |",
-    "| A | B |\n| --- | --- |\n| [record](./record.md) | [web](https://example.com) |",
+    "| A | B |\n| --- | --- |\n| [record](manotes://record/record) | [web](https://example.com) |",
     "| Empty |\n| --- |",
     "> | A | B |\n> | --- | --- |\n> | one | two |",
     "- item\n\n  | A | B |\n  | --- | --- |\n  | one | two |",

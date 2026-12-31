@@ -153,7 +153,7 @@ describe("ExecuteApi.editRecord", () => {
         yield* seedRecord(Model.RecordId.make("linked-record"), "# Manotes");
         yield* seedRecord(
           RECORD_ID,
-          "Sync [Manotes](./linked-record.md) and [missing](./missing.md).",
+          "Sync [Manotes](manotes://record/linked-record) and [missing](manotes://record/missing).",
           2,
         );
         const recordRepo = yield* RecordRepo.Service;
@@ -164,7 +164,9 @@ describe("ExecuteApi.editRecord", () => {
           backlinkLabel: (id) => labels.get(id),
         });
 
-        expect(exported).toBe("Sync [Manotes](./linked-record.md) and [missing](./missing.md).\n");
+        expect(exported).toBe(
+          "Sync [Manotes](manotes://record/linked-record) and [missing](manotes://record/missing).\n",
+        );
 
         yield* runTestScript(dedent`
           await api.editRecord("${RECORD_ID}", [{
@@ -176,7 +178,7 @@ describe("ExecuteApi.editRecord", () => {
 
         const updated = yield* recordRepo.getById(RECORD_ID);
         expect(markdownFromContent(updated.content)).toBe(
-          "- [ ] Sync [linked-record](./linked-record.md) and [missing](./missing.md).\n",
+          "- [ ] Sync [linked-record](manotes://record/linked-record) and [missing](manotes://record/missing).\n",
         );
       }),
     );
@@ -633,7 +635,7 @@ describe("ExecuteApi.createRecord", () => {
           const id = await api.createRecord({ _tag: "note", id: "created-record" }, [
             { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2025-01-01" } },
             { kind: "body.append", markdown: "# Created" },
-            { kind: "body.append", markdown: "See [Target](./target.md)." },
+            { kind: "body.append", markdown: "See [Target](manotes://record/target)." },
             { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2024-02-29" } },
           ]);
           if (id !== "created-record") throw new Error("unexpected ID");
@@ -645,7 +647,7 @@ describe("ExecuteApi.createRecord", () => {
         const record = yield* recordRepo.getById(Model.RecordId.make("created-record"));
         expect(record.title).toBe("Created");
         expect(record.date).toBe("2024-02-29");
-        const markdown = "# Created\n\nSee [target](./target.md).\n\nNext.\n";
+        const markdown = "# Created\n\nSee [target](manotes://record/target).\n\nNext.\n";
         expect(markdownFromContent(record.content)).toBe(markdown);
         const updates = yield* log.allVisibleRecordOps(record.id);
         expect(markdownAfterReplay(updates.map((edit) => edit.payload))).toBe(markdown);
@@ -1054,8 +1056,8 @@ describe("ExecuteApi.list", () => {
     await runIntegration(
       Effect.gen(function* () {
         const hidden = Model.RecordId.make("hidden");
-        yield* seedRecord(RECORD_ID, "See [Secret](./hidden.md).");
-        yield* seedRecord(hidden, "# Secret\n\nSee [Plan](./record-1.md).", 2);
+        yield* seedRecord(RECORD_ID, "See [Secret](manotes://record/hidden).");
+        yield* seedRecord(hidden, "# Secret\n\nSee [Plan](manotes://record/record-1).", 2);
 
         const expr = Model.makeTargetFilterExpr;
         const access = [expr.not({ val: expr.cmp({ val: ["id", "=", hidden] }) })];
@@ -1063,7 +1065,7 @@ describe("ExecuteApi.list", () => {
         const items = yield* api.list({ sort: "updated", limit: 1 });
 
         expect(items.map((item) => item.id)).toEqual([RECORD_ID]);
-        expect(items[0]?.markdown).toContain("[hidden](./hidden.md)");
+        expect(items[0]?.markdown).toContain("[hidden](manotes://record/hidden)");
         expect(JSON.stringify(items)).not.toContain("Secret");
 
         for (const direction of ["->", "<-"] as const) {
@@ -1226,11 +1228,15 @@ describe("ExecuteApi.list", () => {
         yield* seedRecord(project, "# Project");
         yield* seedRecord(
           RECORD_ID,
-          "# Match\n\nNeedle%_ [Project](./project.md).\n\nLater paragraph.",
+          "# Match\n\nNeedle%_ [Project](manotes://record/project).\n\nLater paragraph.",
           2,
         );
-        yield* seedRecord(archived, "Needle%_ [Project](./project.md).", 3);
-        yield* seedRecord(Model.RecordId.make("other"), "NeedleXY [Project](./project.md).", 4);
+        yield* seedRecord(archived, "Needle%_ [Project](manotes://record/project).", 3);
+        yield* seedRecord(
+          Model.RecordId.make("other"),
+          "NeedleXY [Project](manotes://record/project).",
+          4,
+        );
         const db = yield* DB.Service;
         yield* db.execute(
           Query.insert(Tables.props).pipe(
@@ -1276,8 +1282,9 @@ describe("ExecuteApi.list", () => {
         expect(result[0]).toMatchObject({
           id: RECORD_ID,
           title: "Match",
-          markdown: "# Match\n\nNeedle%\\_ [Project](./project.md).\n\nLater paragraph.\n",
-          snippets: ["Needle%\\_ [Project](./project.md)."],
+          markdown:
+            "# Match\n\nNeedle%\\_ [Project](manotes://record/project).\n\nLater paragraph.\n",
+          snippets: ["Needle%\\_ [Project](manotes://record/project)."],
           createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
           updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
         });

@@ -268,7 +268,7 @@ Avoid mixing `showList` with `text()` or `console.log()` in the same script;
 their output can appear out of order.
 
 Use `api.recordRef(id)` and `api.streamRef({ filter })` directly in Markdown strings.
-Both return escaped Markdown synchronously. Streams default to `date` sort and `full` view.
+Both return escaped Markdown synchronously using `manotes://record/` and `manotes://stream/` links. Streams default to `date` sort and `full` view.
 
 ## Query examples
 

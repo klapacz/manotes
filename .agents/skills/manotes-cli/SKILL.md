@@ -120,8 +120,8 @@ For property definitions use `text(await api.listProps())`. Mixing output method
 
 ## Edit notes and assignments
 
-IDs omit `.md`. Use `api.recordRef(id)` and `api.streamRef({ filter })` directly in Markdown strings.
-Both return escaped Markdown synchronously. Streams default to `date` sort and `full` view.
+Use `api.recordRef(id)` and `api.streamRef({ filter })` directly in Markdown strings.
+Both return escaped Markdown synchronously using `manotes://record/` and `manotes://stream/` links. Streams default to `date` sort and `full` view.
 Capture an ordinary note without an H1. Use `# Title` for a page. Dates default to today.
 
 ```js
