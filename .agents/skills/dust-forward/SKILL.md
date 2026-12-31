@@ -49,3 +49,7 @@ scripts/nix-develop -c vp run worker#deploy --yes --no-input
 ```
 
 Pass `--yes` so `alchemy deploy` skips its interactive confirmation prompt (which otherwise hangs non-interactive runs) and `--no-input` to disable TUI spinners and fail fast on unexpected prompts. Do not insert `--` before `--yes` (`vp run` forwards `--` verbatim, causing Alchemy to treat `--yes` as a positional `<config>` path).
+
+## Task follow-up
+
+After a successful push and any requested deployment, suggest closing the tasks completed by this change. Link them by title. Follow [manotes-tasks](../manotes-tasks/SKILL.md#during-review-and-at-close) to review deferred notes and wait for Kornel's confirmation before marking tasks Done.

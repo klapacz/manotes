@@ -1,105 +1,54 @@
 ---
 name: manotes-tasks
-description: Read and manage Manotes development tasks, including projects, states, priorities, and dependencies.
+description: Find and update Manotes roadmap tasks, capture ideas in WIP, and follow up on deferred review notes.
 ---
 
 # Manotes tasks
 
-- Purpose: Manage development work in the `manotes` graph (saved under `--graph manotes` in `~/.config/manotes/config.json`).
-- Read [manotes-cli](../manotes-cli/SKILL.md) for querying, creating, and editing records.
-- Graph rules: Read the `AGENTS` record with `tasks AGENTS`.
+Keep the roadmap easy for Kornel to scan. It should show what's underway and what's next.
+Use the [Manotes CLI](../manotes-cli/SKILL.md) with the `manotask` client for every call.
 
-## Read tasks
+## Before starting work
 
-Run from the repository or a nested workspace, in the Nix devshell:
-
-```sh
-# Active tasks, grouped by state and sorted by priority.
-tasks
-
-# Complete task body and properties.
-tasks ABCD
-```
+Find the task by title or record link. Check the Manotes preset for active work.
 
 ```sh
-manotes execute --graph manotes <<'JS'
-// Unarchived CLI tasks. Assignments are properties, not body links.
-const records = await api.list({
-  filter: [
-    { _tag: "cmp", val: ["_tag", "=", "note"] },
-    { _tag: "cmp", val: [["prop", "prop:kind"], "=", { _tag: "enum", val: "option:kind:task" }] },
-    { _tag: "cmp", val: [["prop", "prop:project"], "=", { _tag: "link", val: "project:cli" }] },
-    { _tag: "cmp", val: [["prop", "builtin:archived"], "=", { _tag: "bool", val: false }] },
-  ],
-});
-await api.showList("short", records);
+manotes execute -g manotask <<'JS'
+const records = await api.list()
+const preset = records.find(r => r._tag === "preset" && r.title === "Manotes")
+await api.showList("short", await api.list({ filter: preset.preset_filter }))
 JS
 ```
 
-Saved presets are `preset:active` (default, todo and in-progress), `preset:backlog`,
-`preset:cli`, `preset:web`, `preset:attention`, and `preset:done`.
-CLI and Web exclude done. All presets exclude archived records.
-To query a preset, list it by ID and pass its `preset_filter` to `api.list`.
-Presets store filters; `tasks` supplies state grouping and priority ordering.
-Find dependent tasks with an outgoing body-link filter to the prerequisite task ID.
+- The preset shows Persistent, In progress, Todo and Backlog. For closed tasks, check `records` for Done or Cancelled.
+- If no active task matches, suggest reopening a closed task or creating one before starting work.
+- Refer to tasks by title. Use `manotes url -g manotask <record-id>` for links in chat and `[Title](./record-id.md)` inside notes. Never assign task codes or use `prop:id`.
+- Move the task to In progress when work starts. Keep it there through review.
 
-## Start work
+## Writing tasks
 
-- Before working on a task, append `Session: <id>, cwd: <absolute path>` to its body via `manotes execute --graph manotes` and `api.editRecord`. Use `pwd` in the working checkout.
-- Get your OMP PID with `ps -o pid,ppid,comm -p $$`, following PPIDs if needed. Run `lsof -p <omp-pid> -Fn`, read the open `sessions/...jsonl` file's `type: "session"` header, and use its `id`.
+- Use an H1 of at most four words. Prefer `Label: topic`, such as `Filter: unchecked items` or `Props: URL`.
+- Leave the body empty when the title is enough. Otherwise use short bullets in Kornel's words. Skip session logs, implementation diaries and invented requirements.
+- New and reopened tasks default to High priority and Backlog unless Kornel specifies otherwise.
 
-## Complete tasks
+Create a note with `api.createRecord` and set these top-level enum properties with `prop.set`.
 
-- Keep State at `option:state:in-progress` while awaiting user review, even after implementation and verification pass.
-- Set State to `option:state:done` only after the user has reviewed and approved the result and explicitly says the task is done. Approval to implement or run checks is not approval to mark it done.
-
-## Create and update tasks
-
-Use `manotes execute --graph manotes` for scripts.
-
-- Generate a four-letter code for the ID property:
-
-```sh
-pnpx --silent nanoid@5.1.5 --size 4 --alphabet ABCDEFGHIJKLMNOPQRSTUVWXYZ
-```
-
-- Check for an existing task with the same `prop:id` text value and regenerate on collision. Keep the code when renaming the task.
-- Create with `{ _tag: "note" }` and let Manotes generate the record ID. Existing record IDs remain stable for links.
-- Keep one task per record, with a descriptive heading and observable completion criteria. Do not prefix titles with task codes.
-- Set ID, Kind, State, Priority, and Project as top-level properties. Do not duplicate assignments in the body.
-- `rule:task` requires an explicit ID, State, Priority, and Project when Kind is task. There are no property defaults. New tasks explicitly start at backlog and mid unless requested otherwise.
-
-| Property ID | Type | Values |
+| Property | Property key | Value |
 | --- | --- | --- |
-| `prop:id` | text | Unique four-letter task code, such as `ABCD` |
-| `prop:kind` | enum | `option:kind:task`, `option:kind:project` |
-| `prop:state` | enum | `option:state:backlog`, `option:state:todo`, `option:state:in-progress`, `option:state:done` |
-| `prop:priority` | enum | `option:priority:urgent`, `option:priority:high`, `option:priority:mid`, `option:priority:low` |
-| `prop:project` | link | `project:web`, `project:cli`, or another unarchived note with Kind = project |
+| Kind | `SN_LMLj5K4r-0VZ5XJ9gZ` | `option:kind:task` |
+| Project | `prop:project` | `option:project:manotes` |
+| Priority | `prop:priority` | `option:priority:high` |
+| State | `prop:state` | `option:state:backlog` |
 
-```js
-// Use a newly generated, unused four-letter code in place of ABCD.
-const code = "ABCD";
-const existing = await api.list({ filter: [
-  { _tag: "cmp", val: [["prop", "prop:kind"], "=", { _tag: "enum", val: "option:kind:task" }] },
-  { _tag: "cmp", val: [["prop", "prop:id"], "=", { _tag: "text", val: code }] },
-] });
-if (existing.length > 0) throw new Error("Task code already exists; generate another");
-const id = await api.createRecord({ _tag: "note" }, [
-  { kind: "body.append", markdown: "# Short description\n\nDescribe the work.\n\n## Done when\n\n- State the observable completion condition." },
-  { kind: "prop.set", propId: "prop:id", value: { _tag: "text", val: code } },
-  { kind: "prop.set", propId: "prop:kind", value: { _tag: "enum", val: "option:kind:task" } },
-  { kind: "prop.set", propId: "prop:state", value: { _tag: "enum", val: "option:state:backlog" } },
-  { kind: "prop.set", propId: "prop:priority", value: { _tag: "enum", val: "option:priority:mid" } },
-  { kind: "prop.set", propId: "prop:project", value: { _tag: "link", val: "project:cli" } },
-]);
-await api.showList("full", await api.list({ filter: [{ _tag: "cmp", val: ["id", "=", id] }] }));
-```
+Priorities are Urgent, High, Mid and Low. Use `option:state:in-progress` for current work.
+To find other option IDs, filter `api.list()` by `owned_parent` equal to `prop:state` or `prop:priority`.
 
-- Change an assignment with `prop.set`, omitting `ruleId` because the Task rule uses top-level storage. Read the record again to check validity.
-- Identify tasks by Kind, not their title or body. Use `tasks ABCD` to find a task by its ID property. The command also accepts actual record IDs.
-- `api.editRecord` and dependency links require the actual `record.id`, not the four-letter ID property. Do not rename existing record IDs.
-- Project pages have Kind = `option:kind:project`; the Project property's target filter discovers them.
-- Use project headings such as `# 💻 CLI` and `# 🌐 Web`, without `project:` prefixes. State and priority option headings start with their emoji.
-- Link dependencies to the prerequisite task's actual record ID, using its descriptive title as the label.
-- The old `state:*` and `priority:*` notes are archived history. Do not use them for assignments or queries.
+The `manotask` client omits Kind and Project from `api.listProps()`. Check an existing task's `props.top` for both.
+Read back edits and leave them in Review for Kornel.
+
+## During review and at close
+
+- Add ideas Kornel wants to explore later to **01 WIP** as short bullets.
+- When Kornel defers a review comment, add an unchecked bullet to the current task. Include a file or symbol only if it helps locate the issue.
+- Before closing, review outstanding bullets together. Suggest **02 Code quality** for concrete cleanup and **01 WIP** for open questions. Agree on where each goes with Kornel, then move it. Both notes stay Persistent.
+- Set `option:state:done` only after Kornel confirms the task is done.
