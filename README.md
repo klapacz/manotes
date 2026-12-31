@@ -78,8 +78,9 @@ links and link property values, including defaults, must point to records the
 agent can read before the write. Existing links to hidden records can stay.
 
 Each create or edit must leave the record within Access. For example, an agent
-with access to pages must include an H1 when creating a note. An access violation
-ends the run and discards all its writes, even inside `try/catch`.
+with access to pages must include an H1 when creating a note. Await every write.
+If `createRecord` or `editRecord` fails or is interrupted, Manotes discards
+all writes from the run, even if the script catches the error.
 
 Before saving to the client branch for Review, Manotes checks every changed
 record again, including uploads. If any record falls outside Access or the

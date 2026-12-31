@@ -1,9 +1,9 @@
 import * as Api from "@manotes/api";
 import * as Model from "@manotes/model";
-import { Console, Data, Deferred, Effect, FiberSet, Predicate, Schema } from "effect";
+import { Cause, Console, Data, Deferred, Effect, FiberSet, Predicate, Schema } from "effect";
 import { Host, type Runtime } from "psychoscript/effect";
 import type { Node } from "prosekit/pm/model";
-import { type AccessDenied, type HostApi, RunDenial } from "./execute-api";
+import type { HostApi } from "./execute-api";
 import { CliList } from "./list";
 import { RECORD_SCHEMA } from "./prosemirror/app-schema";
 import { MdSerialize } from "./prosemirror/md/serialize";
@@ -27,23 +27,45 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
   // before the caller publishes writes or closes the database.
   const pending = yield* FiberSet.make();
   const output = yield* Console.Console;
-  const denied = yield* Deferred.make<never, AccessDenied>();
+  const writeFailed = yield* Deferred.make<never, ScriptExecutionError>();
+
+  // A script can catch an API error, but it cannot publish a failed draft.
+  const failRun = (cause: Cause.Cause<unknown>) => {
+    const error = Cause.squash(cause);
+    const detail = error instanceof Error && error.message ? error.message : "Record write failed";
+
+    const message = Cause.hasInterruptsOnly(cause)
+      ? "Record write interrupted. Await every write."
+      : detail;
+
+    return Deferred.fail(
+      writeFailed,
+      new ScriptExecutionError({
+        scriptPath,
+        message: `${scriptPath}: ${message}`,
+        cause,
+      }),
+    );
+  };
 
   function tool<Args, A, E>(
     schema: Schema.Decoder<Args>,
     execute: (args: Args) => Effect.Effect<A, E>,
+    onFailure?: typeof failRun,
   ) {
     const decode = Schema.decodeUnknownEffect(schema);
 
     return Host.fn(
       (args) => {
-        return Effect.gen(function* () {
+        const call = Effect.gen(function* () {
           const fiber = yield* Effect.fiber;
           yield* FiberSet.add(pending, fiber);
           const input = yield* decode(args);
 
-          return yield* execute(input).pipe(Effect.provideService(RunDenial, denied));
+          return yield* execute(input);
         });
+
+        return onFailure ? call.pipe(Effect.onError(onFailure)) : call;
       },
       { type: "async" },
     );
@@ -77,8 +99,12 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
         },
       );
     }),
-    editRecord: tool(Api.EditRecordArgs, ([id, ops]) => api.editRecord(id, ops)),
-    createRecord: tool(Api.CreateRecordArgs, ([init, ops = []]) => api.createRecord(init, ops)),
+    editRecord: tool(Api.EditRecordArgs, ([id, ops]) => api.editRecord(id, ops), failRun),
+    createRecord: tool(
+      Api.CreateRecordArgs,
+      ([init, ops = []]) => api.createRecord(init, ops),
+      failRun,
+    ),
   };
 
   // Like showList, text prints immediately. Psychoscript buffers console logs until the run ends.
@@ -97,22 +123,14 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
 
     // The script can finish while an unawaited call is rolling back.
     yield* FiberSet.clear(pending);
-    const failed = yield* Deferred.isDone(denied);
+    const failed = yield* Deferred.isDone(writeFailed);
 
-    if (failed) return yield* Deferred.await(denied);
+    if (failed) return yield* Deferred.await(writeFailed);
 
     return result;
   });
 
-  const result = yield* Effect.raceFirst(execution, Deferred.await(denied)).pipe(
-    Effect.mapError((cause) => {
-      return new ScriptExecutionError({
-        scriptPath,
-        message: `${scriptPath}: ${cause.message}`,
-        cause,
-      });
-    }),
-  );
+  const result = yield* Effect.raceFirst(execution, Deferred.await(writeFailed));
 
   for (const line of result.logs ?? []) yield* Console.log(line);
 

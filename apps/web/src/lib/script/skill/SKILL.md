@@ -33,7 +33,7 @@ Each run sees the latest main snapshot plus this client's unmerged edits. A succ
 
 Only edit records you can read. New Markdown links and link property values must point to records you can already read.
 Each createRecord or editRecord call must leave the record within Access. For pages-only access, include the H1 in createRecord.
-An access violation ends the run and discards all its writes, even inside try/catch. Manotes checks all changed records again before saving.
+Await every write. If createRecord or editRecord fails or is interrupted, Manotes discards the entire run, even inside try/catch. Manotes checks all changed records again before saving.
 
 ## File records
 

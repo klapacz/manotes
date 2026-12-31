@@ -465,7 +465,7 @@ describe("ExecuteScript.run", () => {
         run(`api.editRecord("note", []); ${ending}`, "edit.js", api).pipe(Effect.result),
       );
 
-      expect(Result.isFailure(result)).toBe(ending !== "return;");
+      expect(Result.isFailure(result)).toBe(true);
       expect(api.editRecord).toHaveBeenCalledOnce();
       expect(cleanedUp).toBe(true);
     },

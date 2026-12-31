@@ -817,18 +817,20 @@ describe("ExecuteApi.createRecord", () => {
     );
   });
 
-  it("allows only one concurrent creation for a supplied ID", async () => {
+  it("fails the run when concurrent creations use the same ID even with allSettled", async () => {
     await runIntegration(
       Effect.gen(function* () {
-        yield* runTestScript(dedent`
-          const results = await Promise.allSettled([
+        const failure = yield* runTestScript(dedent`
+          await Promise.allSettled([
             api.createRecord({ _tag: "note", id: "same-id" }, [{ kind: "body.append", markdown: "First." }]),
             api.createRecord({ _tag: "note", id: "same-id" }, [{ kind: "body.append", markdown: "Second." }]),
           ]);
-          if (results.filter((result) => result.status === "fulfilled").length !== 1) {
-            throw new Error("Expected one successful creation");
-          }
-        `);
+        `).pipe(Effect.flip);
+
+        expect(failure).toMatchObject({
+          message: expect.stringContaining("Record already exists: same-id"),
+        });
+        // This fixture writes directly to the local log, before branch publication.
         const recordRepo = yield* RecordRepo.Service;
         const opRepo = yield* OpRepo.Service;
         expect(yield* recordRepo.findAllNotes().exec).toHaveLength(1);

@@ -1185,6 +1185,87 @@ describe("oplog/projection split and buffered OpLog", () => {
     );
   });
 
+  it("discards earlier writes when the script catches a duplicate ID or invalid arguments", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const repo = yield* OpRepo.Service;
+        const clientId = Model.RecordId.make("duplicate");
+        const branchId = ClientBranch.branchIdFor(clientId);
+
+        for (const call of [
+          "api.createRecord(note)",
+          "api.createRecord(null)",
+          'api.editRecord("", [])',
+        ]) {
+          const draft = yield* branches.fork(clientId);
+
+          const failure = yield* Effect.flip(
+            runDraftScript(
+              draft,
+              `
+            const note = { _tag: "note", id: "page" };
+            await api.createRecord(note, [{ kind: "body.append", markdown: "# First" }]);
+            try { await ${call}; } catch {}
+          `,
+            ),
+          );
+
+          expect(failure).toBeInstanceOf(ExecuteScript.ScriptExecutionError);
+          expect(yield* repo.findHeads({ branchId })).toEqual([]);
+        }
+      }),
+    );
+  });
+
+  it("does not replay a caught materialization failure when publishing the draft", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const repo = yield* OpRepo.Service;
+        const clientId = Model.RecordId.make("failed-write");
+        const branchId = ClientBranch.branchIdFor(clientId);
+        const draft = yield* branches.fork(clientId);
+        const access = [Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] })];
+
+        const attempt = Effect.gen(function* () {
+          const materializer = yield* Materializer.Service;
+
+          // Only the host call fails. The real materializer can replay the
+          // buffered write during preparePublish if the run incorrectly succeeds.
+          const api = yield* ExecuteApi.makeApi(access).pipe(
+            Effect.provideService(Materializer.Service, {
+              ...materializer,
+              materializeRecordUpTo: (input) => {
+                if (input.recordId === "second" && input.upToLocalSeq === 2) {
+                  return Effect.fail(new DB.NotFoundError());
+                }
+
+                return materializer.materializeRecordUpTo(input);
+              },
+            }),
+          );
+
+          const source = `
+            const body = [{ kind: "body.append", markdown: "# Visible" }];
+            await api.createRecord({ _tag: "note", id: "first" }, body);
+            try {
+              await api.createRecord({ _tag: "note", id: "second" }, body);
+            } catch {}
+          `;
+
+          yield* ExecuteScript.run(source, "agent", api, NodeTestRuntime.unexpectedDownload);
+          const pending = yield* draft.preparePublish(access);
+          yield* pending.publish;
+        }).pipe(Effect.provide(draftLayer(draft)));
+
+        const failure = yield* Effect.flip(attempt);
+        expect(failure).toBeInstanceOf(ExecuteScript.ScriptExecutionError);
+        expect(yield* repo.findHeads({ branchId })).toEqual([]);
+      }),
+    );
+  });
+
   it("discards earlier writes when the script ends during a denied edit's rollback", async () => {
     await runTest(
       Effect.gen(function* () {
@@ -1238,7 +1319,7 @@ describe("oplog/projection split and buffered OpLog", () => {
         const failure = yield* Effect.flip(attempt);
         expect(yield* repo.findHeads({ branchId })).toEqual([]);
         expect(failure).toBeInstanceOf(ExecuteScript.ScriptExecutionError);
-        expect(failure).toMatchObject({ message: expect.stringContaining("Link target") });
+        expect(failure).toMatchObject({ message: expect.stringContaining("write interrupted") });
       }),
     );
   });
