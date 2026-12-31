@@ -45,8 +45,8 @@ function viewRows(filter: Model.Filter, script: string) {
     Stream.switchMap((records) => {
       return PresetView.run(() => ScriptSandbox.browserSandbox.make({}), script, records).pipe(
         Effect.match({
-          onSuccess: (rows) => ({ rows, error: undefined }),
-          onFailure: (error) => ({ rows: [], error: error.message }),
+          onSuccess: (table) => ({ table, error: undefined }),
+          onFailure: (error) => ({ table: undefined, error: error.message }),
         }),
         Stream.fromEffect,
       );
@@ -95,44 +95,79 @@ export function Root(
 }
 
 function Table(props: { result: Stream.Success<ReturnType<typeof viewRows>> }) {
-  const columns = () => Object.keys(props.result.rows[0] ?? {});
+  const table = () => {
+    const view = props.result.table;
+
+    if (view?.groups.size) return view;
+  };
 
   return (
     <Show
-      when={props.result.rows.length > 0}
+      when={table()}
       fallback={<PaneEmptyState>{props.result.error ?? "This stream is empty."}</PaneEmptyState>}
     >
-      <div class="min-h-0 flex-1 overflow-auto px-6 @max-[29rem]/pane:px-3">
-        <table class="w-full text-left text-sm">
-          <thead class="sticky top-0 bg-bg text-fg-subtle">
-            <tr>
-              <For each={columns()}>{(name) => <th class="py-3 pr-4 font-medium">{name}</th>}</For>
-            </tr>
-          </thead>
-          <tbody>
-            <For each={props.result.rows}>
-              {(row) => (
-                <tr class="border-t border-hairline">
-                  <For each={columns()}>
-                    {(name) => (
-                      <td class="py-3 pr-4 align-top first:w-full first:text-fg [&:not(:first-child)]:whitespace-nowrap">
-                        <Show when={row[name]}>
-                          {(id) => (
-                            <RecordLink id={id()} class="text-primary-fg hover:underline">
-                              <RecordLabel.Root id={id()} />
-                            </RecordLink>
-                          )}
-                        </Show>
-                      </td>
+      {(view) => (
+        <div class="min-h-0 flex-1 overflow-auto px-6 pb-6 @max-[29rem]/pane:px-3">
+          <table class="w-full text-left text-sm">
+            <thead class="sticky top-0 bg-bg text-fg-subtle">
+              <tr>
+                <For each={view().columns}>
+                  {(name) => <th class="py-3 pr-4 font-medium">{name}</th>}
+                </For>
+              </tr>
+            </thead>
+            <For each={Array.from(view().groups.keys())} keyed>
+              {(id) => <TableGroup view={view()} id={id} />}
+            </For>
+          </table>
+        </div>
+      )}
+    </Show>
+  );
+}
+
+function TableGroup(props: {
+  view: Effect.Success<ReturnType<typeof PresetView.run>>;
+  id: Model.RecordId | null;
+}) {
+  const rows = () => props.view.groups.get(props.id) ?? [];
+
+  return (
+    <tbody>
+      <Show when={props.view.groupBy}>
+        {(column) => (
+          <tr>
+            <th scope="rowgroup" colspan={props.view.columns.length}>
+              <div class="flex items-center gap-2 rounded-md bg-bg-subtle p-2 font-medium">
+                <Show when={props.id} fallback={`No ${column()}`}>
+                  {(value) => <RecordLabel.Root id={value()} />}
+                </Show>
+                <span class="text-xs font-normal tabular-nums text-fg-subtle">{rows().length}</span>
+              </div>
+            </th>
+          </tr>
+        )}
+      </Show>
+      <For each={rows()}>
+        {(row) => (
+          <tr class="border-t border-hairline">
+            <For each={props.view.columns}>
+              {(name) => (
+                <td class="py-3 pr-4 align-top first:w-full first:text-fg [&:not(:first-child)]:whitespace-nowrap">
+                  <Show when={row[name]}>
+                    {(value) => (
+                      <RecordLink id={value()} class="text-primary-fg hover:underline">
+                        <RecordLabel.Root id={value()} />
+                      </RecordLink>
                     )}
-                  </For>
-                </tr>
+                  </Show>
+                </td>
               )}
             </For>
-          </tbody>
-        </table>
-      </div>
-    </Show>
+          </tr>
+        )}
+      </For>
+    </tbody>
   );
 }
 

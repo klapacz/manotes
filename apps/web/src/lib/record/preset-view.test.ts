@@ -11,7 +11,7 @@ const id = (value: string) => Model.RecordId.make(value);
 
 const sandbox = () => new CodemodeSandbox({});
 
-it("sorts tasks by priority then state and renders the documented links", async () => {
+it("groups tasks by state and sorts each group by priority", async () => {
   const source = PresetRecordRepo.viewSource(MdParse.parse(example).toJSON());
 
   if (!source) throw new Error("Missing view block");
@@ -34,15 +34,10 @@ it("sorts tasks by priority then state and renders the documented links", async 
         propId: id("prop:state"),
         value: Model.PropValue.cases.enum.make({ val: id("option:state:" + state) }),
       },
-      {
-        path: [],
-        propId: id("prop:project"),
-        value: Model.PropValue.cases.link.make({ val: id("project:web") }),
-      },
     ],
   });
 
-  const rows = await Effect.runPromise(
+  const table = await Effect.runPromise(
     PresetView.run(sandbox, source, [
       { id: id("missing"), props: [] },
       task("later", "low", "in-progress"),
@@ -51,13 +46,17 @@ it("sorts tasks by priority then state and renders the documented links", async 
     ]),
   );
 
-  expect(rows.map((row) => row.Task)).toEqual(["first", "second", "later", "missing"]);
-  expect(rows[0]).toEqual({
-    Task: "first",
-    Priority: "option:priority:high",
-    Project: "project:web",
-  });
-  expect(rows[3]).toEqual({ Task: "missing", Priority: null, Project: null });
+  expect(table.columns).toEqual(["Task", "Priority"]);
+  expect(Array.from(table.groups.keys())).toEqual([
+    "option:state:in-progress",
+    "option:state:todo",
+    null,
+  ]);
+  expect(table.groups.get(id("option:state:in-progress"))?.map((row) => row.Task)).toEqual([
+    "first",
+    "later",
+  ]);
+  expect(table.groups.get(null)).toEqual([{ Task: "missing", Priority: null, State: null }]);
 });
 
 it("allows links outside the input", async () => {
@@ -69,5 +68,6 @@ it("allows links outside the input", async () => {
     ),
   );
 
-  expect(result).toEqual([{ Task: "other" }]);
+  expect(result.groupBy).toBeNull();
+  expect(result.groups.get(null)).toEqual([{ Task: "other" }]);
 });
