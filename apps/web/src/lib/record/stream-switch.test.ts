@@ -34,7 +34,7 @@ const untitledPreset: PresetRecordRepo.Def = {
 
 const presets = [notesPreset, untitledPreset] as const;
 
-const [documents, , properties, rules, savedPresets, clients] = StreamSwitch.managementStreams;
+const [documents, , properties, rules] = StreamSwitch.managementStreams;
 
 describe("StreamSwitch.presetChoices", () => {
   it("places defaults first and sorts the remaining presets by display name", () => {
@@ -45,68 +45,82 @@ describe("StreamSwitch.presetChoices", () => {
   });
 });
 
-describe("StreamSwitch.matchStream", () => {
-  it("matches user presets and falls back to Untitled when title is null", () => {
-    expect(StreamSwitch.matchStream(notesFilter, presets)).toEqual(
-      StreamSwitch.presetChoice(notesPreset),
-    );
+describe("stream identity", () => {
+  it("keeps the preset identity while narrowing its results", () => {
+    const search = Filters.body.make("tasks");
 
-    expect(StreamSwitch.matchStream(untitledPreset.preset_filter, presets)).toEqual(
-      StreamSwitch.Choice.preset({
-        value: "preset:preset-untitled",
-        label: "Untitled",
-        filter: untitledPreset.preset_filter,
-        isDefault: false,
+    const pane = decodeStreamPane(
+      PaneSchema.make.stream({
+        stream: PaneSchema.Stream.cases.preset.make({ id: notesPreset.id }),
+        filter: [search],
       }),
     );
-  });
 
-  it("matches system streams", () => {
+    const preset = StreamSwitch.choiceFor(pane.stream, presets);
+    expect(StreamSwitch.filter(pane.filter, preset)).toEqual([...notesFilter, search]);
+    expect(pane.filter).toEqual([search]);
     expect(
-      StreamSwitch.matchStream(StreamSettings.systemStreams.properties.filter, presets),
-    ).toEqual(properties);
-
-    expect(StreamSwitch.matchStream(StreamSettings.systemStreams.rules.filter, presets)).toEqual(
-      rules,
-    );
-
-    expect(StreamSwitch.matchStream(StreamSettings.systemStreams.presets.filter, presets)).toEqual(
-      savedPresets,
-    );
-
-    expect(StreamSwitch.matchStream(StreamSettings.systemStreams.clients.filter, presets)).toEqual(
-      clients,
-    );
+      StreamSwitch.sidebarPane({
+        firstPane: pane,
+        lastStream: undefined,
+        choice: StreamSwitch.presetChoice(notesPreset),
+      }),
+    ).toBe(pane);
   });
 
-  it("matches Documents when no preset uses the unarchived note filter", () => {
-    expect(StreamSwitch.matchStream(notesFilter, [])).toEqual(documents);
-    expect(documents).toMatchObject({
-      value: "system:documents",
-      label: "Documents",
+  it("never infers Documents or a user preset from identical filters", () => {
+    const pane = decodeStreamPane(PaneSchema.make.stream({ filter: notesFilter }));
+    expect(StreamSwitch.matchesChoice(pane, documents)).toBe(false);
+    expect(StreamSwitch.matchesChoice(pane, StreamSwitch.presetChoice(notesPreset))).toBe(false);
+    expect(StreamSwitch.filter(pane.filter, undefined)).toBe(pane.filter);
+  });
+
+  it("keeps OR groups intact on both sides of the preset AND", () => {
+    const saved = Model.makeFilterExpr.or({ val: notesFilter });
+
+    const extra = Model.makeFilterExpr.or({
+      val: [Filters.body.make("one"), Filters.body.make("two")],
     });
+
+    const preset = StreamSwitch.presetChoice({ ...notesPreset, preset_filter: [saved] });
+    expect(StreamSwitch.filter([extra], preset)).toEqual([saved, extra]);
+    expect(preset.filter).toEqual([saved]);
   });
 
-  it("recognizes the Files stream by its unarchived file filter", () => {
-    const files: Model.Filter = [
-      cmp({ val: ["_tag", "=", "file"] }),
-      Filters.aliases.unarchived.make(),
-    ];
-
-    expect(StreamSwitch.matchStream(files, presets)).toMatchObject({
-      value: "system:files",
-      label: "Files",
-    });
+  it("uses the current preset definition by ID even when two filters are identical", () => {
+    const other = { ...notesPreset, id: untitledPreset.id, title: "Other" };
+    const stream = PaneSchema.Stream.cases.preset.make({ id: other.id });
+    expect(StreamSwitch.choiceFor(stream, [notesPreset, other])?.label).toBe("Other");
+    expect(StreamSwitch.choiceFor(stream, presets)?.label).toBe("Untitled");
+    expect(StreamSwitch.choiceFor(stream, [notesPreset])).toBeUndefined();
   });
 
-  it("returns undefined for unmatched filters", () => {
-    expect(StreamSwitch.matchStream([], presets)).toBeUndefined();
-    expect(
-      StreamSwitch.matchStream(
-        [...notesFilter, cmp({ val: ["body", "contains", "abc"] })],
-        presets,
-      ),
-    ).toBeUndefined();
+  it("keeps system and preset IDs separate even when their strings match", () => {
+    const preset = { ...notesPreset, id: Model.RecordId.make("files") };
+    const system = PaneSchema.Stream.cases.system.make({ id: "files" });
+    const saved = PaneSchema.Stream.cases.preset.make({ id: preset.id });
+    expect(StreamSwitch.choiceFor(system, [preset])?.label).toBe("Files");
+    expect(StreamSwitch.choiceFor(saved, [preset])?.label).toBe("Notes");
+    expect(StreamSwitch.choiceFor(PaneSchema.independent, [preset])).toBeUndefined();
+    expect(Schema.is(PaneSchema.SystemId)("unknown")).toBe(false);
+  });
+
+  it("keeps each built-in stream selected while filtering", () => {
+    const search = Filters.body.make("tasks");
+
+    for (const stream of StreamSwitch.managementStreams) {
+      const pane = decodeStreamPane(
+        PaneSchema.make.stream({
+          stream: PaneSchema.Stream.cases.system.make({ id: stream.id }),
+          filter: [search],
+        }),
+      );
+
+      expect(StreamSwitch.matchesChoice(pane, stream)).toBe(true);
+      expect(
+        StreamSwitch.filter(pane.filter, StreamSwitch.choiceFor(pane.stream, presets)),
+      ).toEqual([...stream.filter, search]);
+    }
   });
 });
 
@@ -137,7 +151,8 @@ describe("StreamSwitch.switchStream", () => {
     expect(switchBack({ stack: [pane, trailing], index: 0 })).toEqual([
       PaneSchema.make.stream({
         paneId: current.paneId,
-        filter: notesFilter,
+        stream: PaneSchema.Stream.cases.preset.make({ id: notesPreset.id }),
+        filter: [],
         ...StreamSettings.defaultDisplay,
       }),
       trailing,
@@ -170,7 +185,8 @@ describe("StreamSwitch.switchStream", () => {
     expect(result).toEqual([
       PaneSchema.make.stream({
         paneId: current.paneId,
-        filter: notesFilter,
+        stream: PaneSchema.Stream.cases.preset.make({ id: notesPreset.id }),
+        filter: [],
         sort: "updated",
         view: "snippets",
       }),
@@ -196,7 +212,8 @@ describe("StreamSwitch.switchStream", () => {
     expect(result).toEqual([
       PaneSchema.make.stream({
         paneId: current.paneId,
-        filter: StreamSettings.systemStreams.properties.filter,
+        stream: PaneSchema.Stream.cases.system.make({ id: properties.id }),
+        filter: [],
         sort: "updated",
         view: "snippets",
       }),
@@ -222,7 +239,8 @@ describe("StreamSwitch.switchStream", () => {
       current,
       PaneSchema.make.stream({
         ...StreamSettings.defaultDisplay,
-        filter: notesFilter,
+        stream: PaneSchema.Stream.cases.preset.make({ id: notesPreset.id }),
+        filter: [],
       }),
     ]);
     expect(result?.[1]).not.toHaveProperty("source");
@@ -240,7 +258,12 @@ describe("StreamSwitch.switchStream", () => {
 
     expect(result).toEqual([
       current,
-      PaneSchema.make.stream({ ...StreamSettings.systemStreams.rules }),
+      PaneSchema.make.stream({
+        stream: PaneSchema.Stream.cases.system.make({ id: rules.id }),
+        filter: [],
+        sort: "updated",
+        view: "full",
+      }),
     ]);
     expect(result?.[1]).not.toHaveProperty("source");
     expect(result?.[1]).not.toHaveProperty("paneId");
@@ -248,14 +271,20 @@ describe("StreamSwitch.switchStream", () => {
 });
 
 describe("sidebar stream navigation", () => {
-  const firstPane = decodeStreamPane(PaneSchema.make.stream({ filter: notesFilter }));
+  const firstPane = decodeStreamPane(
+    PaneSchema.make.stream({ stream: PaneSchema.Stream.cases.system.make({ id: documents.id }) }),
+  );
+
   const second = decodeStreamPane(PaneSchema.make.stream({ sort: "updated", view: "snippets" }));
   const record = decodePane(PaneSchema.make.record({ id: Model.RecordId.make("rec-1") }));
 
   it("keeps a matching first pane even when another stream has focus", () => {
     const choice = StreamSwitch.presetChoice(notesPreset);
 
-    expect(StreamSwitch.sidebarPane({ firstPane, lastStream: second, choice })).toBe(firstPane);
+    expect(StreamSwitch.sidebarPane({ firstPane, lastStream: second, choice })).toMatchObject({
+      stream: PaneSchema.Stream.cases.preset.make({ id: notesPreset.id }),
+      filter: [],
+    });
     expect(StreamSwitch.sidebarPane({ firstPane, lastStream: second, choice: documents })).toBe(
       firstPane,
     );
@@ -304,7 +333,8 @@ describe("sidebar stream navigation", () => {
     expect(StreamSwitch.sidebarPane({ firstPane, lastStream, choice })).toEqual(
       PaneSchema.make.stream({
         paneId: second.paneId,
-        filter: untitledPreset.preset_filter,
+        stream: PaneSchema.Stream.cases.preset.make({ id: untitledPreset.id }),
+        filter: [],
         sort: "updated",
         view: "snippets",
       }),
@@ -322,13 +352,21 @@ describe("sidebar stream navigation", () => {
 
     expect(lastStream).toBeUndefined();
     expect(StreamSwitch.sidebarPane({ firstPane: record, lastStream, choice: properties })).toEqual(
-      PaneSchema.make.stream(properties.settings),
+      PaneSchema.make.stream({
+        stream: PaneSchema.Stream.cases.system.make({ id: properties.id }),
+        filter: [],
+        sort: "updated",
+        view: "full",
+      }),
     );
   });
 
   it("preserves the current display when selecting the same system stream", () => {
     const lastStream = decodeStreamPane(
-      PaneSchema.make.stream({ ...properties.settings, sort: "date" }),
+      PaneSchema.make.stream({
+        stream: PaneSchema.Stream.cases.system.make({ id: properties.id }),
+        sort: "date",
+      }),
     );
 
     expect(StreamSwitch.sidebarPane({ firstPane, lastStream, choice: properties })).toBe(
@@ -345,13 +383,25 @@ describe("sidebar stream navigation", () => {
 
     expect(lastStream).toBeUndefined();
     expect(StreamSwitch.sidebarPane({ firstPane: record, lastStream, choice: properties })).toEqual(
-      PaneSchema.make.stream(properties.settings),
+      PaneSchema.make.stream({
+        stream: PaneSchema.Stream.cases.system.make({ id: properties.id }),
+        filter: [],
+        sort: "updated",
+        view: "full",
+      }),
     );
   });
 
   it("opens a new stream from the database", () => {
     expect(
       StreamSwitch.sidebarPane({ firstPane: undefined, lastStream: undefined, choice: properties }),
-    ).toEqual(PaneSchema.make.stream(properties.settings));
+    ).toEqual(
+      PaneSchema.make.stream({
+        stream: PaneSchema.Stream.cases.system.make({ id: properties.id }),
+        filter: [],
+        sort: "updated",
+        view: "full",
+      }),
+    );
   });
 });

@@ -3,9 +3,8 @@ import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
 import type { ComponentProps } from "@solidjs/web";
 import { Effect, Option, Stream } from "effect";
-import { createMemo, For, Loading, Show } from "solid-js";
+import { type Accessor, createMemo, For, Loading, Show } from "solid-js";
 import { BranchRt, RecordStreamCache } from "../../lib";
-import { usePresets } from "../../lib/filters";
 import { RecordLink } from "../../lib/record/link-component";
 import { PaneNavigate } from "../../lib/record/pane.navigate";
 import { PaneCtx } from "../../lib/record/pane.ctx";
@@ -17,9 +16,8 @@ import { Focus } from "./focus";
 import { PaneStreamFilter } from "./pane-stream-filter";
 import { PaneEmptyState, PaneShell } from "./shared";
 
-export function useView() {
+export function useView(preset: Accessor<StreamSwitch.Stream | undefined>) {
   const pane = PaneCtx.useStream();
-  const presets = usePresets();
 
   // Memoize the script separately so changes to other presets do not restart the query and sandbox.
   const script = createMemo(() => {
@@ -27,13 +25,15 @@ export function useView() {
 
     if (current.source) return;
 
-    return StreamSwitch.matchPreset(current.filter, presets())?.preset_view;
+    const choice = preset();
+
+    return choice?._tag === "preset" ? choice.script : undefined;
   });
 
   return createMemo(() => {
     const source = script();
 
-    if (source) return viewRows(pane().filter, source);
+    if (source) return viewRows(StreamSwitch.filter(pane().filter, preset()), source);
   });
 }
 
@@ -54,7 +54,10 @@ function viewRows(filter: Model.Filter, script: string) {
 }
 
 export function Root(
-  props: Pick<ComponentProps<"section">, "ref"> & { view: ReturnType<typeof viewRows> },
+  props: Pick<ComponentProps<"section">, "ref"> & {
+    view: ReturnType<typeof viewRows>;
+    preset: StreamSwitch.Stream | undefined;
+  },
 ) {
   const fid = Focus.useId();
   const node = Focus.createNode(() => ({ id: fid.pane(), focus: Focus.focusBrowseTarget }));
@@ -64,8 +67,9 @@ export function Root(
   const openNext = PaneNavigate.useOpenNext();
 
   const handleCreate = () => {
-    const date = Option.getOrUndefined(StreamSettings.firstDate(pane().filter));
-    createRecord({ pane: pane(), date }, (record) => {
+    const filter = StreamSwitch.filter(pane().filter, props.preset);
+    const date = Option.getOrUndefined(StreamSettings.firstDate(filter));
+    createRecord({ pane: { ...pane(), filter }, date }, (record) => {
       return openNext(PaneSchema.make.record({ id: record.id }));
     });
   };
@@ -84,7 +88,7 @@ export function Root(
   return (
     <Focus.NodeProvider node={node}>
       <Focus.Element as={PaneShell} ref={props.ref}>
-        <PaneStreamFilter onCreate={handleCreate} hideDisplay />
+        <PaneStreamFilter preset={props.preset} onCreate={handleCreate} hideDisplay />
         <Loading fallback={null}>
           <Table result={result()} />
         </Loading>

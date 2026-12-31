@@ -1,4 +1,3 @@
-import type * as Model from "@manotes/model";
 import { createFileRoute, redirect } from "@tanstack/solid-router";
 import { Option, Schema } from "effect";
 import { Show } from "solid-js";
@@ -28,16 +27,21 @@ export const Route = createFileRoute("/$graph/")({
       PresetRecordRepo.Service.use((repo) => repo.listDefs().exec),
     );
 
-    const filter = PresetRecordRepo.findDefault(presets).pipe(
-      Option.map((preset) => preset.preset_filter),
-      Option.getOrElse((): Model.Filter => StreamSettings.defaultFilter),
-    );
+    const preset = Option.getOrUndefined(PresetRecordRepo.findDefault(presets));
+
+    const stream = PaneSchema.make.stream({
+      ...StreamSettings.defaultDisplay,
+      stream: preset
+        ? PaneSchema.Stream.cases.preset.make({ id: preset.id })
+        : PaneSchema.Stream.cases.system.make({ id: "documents" }),
+      filter: [],
+    });
 
     throw redirect({
       to: "/$graph",
       params,
       search: {
-        panes: [PaneSchema.make.stream({ ...StreamSettings.defaultDisplay, filter })],
+        panes: [stream],
       },
       replace: true,
     });

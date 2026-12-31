@@ -3,12 +3,13 @@ import { getRouteApi } from "@tanstack/solid-router";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { Focus } from "./focus";
 import { createMemo, createSignal, Show } from "solid-js";
+import { Unlink } from "@lucide/solid";
 import { MenuQuery } from "../../lib/menu-query";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { useIsMobile } from "../../lib/use-mobile";
 import { ChevronsUpDownIcon } from "../icons";
 import { StreamIcon } from "./stream-icon";
-import { CommandList, CommandScroll } from "../ui/command";
+import { CommandItem, CommandList, CommandScroll } from "../ui/command";
 import { toolbarMenuClass } from "../ui/button";
 import { Picker } from "../ui/picker";
 
@@ -24,6 +25,7 @@ type SwitcherChoice = Picker.Choice & {
 export function StreamSwitcher(props: {
   presets: readonly PresetRecordRepo.Def[];
   matched: StreamSwitch.Choice | undefined;
+  onDetach?: () => void;
 }) {
   const ctx = PaneCtx.use();
   const focus = Focus.use();
@@ -82,6 +84,7 @@ export function StreamSwitcher(props: {
           <StreamSwitcherCommands
             presets={props.presets}
             selected={selected()}
+            onDetach={props.onDetach ? () => close(props.onDetach) : undefined}
             onSelect={(choice, next) => {
               if (next) {
                 close(() => select(choice, true));
@@ -103,6 +106,7 @@ export function StreamSwitcher(props: {
 function StreamSwitcherCommands(props: {
   presets: readonly PresetRecordRepo.Def[];
   selected: string | undefined;
+  onDetach?: () => void;
   onSelect: (choice: StreamSwitch.Choice, next: boolean) => void;
 }) {
   const mobile = useIsMobile();
@@ -143,11 +147,20 @@ function StreamSwitcherCommands(props: {
       {(items) => (
         <CommandList>
           <CommandScroll>{items}</CommandScroll>
-          <Show when={!mobile()}>
+          <Show when={props.onDetach || !mobile()}>
             <Picker.Footer>
-              <p class="px-2 py-1 text-xs text-fg-subtle">
-                Enter to switch · {isApple ? "⌘Enter" : "Ctrl+Enter"} to open next pane
-              </p>
+              <Show when={props.onDetach}>
+                {(detach) => (
+                  <CommandItem value="detach-preset" onSelect={detach()}>
+                    <Unlink /> Detach from preset
+                  </CommandItem>
+                )}
+              </Show>
+              <Show when={!mobile()}>
+                <p class="px-2 py-1 text-xs text-fg-subtle">
+                  Enter to switch · {isApple ? "⌘Enter" : "Ctrl+Enter"} to open next pane
+                </p>
+              </Show>
             </Picker.Footer>
           </Show>
         </CommandList>

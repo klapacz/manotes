@@ -27,6 +27,25 @@ export const Source = Schema.TaggedUnion({
   preset: { id: Model.RecordId },
 });
 
+export const SystemId = Schema.Literals([
+  "documents",
+  "files",
+  "properties",
+  "rules",
+  "presets",
+  "clients",
+]);
+
+export const Stream = Schema.TaggedUnion({
+  preset: { id: Model.RecordId },
+  system: { id: SystemId },
+  stream: {},
+});
+
+export type Stream = typeof Stream.Type;
+
+export const independent = Stream.cases.stream.make({});
+
 export const Pane = Schema.TaggedUnion({
   branches: { paneId: PaneId },
   branchReview: { paneId: PaneId, clientId: Model.RecordId },
@@ -42,6 +61,10 @@ export const Pane = Schema.TaggedUnion({
   stream: {
     paneId: PaneId,
     ...StreamSettings.fields,
+    stream: Stream.pipe(
+      Schema.withDecodingDefaultKey(Effect.succeed(independent)),
+      Schema.withConstructorDefault(Effect.succeed(independent)),
+    ),
     source: Schema.optional(Source),
   },
 });

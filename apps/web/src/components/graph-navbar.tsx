@@ -98,17 +98,11 @@ function Navigation(props: {
     return props.lastStream;
   };
 
-  const selected = createMemo(() => {
+  const selected = (choice: StreamSwitch.Choice) => {
     const pane = props.lastStream ?? props.firstPane;
 
-    if (!pane) return;
-
-    if (PaneSchema.Pane.guards.branches(pane)) return StreamSwitch.branches.value;
-
-    if (PaneSchema.Pane.guards.stream(pane)) {
-      return StreamSwitch.matchStream(pane.filter, presets())?.value;
-    }
-  });
+    return pane !== undefined && StreamSwitch.matchesChoice(pane, choice);
+  };
 
   const streams = createMemo(() => StreamSwitch.presetChoices(presets()));
   const tools = [...StreamSwitch.managementStreams, StreamSwitch.branches];
@@ -128,7 +122,7 @@ function Navigation(props: {
       }}
       viewTransition={false}
       resetScroll={false}
-      data-selected={selected() === choice.value}
+      data-selected={selected(choice)}
       class={navigationItem}
       aria-label={choice.label}
       title={choice.label}

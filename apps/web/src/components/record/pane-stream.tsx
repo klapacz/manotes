@@ -1,3 +1,4 @@
+import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import type * as Model from "@manotes/model";
 import type { ComponentProps } from "@solidjs/web";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
@@ -14,6 +15,8 @@ import {
 } from "solid-js";
 import { VirtualList } from "../../lib/virtual-list";
 import { RecordStreamCache, BranchRt } from "../../lib";
+import { StreamSwitch } from "../../lib/record/stream-switch";
+import { usePresets } from "../../lib/filters";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { RecordStream } from "../../lib/record/stream";
 import { EditorPool } from "./editor-pool";
@@ -30,30 +33,54 @@ const PRELOAD_EDITOR_COUNT = 12;
 const MIN_SWITCH_HOLD = "150 millis";
 
 export function PaneStream(props: ComponentProps<"section">) {
-  const view = PresetTable.useView();
+  const pane = PaneCtx.useStream();
+  const presets = usePresets();
+
+  const preset = createMemo(() => StreamSwitch.choiceFor(pane().stream, presets()), {
+    equals: Equal.equals,
+  });
+
+  const view = PresetTable.useView(preset);
 
   return (
-    <Show when={view()} fallback={<EditorStream {...props} />}>
-      {(view) => <PresetTable.Root ref={props.ref} view={view()} />}
+    <Show
+      when={PaneSchema.Stream.guards.stream(pane().stream) || preset()}
+      fallback={
+        <PaneShell ref={props.ref}>
+          <PaneEmptyState>Preset unavailable.</PaneEmptyState>
+        </PaneShell>
+      }
+    >
+      <Show when={view()} fallback={<EditorStream section={props} preset={preset()} />}>
+        {(view) => <PresetTable.Root ref={props.ref} view={view()} preset={preset()} />}
+      </Show>
     </Show>
   );
 }
 
-function EditorStream(props: ComponentProps<"section">) {
+function EditorStream(props: {
+  section: ComponentProps<"section">;
+  preset: StreamSwitch.Stream | undefined;
+}) {
   const pane = PaneCtx.useStream();
+
+  const filter = createMemo(() => StreamSwitch.filter(pane().filter, props.preset), {
+    equals: Equal.equals,
+  });
+
   const focus = Focus.use();
   const fid = Focus.useId();
   const [refreshToken, setRefreshToken] = createSignal(0);
 
   // Display-only pane changes (the snippet view) must not restart the query.
-  const query = createMemo(() => ({ filter: pane().filter, sort: pane().sort }), {
+  const query = createMemo(() => ({ filter: filter(), sort: pane().sort }), {
     equals: Equal.equals,
   });
 
   // Pooled editors persist across row unmounts and query transitions.
-  const pool = EditorPool.create(() => pane().filter);
+  const pool = EditorPool.create(filter);
 
-  const recording = PaneStreamRecording.use();
+  const recording = PaneStreamRecording.use(filter);
 
   let committedQuery: ReturnType<typeof query> | undefined;
 
@@ -122,18 +149,18 @@ function EditorStream(props: ComponentProps<"section">) {
   const createRecord = RecordCreate.useCreateRecord();
 
   const createRecordOn = (date: string | undefined) => {
-    createRecord({ date, pool, pane: pane() }, (record) => {
+    createRecord({ date, pool, pane: { ...pane(), filter: filter() } }, (record) => {
       refresh();
       focus.request(fid.editor(record.id), { reveal: "always" });
     });
   };
 
   const filteredDate = () => {
-    return Option.getOrUndefined(StreamSettings.firstDate(pane().filter));
+    return Option.getOrUndefined(StreamSettings.firstDate(filter()));
   };
 
   const hasSearch = () => {
-    return StreamSettings.firstSearch(pane().filter).pipe(
+    return StreamSettings.firstSearch(filter()).pipe(
       Option.exists((text) => text.trim().length > 0),
     );
   };
@@ -215,10 +242,11 @@ function EditorStream(props: ComponentProps<"section">) {
 
   return (
     <Focus.NodeProvider node={fnode}>
-      <Focus.Element as={PaneShell} {...props}>
+      <Focus.Element as={PaneShell} {...props.section}>
         <Reveal order="sequential">
           <Loading fallback={null}>
             <PaneStreamFilter
+              preset={props.preset}
               onCreate={handleCreate}
               record={record()}
               dirty={stream().dirty}

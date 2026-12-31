@@ -32,6 +32,8 @@ import { BrowserExtensionClient } from "../../browser-extension/client";
 import { BrowserExtensionTabRecordService } from "../../browser-extension/tab-record/service";
 import { BrowserExtension } from "@manotes/shared/browser-extension/contract";
 import { useAtom } from "../../atom-solid";
+import { usePresets } from "../../filters";
+import { StreamSwitch } from "../../record/stream-switch";
 import { PaneCtx } from "../../record/pane.ctx";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { createRecordLabel, createStreamRefLabel } from "../stream-ref/extension";
@@ -241,12 +243,26 @@ export function StreamRefMenu() {
   const [isOpen, setOpen] = createSignal(false);
   useArrowKeyAliases(editor, isOpen);
 
+  const presets = usePresets();
+
   const panes = createMemo(() => {
     if (!isOpen()) return [];
 
-    return ctx
-      .stack()
-      .filter((pane) => PaneSchema.Pane.guards.record(pane) || PaneSchema.Pane.guards.stream(pane));
+    return ctx.stack().flatMap<PaneSchema.PaneRecord | PaneSchema.PaneStream>(
+      PaneSchema.Pane.matchOrElse(
+        {
+          record: (pane) => [pane],
+          stream: (pane) => {
+            if (PaneSchema.Stream.guards.stream(pane.stream)) return [pane];
+
+            const preset = StreamSwitch.choiceFor(pane.stream, presets());
+
+            return preset ? [{ ...pane, filter: StreamSwitch.filter(pane.filter, preset) }] : [];
+          },
+        },
+        () => [],
+      ),
+    );
   });
 
   const onSelect = (pane: PaneSchema.PaneRecord | PaneSchema.PaneStream) => {

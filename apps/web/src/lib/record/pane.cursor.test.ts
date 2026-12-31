@@ -65,6 +65,32 @@ describe("PaneCursor.inputMatches", () => {
     ).toBe(false);
   });
 
+  it("distinguishes preset IDs from each other and independent streams", () => {
+    const input = PaneSchema.make.stream({ stream: PaneSchema.Stream.cases.preset.make({ id }) });
+    const pane = decodePane(input);
+    expect(PaneCursor.inputMatches(input)(pane)).toBe(true);
+    expect(PaneCursor.inputMatches(PaneSchema.make.stream({}))(pane)).toBe(false);
+    expect(
+      PaneCursor.inputMatches(
+        PaneSchema.make.stream({
+          stream: PaneSchema.Stream.cases.preset.make({ id: Model.RecordId.make("other") }),
+        }),
+      )(pane),
+    ).toBe(false);
+  });
+
+  it("distinguishes a preset from a system stream with the same ID", () => {
+    const system = PaneSchema.make.stream({
+      stream: PaneSchema.Stream.cases.system.make({ id: "files" }),
+    });
+
+    const preset = PaneSchema.make.stream({
+      stream: PaneSchema.Stream.cases.preset.make({ id: Model.RecordId.make("files") }),
+    });
+
+    expect(PaneCursor.inputMatches(preset)(decodePane(system))).toBe(false);
+  });
+
   it("distinguishes source tags and IDs", () => {
     const input = PaneSchema.make.stream({
       ...StreamSettings.defaultDisplay,

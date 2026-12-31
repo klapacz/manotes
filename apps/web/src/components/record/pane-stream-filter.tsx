@@ -6,7 +6,7 @@ import type { FilterMenu } from "./filter-picker";
 import { StreamDisplay } from "./stream-display";
 import { StreamSwitcher } from "./stream-switcher";
 import { getRouteApi } from "@tanstack/solid-router";
-import { Loading, Show, createMemo, createSignal, isPending } from "solid-js";
+import { Loading, Show, createSignal, isPending } from "solid-js";
 import { usePresets } from "../../lib/filters";
 import { PaneCursor } from "../../lib/record/pane.cursor";
 import { PaneCtx } from "../../lib/record/pane.ctx";
@@ -24,6 +24,7 @@ import { PresetFilter } from "./preset-filter";
 const route = getRouteApi("/$graph/");
 
 export function PaneStreamFilter(props: {
+  preset: StreamSwitch.Stream | undefined;
   dirty?: boolean;
   onRefresh?: () => void;
   onCreate: () => void;
@@ -45,7 +46,22 @@ export function PaneStreamFilter(props: {
     return source !== undefined && !PaneSchema.Source.guards.preset(source);
   };
 
-  const matchedStream = createMemo(() => StreamSwitch.matchStream(pane().filter, presets()));
+  const detach = () => {
+    void navigate(
+      PaneCtx.linkOptions(
+        ctx,
+        PaneCursor.updateCurrent(() => {
+          return PaneSchema.make.stream({
+            paneId: pane().paneId,
+            stream: PaneSchema.independent,
+            sort: pane().sort,
+            view: pane().view,
+            filter: StreamSwitch.filter(pane().filter, props.preset),
+          });
+        }),
+      ),
+    );
+  };
 
   const changeFilter = (filter: Model.Filter) => {
     void navigate({
@@ -90,7 +106,6 @@ export function PaneStreamFilter(props: {
     <NestedStreamFilterEditor
       filter={pane().filter}
       targetOnly={targetOnly()}
-      hideFilters={pane().source === undefined && matchedStream() !== undefined}
       onChange={changeFilter}
       menu={menu()}
       onMenuChange={setMenu}
@@ -106,7 +121,11 @@ export function PaneStreamFilter(props: {
           <PaneHeader onCreate={props.onCreate} record={props.record}>
             <HorizontalScroll class="-mx-4 flex-1 [scrollbar-width:none]" contentClass="gap-1 py-1">
               <Show when={!targetOnly()}>
-                <StreamSwitcher presets={presets()} matched={matchedStream()} />
+                <StreamSwitcher
+                  presets={presets()}
+                  matched={props.preset}
+                  onDetach={props.preset ? detach : undefined}
+                />
               </Show>
               <Loading fallback={null}>
                 <Show when={props.dirty && props.onRefresh}>

@@ -16,6 +16,7 @@ describe("canonical stream settings", () => {
     const decode = Schema.decodeUnknownSync(PaneSchema.Pane);
     expect(decode(PaneSchema.make.stream({}))).toMatchObject({
       ...StreamSettings.defaultDisplay,
+      stream: PaneSchema.independent,
       filter: [],
     });
     expect(decode(PaneSchema.make.stream({ filter: [] }))).toMatchObject({ filter: [] });
@@ -23,6 +24,26 @@ describe("canonical stream settings", () => {
     expect(() => {
       return decode(JSON.parse('{"_tag":"stream","filter":{"type":{"_tag":"notes"}}}'));
     }).toThrow();
+  });
+
+  it("round-trips all three stream identities in URLs", () => {
+    const codec = Schema.fromJsonString(RecordSearch.Schema);
+
+    const input = {
+      panes: [
+        PaneSchema.make.stream({ stream: PaneSchema.Stream.cases.system.make({ id: "files" }) }),
+        PaneSchema.make.stream({
+          stream: PaneSchema.Stream.cases.preset.make({ id: Model.RecordId.make("files") }),
+        }),
+        PaneSchema.make.stream({ stream: PaneSchema.independent }),
+      ],
+    };
+
+    const search = Schema.decodeUnknownSync(RecordSearch.Schema)(input);
+    expect(Schema.decodeSync(codec)(Schema.encodeSync(codec)(search))).toEqual(search);
+    expect(
+      search.panes?.map((pane) => PaneSchema.Pane.guards.stream(pane) && pane.stream._tag),
+    ).toEqual(["system", "preset", "stream"]);
   });
 
   it("round-trips nested expressions and source in URLs", () => {

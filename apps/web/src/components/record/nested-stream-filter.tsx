@@ -36,7 +36,6 @@ const expr = Model.makeFilterExpr;
 export function NestedStreamFilterEditor(props: {
   filter: Filter;
   targetOnly: boolean;
-  hideFilters?: boolean;
   onChange: (filter: Filter) => void;
   menu: FilterMenu;
   onMenuChange: (menu: FilterMenu) => void;
@@ -115,7 +114,7 @@ export function NestedStreamFilterEditor(props: {
     </FilterPicker>
   );
 
-  const hasFilters = () => props.filter.length > 0 && !props.hideFilters;
+  const hasFilters = () => props.filter.length > 0;
 
   const content = (
     <Show when={hasFilters()}>

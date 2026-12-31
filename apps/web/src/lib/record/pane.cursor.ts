@@ -73,6 +73,7 @@ function normalizeToInput(value: PaneSchema.PaneInput | PaneSchema.Pane) {
     Match.tag("stream", (pane) => ({
       ...PaneSchema.make.stream({}),
       filter: pane.filter ?? [],
+      stream: pane.stream ?? PaneSchema.independent,
       source: pane.source ?? null,
       sort: pane.sort ?? StreamSettings.defaultDisplay.sort,
     })),

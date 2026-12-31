@@ -1,15 +1,17 @@
-import * as Model from "@manotes/model";
+import type * as Model from "@manotes/model";
 import type { PresetRecordRepo } from "@manotes/shared/preset-record.repo";
 import { PaneSchema } from "@manotes/shared/record/pane.schema";
 import { StreamSettings } from "@manotes/shared/record/stream-settings";
-import { Array, Data, Match, Order, Schema } from "effect";
+import { Array, Data, Match, Order } from "effect";
 import { PaneCursor } from "./pane.cursor";
 
 export type Choice = Data.TaggedEnum<{
   preset: {
+    readonly id: Model.RecordId;
     readonly value: string;
     readonly label: string;
     readonly filter: Model.Filter;
+    readonly script?: string;
     readonly isDefault: boolean;
   };
   branches: {
@@ -17,9 +19,12 @@ export type Choice = Data.TaggedEnum<{
     readonly label: string;
   };
   system: {
+    readonly id: typeof PaneSchema.SystemId.Type;
     readonly value: string;
     readonly label: string;
-    readonly settings: StreamSettings.Settings;
+    readonly filter: Model.Filter;
+    readonly sort: PaneSchema.StreamSort;
+    readonly view: PaneSchema.StreamView;
   };
 }>;
 
@@ -29,42 +34,51 @@ export const branches = Choice.branches({ value: "system:branches", label: "Bran
 
 export const managementStreams = [
   Choice.system({
+    id: "documents",
     value: "system:documents",
     label: "Documents",
-    settings: { ...StreamSettings.defaultDisplay, filter: StreamSettings.defaultFilter },
+    ...StreamSettings.defaultDisplay,
+    filter: StreamSettings.defaultFilter,
   }),
   Choice.system({
+    id: "files",
     value: "system:files",
     label: "Files",
-    settings: StreamSettings.systemStreams.files,
+    ...StreamSettings.systemStreams.files,
   }),
   Choice.system({
+    id: "properties",
     value: "system:properties",
     label: "Properties",
-    settings: StreamSettings.systemStreams.properties,
+    ...StreamSettings.systemStreams.properties,
   }),
   Choice.system({
+    id: "rules",
     value: "system:rules",
     label: "Rules",
-    settings: StreamSettings.systemStreams.rules,
+    ...StreamSettings.systemStreams.rules,
   }),
   Choice.system({
+    id: "presets",
     value: "system:presets",
     label: "Presets",
-    settings: StreamSettings.systemStreams.presets,
+    ...StreamSettings.systemStreams.presets,
   }),
   Choice.system({
+    id: "clients",
     value: "system:clients",
     label: "Agents",
-    settings: StreamSettings.systemStreams.clients,
+    ...StreamSettings.systemStreams.clients,
   }),
 ] as const;
 
 export function presetChoice(preset: PresetRecordRepo.Def) {
   return Choice.preset({
+    id: preset.id,
     value: `preset:${preset.id}`,
     label: preset.title || "Untitled",
     filter: preset.preset_filter,
+    script: preset.preset_view,
     isDefault: preset.preset_default,
   });
 }
@@ -81,25 +95,25 @@ export function presetChoices(presets: readonly PresetRecordRepo.Def[]) {
   return Array.sort(presets.map(presetChoice), byDefaultAndTitle);
 }
 
-const filterEq = Schema.toEquivalence(Model.Filter);
+export type Stream = Exclude<Choice, { _tag: "branches" }>;
 
-export function matchPreset(filter: Model.Filter, presets: readonly PresetRecordRepo.Def[]) {
-  return presets.find((preset) => filterEq(filter, preset.preset_filter));
+export function choiceFor(
+  stream: PaneSchema.Stream,
+  presets: readonly PresetRecordRepo.Def[],
+): Stream | undefined {
+  return PaneSchema.Stream.match(stream, {
+    stream: () => undefined,
+    system: (system) => managementStreams.find((item) => item.id === system.id),
+    preset: (preset) => {
+      const record = presets.find((item) => item.id === preset.id);
+
+      return record && presetChoice(record);
+    },
+  });
 }
 
-export function matchStream(
-  filter: Model.Filter,
-  presets: readonly PresetRecordRepo.Def[],
-): Choice | undefined {
-  const preset = matchPreset(filter, presets);
-
-  if (preset) return presetChoice(preset);
-
-  for (const stream of managementStreams) {
-    if (filterEq(filter, stream.settings.filter)) return stream;
-  }
-
-  return undefined;
+export function filter(paneFilter: Model.Filter, preset: Stream | undefined): Model.Filter {
+  return preset ? [...preset.filter, ...paneFilter] : paneFilter;
 }
 
 export function switchStream(
@@ -142,14 +156,12 @@ export function sidebarPane(input: {
   return makePane(input.choice, input.lastStream);
 }
 
-function matchesChoice(pane: PaneSchema.Pane, choice: Choice) {
+export function matchesChoice(pane: PaneSchema.Pane, choice: Choice) {
   if (Choice.$is("branches")(choice)) return PaneSchema.Pane.guards.branches(pane);
 
   if (!PaneSchema.Pane.guards.stream(pane)) return false;
 
-  const filter = Choice.$is("system")(choice) ? choice.settings.filter : choice.filter;
-
-  return filterEq(pane.filter, filter);
+  return pane.stream._tag === choice._tag && pane.stream.id === choice.id;
 }
 
 function makePane(choice: Choice, pane?: PaneSchema.Pane) {
@@ -160,14 +172,16 @@ function makePane(choice: Choice, pane?: PaneSchema.Pane) {
       branches: () => PaneSchema.make.branches({}),
       system: (stream) => {
         return PaneSchema.make.stream({
-          filter: stream.settings.filter,
-          sort: stream.settings.sort,
-          view: current?.view ?? stream.settings.view,
+          stream: PaneSchema.Stream.cases.system.make({ id: stream.id }),
+          filter: [],
+          sort: stream.sort,
+          view: current?.view ?? stream.view,
         });
       },
       preset: (preset) => {
         return PaneSchema.make.stream({
-          filter: preset.filter,
+          stream: PaneSchema.Stream.cases.preset.make({ id: preset.id }),
+          filter: [],
           sort: current?.sort ?? StreamSettings.defaultDisplay.sort,
           view: current?.view ?? StreamSettings.defaultDisplay.view,
         });

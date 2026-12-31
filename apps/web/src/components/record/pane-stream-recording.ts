@@ -6,15 +6,13 @@ import { AsyncResult } from "effect/reactivity";
 import { nanoid } from "nanoid";
 import { type Accessor } from "solid-js";
 import { RecordCache, BranchRt, createAtomState } from "../../lib";
-import { PaneCtx } from "../../lib/record/pane.ctx";
 import type { RecordStream } from "../../lib/record/stream";
 import { toLocalDateString } from "@manotes/shared/temporal/utils";
 import { AudioMemo } from "../audio-memo";
 import { Focus } from "./focus";
 import type { RecordControls } from "./shared";
 
-export function use() {
-  const pane = PaneCtx.useStream();
+export function use(currentFilter: Accessor<Model.Filter>) {
   const notifyReady = AudioMemo.useNotifyReady();
   const focus = Focus.use();
   const fid = Focus.useId();
@@ -69,7 +67,7 @@ export function use() {
       // Resolve the originating row and snapshot its context only when clicked.
       const now = Effect.runSync(DateTime.now);
       const row = options.getFocusedRow();
-      const filter = pane().filter;
+      const filter = currentFilter();
 
       const value: AudioMemo.Draft = {
         id: Model.RecordId.make(nanoid()),
