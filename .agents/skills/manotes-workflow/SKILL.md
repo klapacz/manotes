@@ -1,0 +1,47 @@
+---
+name: manotes-workflow
+description: Kornel's personal Manotes development and guided review workflow. Use only when explicitly invoked for a thread.
+---
+
+# Manotes workflow
+
+**V0 first (default).** Build the smallest correct implementation and review it right away. Split only if needed.
+
+**Prototype first.** When explicitly prototyping, build broadly and iterate on the working experience together before reviewing code. Inspect the final diff, cut unnecessary changes, split it into reviewable JJ changes and begin guided review.
+
+## Design
+
+- Never introduce a restriction, validation or fallback unless it follows from an explicit requirement or an existing invariant.
+- Always derive data from its source. If deriving it is prohibitively expensive, discuss the tradeoff before persisting it.
+- Never split a reactive read into a notification and a separate fetch.
+- When a simpler implementation has a known limitation, explain it and let Kornel decide whether it's acceptable for v0.
+- Extend existing implementations in place. Preserve working code and still-relevant comments.
+- Keep mechanical changes such as renames and formatting in separate JJ changes from behavioral changes.
+- Review your own diff. Remove anything you can omit without compromising the agreed behavior or existing invariants.
+- Check whether you can reuse an existing abstraction before introducing another one.
+- When implementing the same behavior in multiple places, keep the structure consistent unless there's a reason to differ.
+- Flag unrelated problems separately and leave them out of the diff.
+
+## Coding conventions
+
+- Keep SQL in repositories, business decisions in services and validation alongside schemas.
+- Make dependencies required unless their absence represents a meaningful application state.
+- Use named errors and preserve the original failure unless the caller needs a different error to make a decision.
+- Use self-exporting modules and consistent names at call sites, like `BranchRt.bind` and `BranchRt.useStream`.
+- Prefer explicit, readable control flow over clever composition, even when it takes a few more lines.
+- Prefer early returns over nested or inverted conditions.
+- Prefer `const` for derived values. Reserve `let` for state that changes.
+- Use `Effect.fn` for named, reusable Effect-returning functions.
+- Give important decisions a name before branching on them. Keep `yield*` out of `if` conditions.
+- A simple ternary is fine. For multiline branches, prefer `if` or Effect's `Match` helpers.
+- Lean toward pure, functional transformations when they make the code easier to follow.
+- Favor explicit types and field assignments when they make the data shape easier to see at a glance.
+- Keep the original field name when forwarding a value unchanged.
+- Place parameter and result types immediately above the function they describe.
+- Prefer named arguments when they make a call easier to understand at a glance.
+
+## Guided review
+
+- Follow one concrete example through the code, a few related hunks at a time. Pause after each batch for feedback.
+- When fixing review comments, limit edits to the feedback and preserve already-reviewed hunks wherever possible.
+- Track review progress and Fix later items on the [Manotes task](../manotes-tasks/SKILL.md#during-review-and-at-close).

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Manotes workflow"
+  short_description: "Use Kornel's development and review workflow"
+  default_prompt: "Use $manotes-workflow for this thread."
+policy:
+  allow_implicit_invocation: false

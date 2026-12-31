@@ -49,6 +49,7 @@ Read back edits and leave them in Review for Kornel.
 ## During review and at close
 
 - Add ideas Kornel wants to explore later to **01 WIP** as short bullets.
-- When Kornel defers a review comment, add an unchecked bullet to the current task. Include a file or symbol only if it helps locate the issue.
-- Before closing, review outstanding bullets together. Suggest **02 Code quality** for concrete cleanup and **01 WIP** for open questions. Agree on where each goes with Kornel, then move it. Both notes stay Persistent.
+- Keep review state on the task itself. Update one short `## Review` section in place after each batch. Include the JJ change ID and commit hash, what's approved and where to resume.
+- Under `## Fix later`, add one unchecked bullet per deferred comment. Create the section only when needed. Keep both sections separate from Kornel's own notes.
+- Before closing, review outstanding Fix later bullets together. Suggest **02 Code quality** for concrete cleanup and **01 WIP** for open questions. Agree on where each goes with Kornel, then move it. Remove the temporary review section at close.
 - Set `option:state:done` only after Kornel confirms the task is done.
