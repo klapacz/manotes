@@ -24,6 +24,7 @@ description: Kornel's personal Manotes development and guided review workflow. U
 - Keep mechanical changes such as renames and formatting in separate JJ changes from behavioral changes.
 - Review your own diff. Remove anything you can omit without compromising the agreed behavior or existing invariants.
 - Check whether you can reuse an existing abstraction before introducing another one.
+- Check for a native Effect integration before building an adapter.
 - When implementing the same behavior in multiple places, keep the structure consistent unless there's a reason to differ.
 - Flag unrelated problems separately and leave them out of the diff.
 
@@ -37,6 +38,7 @@ description: Kornel's personal Manotes development and guided review workflow. U
 - Prefer early returns over nested or inverted conditions.
 - Prefer `const` for derived values. Reserve `let` for state that changes.
 - Use `Effect.fn` for named, reusable Effect-returning functions.
+- Derive service types from their implementations where possible.
 - Give important decisions a name before branching on them. Keep `yield*` out of `if` conditions.
 - A simple ternary is fine. For multiline branches, prefer `if` or Effect's `Match` helpers.
 - Prefer `Data.TaggedEnum` and `$match` for distinct operation outcomes.
@@ -50,6 +52,6 @@ description: Kornel's personal Manotes development and guided review workflow. U
 ## Guided review
 
 - Before review, mark test files as reviewed in tuicr.
-- Follow one concrete example through the code, a few related hunks at a time. Pause after each batch for feedback.
+- Start at the entry point and follow one concrete example through the code, a few related hunks at a time. Pause after each batch for feedback.
 - When fixing review comments, limit edits to the feedback and preserve already-reviewed hunks wherever possible.
 - Track review progress and Fix later items on the [Manotes task](../manotes-tasks/SKILL.md#during-review-and-at-close).
