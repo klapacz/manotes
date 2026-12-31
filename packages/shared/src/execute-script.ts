@@ -1,9 +1,9 @@
 import * as Api from "@manotes/api";
 import * as Model from "@manotes/model";
-import { Console, Data, Effect, FiberSet, Predicate, Schema } from "effect";
+import { Console, Data, Deferred, Effect, FiberSet, Predicate, Schema } from "effect";
 import { Host, type Runtime } from "psychoscript/effect";
 import type { Node } from "prosekit/pm/model";
-import type { HostApi } from "./execute-api";
+import { AccessDenied, type HostApi } from "./execute-api";
 import { CliList } from "./list";
 import { RECORD_SCHEMA } from "./prosemirror/app-schema";
 import { MdSerialize } from "./prosemirror/md/serialize";
@@ -27,6 +27,18 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
   // before the caller publishes writes or closes the database.
   const pending = yield* FiberSet.make();
   const output = yield* Console.Console;
+  const denied = yield* Deferred.make<never, ScriptExecutionError>();
+
+  // End the run outside Psychoscript so guest try/catch cannot rescue the draft.
+  const abortOnDenied = (cause: AccessDenied) => {
+    const error = new ScriptExecutionError({
+      scriptPath,
+      message: `${scriptPath}: ${cause.message}`,
+      cause,
+    });
+
+    return Deferred.fail(denied, error).pipe(Effect.andThen(Effect.never));
+  };
 
   function tool<Args, A, E>(
     schema: Schema.Decoder<Args>,
@@ -41,7 +53,12 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
           yield* FiberSet.add(pending, fiber);
           const input = yield* decode(args);
 
-          return yield* execute(input);
+          return yield* execute(input).pipe(
+            Effect.catchIf(
+              (cause) => cause instanceof AccessDenied,
+              (cause) => abortOnDenied(cause),
+            ),
+          );
         });
       },
       { type: "async" },
@@ -91,7 +108,10 @@ export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
   // Host logs (e.g. materialization progress) must not enter the script output.
   const result = yield* runtime
     .execute(source)
-    .pipe(Effect.provideService(Console.Console, console));
+    .pipe(
+      Effect.provideService(Console.Console, console),
+      Effect.raceFirst(Deferred.await(denied)),
+    );
 
   for (const line of result.logs ?? []) yield* Console.log(line);
 

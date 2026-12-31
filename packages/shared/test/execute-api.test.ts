@@ -1,3 +1,4 @@
+import { CreateNoteInit } from "@manotes/api";
 import * as Model from "@manotes/model";
 import { PropDef } from "@manotes/shared/prop-def.service";
 import { RuleRecord } from "@manotes/shared/rule-record.service";
@@ -60,6 +61,84 @@ type RuntimeServices =
   | Attrs.Service;
 
 describe("ExecuteApi.editRecord", () => {
+  it("does not grant edit access through a backlink added during the run", async () => {
+    await runIntegration(
+      Effect.gen(function* () {
+        const hidden = Model.RecordId.make("hidden");
+        yield* seedRecord(RECORD_ID, "# Allowed");
+        yield* seedRecord(hidden, "Private", 2);
+        const expr = Model.makeTargetFilterExpr;
+
+        const access = [
+          expr.or({
+            val: [
+              expr.cmp({ val: ["id", "=", RECORD_ID] }),
+              expr.cmp({ val: [["link", "<-", RECORD_ID], "exists", true] }),
+            ],
+          }),
+        ];
+
+        const api = yield* ExecuteApi.makeApi(access);
+
+        const denied = yield* Effect.flip(
+          api.editRecord(RECORD_ID, [
+            { kind: "body.append", markdown: "[Link](manotes://record/hidden)" },
+          ]),
+        );
+
+        expect(denied).toBeInstanceOf(ExecuteApi.AccessDenied);
+        const records = yield* RecordRepo.Service;
+        expect(yield* records.listIds({ filter: access, ids: [hidden] })).toEqual([]);
+      }),
+    );
+  });
+
+  it("keeps existing hidden links and checks new Markdown and property targets", async () => {
+    await runIntegration(
+      Effect.gen(function* () {
+        const hidden = Model.RecordId.make("hidden");
+        yield* seedRecord(RECORD_ID, "# Allowed\n\n[Old](manotes://record/hidden)");
+        yield* seedRecord(hidden, "Private", 2);
+
+        const api = yield* ExecuteApi.makeApi([
+          Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] }),
+        ]);
+
+        const page = yield* api.createRecord(CreateNoteInit.make({}), [
+          { kind: "body.append", markdown: "# New" },
+        ]);
+
+        yield* api.editRecord(RECORD_ID, [
+          { kind: "body.append", markdown: `[New](manotes://record/${page})` },
+        ]);
+        const records = yield* RecordRepo.Service;
+        const before = yield* records.getById(RECORD_ID);
+        expect(JSON.stringify(before.content)).toContain("hidden");
+        expect(JSON.stringify(before.content)).toContain(page);
+
+        const propId = Model.RecordId.make("related");
+        const value = Model.PropValue.cases.link.make({ val: hidden });
+
+        const denied = yield* Effect.flip(
+          api.editRecord(RECORD_ID, [
+            { kind: "prop.set", propId, ruleId: Model.RecordId.make("task"), value },
+          ]),
+        );
+
+        expect(denied).toBeInstanceOf(ExecuteApi.AccessDenied);
+
+        const missing = yield* Effect.flip(
+          api.createRecord(CreateNoteInit.make({}), [
+            { kind: "body.append", markdown: "# [Link](manotes://record/missing)" },
+          ]),
+        );
+
+        expect(missing).toBeInstanceOf(ExecuteApi.AccessDenied);
+        expect(yield* records.getById(RECORD_ID)).toEqual(before);
+      }),
+    );
+  });
+
   it("sets and clears builtin:date without changing content, falling back to createdAt", async () => {
     await runIntegration(
       Effect.gen(function* () {

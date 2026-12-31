@@ -1105,7 +1105,37 @@ describe("oplog/projection split and buffered OpLog", () => {
     );
   });
 
-  it("checks each changed record once in its final state before publishing any writes", async () => {
+  it("cannot turn a hidden draft note into an accessible page by ID", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const repo = yield* OpRepo.Service;
+        const clientId = Model.RecordId.make("scoped");
+        const branchId = ClientBranch.branchIdFor(clientId);
+        const first = yield* branches.fork(clientId);
+        yield* runDraftScript(first, 'await api.createRecord({ _tag: "note", id: "hidden" });');
+        const heads = yield* repo.findHeads({ branchId });
+
+        const draft = yield* branches.fork(clientId);
+        const access = [Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] })];
+
+        const denied = yield* Effect.flip(
+          runDraftScript(
+            draft,
+            'try { await api.editRecord("hidden", [{ kind: "body.append", markdown: "# Now visible" }]); } catch {}',
+            access,
+          ),
+        );
+
+        expect(denied).toMatchObject({
+          message: expect.stringContaining("Record not found: hidden"),
+        });
+        expect(yield* repo.findHeads({ branchId })).toEqual(heads);
+      }),
+    );
+  });
+
+  it("discards the whole run even if the script catches a denied write", async () => {
     await runTest(
       Effect.gen(function* () {
         const branches = yield* ClientBranch.Service;
@@ -1114,37 +1144,78 @@ describe("oplog/projection split and buffered OpLog", () => {
         const branchId = ClientBranch.branchIdFor(clientId);
         const access = [Model.makeTargetFilterExpr.cmp({ val: ["title", "exists", true] })];
 
+        for (const deniedWrite of [
+          'await api.createRecord({ _tag: "note", id: "blank" });',
+          'await api.editRecord("page", [{ kind: "body.replace", text: "# Allowed", with: "No heading" }]);',
+          'await api.editRecord("page", [{ kind: "body.append", markdown: "[Link](manotes://record/missing)" }]);',
+        ]) {
+          const draft = yield* branches.fork(clientId);
+
+          const denied = yield* Effect.flip(
+            runDraftScript(
+              draft,
+              `
+            await api.createRecord({ _tag: "note", id: "page" }, [
+              { kind: "body.append", markdown: "# Allowed" },
+            ]);
+            try { ${deniedWrite} } catch {}
+          `,
+              access,
+            ),
+          );
+
+          expect(denied).toBeInstanceOf(ExecuteScript.ScriptExecutionError);
+          expect(denied).toMatchObject({
+            message: expect.stringContaining("outside client access"),
+          });
+          expect(yield* repo.findHeads({ branchId })).toEqual([]);
+        }
+      }),
+    );
+  });
+
+  it("rechecks an earlier edit when removing a link hides its target", async () => {
+    await runTest(
+      Effect.gen(function* () {
+        const branches = yield* ClientBranch.Service;
+        const clientId = Model.RecordId.make("linked");
         const first = yield* branches.fork(clientId);
         yield* runDraftScript(
           first,
           `
-          await api.createRecord({ _tag: "note", id: "page" });
-          await api.editRecord("page", [{ kind: "body.append", markdown: "# Allowed" }]);
+          await api.createRecord({ _tag: "note", id: "target" });
+          await api.createRecord({ _tag: "note", id: "source" }, [
+            { kind: "body.append", markdown: "[Target](manotes://record/target)" },
+          ]);
         `,
-          access,
         );
-        const heads = yield* repo.findHeads({ branchId });
-        expect(heads).toHaveLength(1);
+        const source = Model.RecordId.make("source");
+        const expr = Model.makeTargetFilterExpr;
 
-        const second = yield* branches.fork(clientId);
+        const access = [
+          expr.or({
+            val: [
+              expr.cmp({ val: ["id", "=", source] }),
+              expr.cmp({ val: [["link", "<-", source], "exists", true] }),
+            ],
+          }),
+        ];
+
+        const draft = yield* branches.fork(clientId);
 
         const denied = yield* Effect.flip(
           runDraftScript(
-            second,
+            draft,
             `
-          await api.createRecord({ _tag: "note", id: "other" }, [
-            { kind: "body.append", markdown: "# Also allowed" },
-          ]);
-          await api.editRecord("page", [
-            { kind: "body.replace", text: "# Allowed", with: "No heading" },
-          ]);
+          await api.editRecord("target", [{ kind: "body.append", markdown: "Visible" }]);
+          const source = (await api.list()).find(r => r.id === "source");
+          await api.editRecord("source", [{ kind: "body.replace", text: source.markdown.trim(), with: "Link removed" }]);
         `,
             access,
           ),
         );
 
         expect(denied).toBeInstanceOf(ClientBranch.WriteAccessDenied);
-        expect(yield* repo.findHeads({ branchId })).toEqual(heads);
       }),
     );
   });
@@ -1424,6 +1495,7 @@ describe("oplog/projection split and buffered OpLog", () => {
 function draftLayer<R>(draft: { readonly layer: Layer.Layer<R | OpLog.Service> }) {
   // A fresh in-memory projection simulates a fork whose main checkpoint is still zero.
   return Layer.mergeAll(
+    DB.Service.layer,
     RecordRepo.Service.layer,
     Materializer.Service.layer,
     PropDef.Service.layer,
@@ -1438,6 +1510,8 @@ const runDraftScript = Effect.fnUntraced(function* (
   access: Model.TargetFilter = [],
 ) {
   const pending = yield* Effect.gen(function* () {
+    const materializer = yield* Materializer.Service;
+    yield* materializer.catchUp();
     const api = yield* ExecuteApi.makeApi(access);
     yield* ExecuteScript.run(source, "agent", api, NodeTestRuntime.unexpectedDownload);
 

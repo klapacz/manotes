@@ -3,6 +3,7 @@ import type * as Api from "@manotes/api";
 import { RecordSchema } from "./record.schema";
 import {
   Array,
+  Data,
   DateTime,
   Effect,
   flow,
@@ -22,6 +23,7 @@ import { initProseMirrorDoc, updateYFragment } from "y-prosemirror";
 import { DB } from "./db.service";
 import { OpLogWriter } from "./op-log-writer.service";
 import { OpLog } from "./op-log.service";
+import { collectBacklinkTargetIds } from "./materializer/backlink/target";
 import { Materializer } from "./materializer.service";
 import { MaterializationCheckpointRepo } from "./materialization-checkpoint.repo";
 import { RecordRepo } from "./record.repo";
@@ -59,6 +61,10 @@ export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* (
   };
 });
 
+export class AccessDenied extends Data.TaggedError("ExecuteApi.AccessDenied")<{
+  message: string;
+}> {}
+
 export type Upload = {
   readonly name: string;
   readonly filename: string;
@@ -77,6 +83,31 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (
   const attrs = yield* Attrs.Service;
   const reads = yield* makeReads(materializer.catchUp(), access);
 
+  const checkAccess = Effect.fn("ExecuteApi.checkAccess")(function* (
+    targets: readonly Model.RecordId[],
+    message: string,
+  ) {
+    if (access.length === 0) return;
+    const ids = Array.dedupe(targets);
+
+    if (!Array.isArrayNonEmpty(ids)) return;
+    const visible = yield* recordRepo.listIds({ filter: access, ids });
+
+    if (visible.length !== ids.length) return yield* new AccessDenied({ message });
+  });
+
+  const save = Effect.fn("ExecuteApi.save")(function* (
+    recordId: Model.RecordId,
+    update: { readonly payload: Uint8Array; readonly targets: readonly Model.RecordId[] },
+    write: OpLogWriter.Writer["edit"] | OpLogWriter.Writer["upload"],
+  ) {
+    // Check targets before the new backlink can make them visible.
+    yield* checkAccess(update.targets, "Link target not found or outside client access.");
+    const op = yield* write({ recordId, payload: update.payload, createdAt: yield* DateTime.now });
+    yield* materializer.materializeRecordUpTo({ recordId, upToLocalSeq: op.localSeq });
+    yield* checkAccess([recordId], "The resulting record is outside client access.");
+  });
+
   const editRecord = Effect.fn("ExecuteApi.editRecord")(function* (
     id: Model.RecordId,
     ops: readonly Api.UpdateOp[],
@@ -90,9 +121,16 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (
           recordId: id,
           upToLocalSeq: yield* log.getMaxLocalSeq().exec,
         });
-        const found = yield* recordRepo.findByIdWithBacklinks(id);
+        const found = yield* recordRepo.findByIdWithBacklinks(id, access);
 
-        if (Option.isNone(found)) return yield* Effect.fail(new Error(`Record not found: ${id}`));
+        if (Option.isNone(found)) {
+          const message = `Record not found: ${id}`;
+
+          if (access.length > 0) return yield* new AccessDenied({ message });
+
+          return yield* Effect.fail(new Error(message));
+        }
+
         const { record, backlinks } = found.value;
 
         const resolved = resolveOps(ops);
@@ -109,12 +147,7 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (
         // Body no-ops are skipped; requested attr operations produce an update.
         if (update === null) return;
 
-        const createdAt = yield* DateTime.now;
-        const edit = yield* writer.edit({ recordId: id, payload: update, createdAt });
-
-        // Reuse production derivation for body, attrs, and backlinks.
-        // The next editRecord call sees this update even before Markdown is written.
-        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: edit.localSeq });
+        yield* save(id, update, writer.edit);
       }),
     );
   });
@@ -148,11 +181,8 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (
           attr: resolved.attr,
         });
 
-        const input = { recordId: id, payload: update, createdAt: yield* DateTime.now };
         const write = Predicate.isTagged(init, "file") ? writer.upload : writer.edit;
-        const op = yield* write(input);
-
-        yield* materializer.materializeRecordUpTo({ recordId: id, upToLocalSeq: op.localSeq });
+        yield* save(id, update, write);
 
         return id;
       }),
@@ -363,7 +393,16 @@ const createInitialUpdate = Effect.fn("ExecuteApi.createInitialUpdate")(function
     yield* applyAttrOp({ doc: yDoc, recordId: opts.recordId, op });
   }
 
-  return Y.encodeStateAsUpdate(yDoc);
+  const defaultValue = Predicate.isTagged(opts.init, "prop") ? opts.init.prop_default : undefined;
+
+  return {
+    payload: Y.encodeStateAsUpdate(yDoc),
+    targets: [
+      ...collectBacklinkTargetIds(jsonFromNode(doc)),
+      ...linkValues(opts.attr),
+      ...(Predicate.isTagged(defaultValue, "link") ? [defaultValue.val] : []),
+    ],
+  };
 }, Effect.scoped);
 
 function createInitialDocument(opts: {
@@ -395,8 +434,7 @@ const createUpdate = Effect.fn("ExecuteApi.createUpdate")(function* (opts: {
 }) {
   if (opts.body.length === 0 && opts.attr.length === 0) return null;
 
-  // Only encoded bytes leave this scope; the private Yjs document is destroyed
-  // before the caller persists any edits, including when editing fails.
+  // Destroy the private document before persisting any edits.
   const yDoc = yield* Effect.acquireRelease(
     Effect.sync(() => new Y.Doc()),
     (yDoc) => Effect.sync(() => yDoc.destroy()),
@@ -428,7 +466,27 @@ const createUpdate = Effect.fn("ExecuteApi.createUpdate")(function* (opts: {
     yield* applyAttrOp({ doc: yDoc, recordId: opts.recordId, op });
   }
 
-  return Y.encodeStateAsUpdate(yDoc, stateVector);
+  // Access applies to new target IDs. Repeating an existing link to a hidden
+  // record is allowed because it creates no new backlink relationship.
+  const added = bodyChanged
+    ? Array.difference(
+        collectBacklinkTargetIds(jsonFromNode(updated)),
+        collectBacklinkTargetIds(jsonFromNode(doc)),
+      )
+    : [];
+
+  return {
+    payload: Y.encodeStateAsUpdate(yDoc, stateVector),
+    targets: [...added, ...linkValues(opts.attr)],
+  };
 }, Effect.scoped);
+
+function linkValues(ops: readonly Api.AttrOp[]) {
+  return Array.flatMap(ops, (op) => {
+    if (op.kind !== "prop.set" && op.kind !== "prop_default.set") return [];
+
+    return Predicate.isTagged(op.value, "link") ? [op.value.val] : [];
+  });
+}
 
 export * as ExecuteApi from "./execute-api.ts";

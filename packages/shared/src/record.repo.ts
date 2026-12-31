@@ -96,9 +96,14 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
 
     const findById = Effect.fn("RecordRepo.findById")(function* (
       id: Model.RecordId,
+      filter: Model.Filter = [],
     ): Effect.fn.Return<Option.Option<Record>, QueryError> {
       return yield* db.find(
-        recordSelect.pipe(Query.from(Tables.records), Query.where(Query.eq(Tables.records.id, id))),
+        recordSelect.pipe(
+          Query.from(Tables.records),
+          Query.where(Query.eq(Tables.records.id, id)),
+          Query.where(RecordFilter.filterPredicate(filter)),
+        ),
       );
     });
 
@@ -121,7 +126,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
     // Previews of outgoing [[link]] targets prime the record cache. They are optional:
     // a failed preview query must not prevent loading the record itself.
     const findOutgoingBacklinkPreviews = Effect.fn("RecordRepo.findOutgoingBacklinkPreviews")(
-      function* (id: Model.RecordId) {
+      function* (id: Model.RecordId, filter: Model.Filter = []) {
         return yield* db
           .query(
             previewSelect.pipe(
@@ -131,6 +136,7 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
                 Query.eq(Tables.records.id, Tables.backlinks.targetId),
               ),
               Query.where(Query.eq(Tables.backlinks.sourceId, id)),
+              Query.where(RecordFilter.filterPredicate(filter)),
             ),
           )
           .pipe(Effect.orElseSucceed(() => []));
@@ -139,10 +145,11 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
 
     const findByIdWithBacklinks = Effect.fn("RecordRepo.findByIdWithBacklinks")(function* (
       id: Model.RecordId,
+      filter: Model.Filter,
     ) {
       return yield* Effect.zipWith(
-        findById(id),
-        findOutgoingBacklinkPreviews(id),
+        findById(id, filter),
+        findOutgoingBacklinkPreviews(id, filter),
         (record, backlinks) => {
           return record.pipe(
             Option.flatMap((record) => Option.some<RecordWithBacklinks>({ record, backlinks })),

@@ -56,6 +56,9 @@ By default, `--target client` sees main plus this client's unmerged edits. Use
 Each read sees the current main state, so a merge can become visible between calls.
 
 On the client branch, await related writes in one script.
+Only edit records you can read. New Markdown links and link property values must point to records you can already read.
+Each createRecord or editRecord call must leave the record within Access. For pages-only access, include the H1 in createRecord.
+An access violation ends the run and discards all its writes, even inside try/catch. Manotes checks all changed records again before saving.
 Success saves them together on the client branch. In your reply, say the changes are **pending in Review** until merged.
 An uncaught script error discards every write from that run. Earlier successful runs remain.
 After a timeout or disconnect, check the records before retrying. The script may have succeeded.

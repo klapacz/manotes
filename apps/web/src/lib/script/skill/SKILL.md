@@ -31,6 +31,10 @@ Write plain JavaScript with top-level `await` to a file (e.g. `/tmp/script.js`),
 Scripts cannot import modules or access the filesystem, network, or Node globals.
 Each run sees the latest main snapshot plus this client's unmerged edits. A successful run saves all its writes together on the client's branch for review. A failed run leaves earlier work intact. Describe successful edits as pending review until merged into main.
 
+Only edit records you can read. New Markdown links and link property values must point to records you can already read.
+Each createRecord or editRecord call must leave the record within Access. For pages-only access, include the H1 in createRecord.
+An access violation ends the run and discards all its writes, even inside try/catch. Manotes checks all changed records again before saving.
+
 ## File records
 
 Find files with `await api.list({ filter: [{ _tag: "cmp", val: ["_tag", "=", "file"] }] })`.

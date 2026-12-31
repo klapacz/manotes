@@ -71,8 +71,19 @@ Links to records outside Access keep their IDs but omit their titles.
 
 Filters and validation still use the full graph. For example, an agent that knows
 a hidden record's ID can find visible notes linked from it. A property comparison
-can also match a default from a hidden definition. Access does not restrict
-creation or editing. Changes still go to Review.
+can also match a default from a hidden definition.
+
+An agent can edit only records it can read at the time of the call. New Markdown
+links and link property values, including defaults, must point to records the
+agent can read before the write. Existing links to hidden records can stay.
+
+Each create or edit must leave the record within Access. For example, an agent
+with access to pages must include an H1 when creating a note. An access violation
+ends the run and discards all its writes, even inside `try/catch`.
+
+Before saving to the client branch for Review, Manotes checks every changed
+record again, including uploads. If any record falls outside Access or the
+script fails, Manotes discards the run's writes. Earlier runs remain intact.
 
 ## Contributing
 
