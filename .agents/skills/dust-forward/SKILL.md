@@ -53,3 +53,5 @@ Pass `--yes` so `alchemy deploy` skips its interactive confirmation prompt (whic
 ## Task follow-up
 
 After a successful push and any requested deployment, suggest closing the tasks completed by this change. Link them by title. Follow [manotes-tasks](../manotes-tasks/SKILL.md#during-review-and-at-close) to review deferred notes and wait for Kornel's confirmation before marking tasks Done.
+
+Look back at Kornel's review comments in tuicr and the thread. Suggest a few short edits to the [Manotes workflow](../manotes-workflow/SKILL.md) that would prevent the same feedback next time. Give the proposed wording and the comment behind it. Skip one-off decisions and guidance already covered. If nothing applies, omit the suggestions.
