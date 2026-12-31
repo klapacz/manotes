@@ -150,14 +150,12 @@ function PaneActions(props: PaneActionsProps) {
   const navigate = route.useNavigate();
   const fnode = Focus.useNode();
   const hasOtherPanes = () => ctx.stack().length > 1;
-  const canClose = () => hasOtherPanes() || !PaneSchema.Pane.guards.stream(ctx.pane());
   const closeOtherPanes = () => void navigate(PaneCtx.linkOptions(ctx, PaneCursor.closeOthers));
   const closePane = () => void navigate(PaneCtx.linkOptions(ctx, PaneCursor.close));
 
   fnode.registerShortcuts([
     {
       key: [["X"]],
-      enabled: canClose,
       handler: () => {
         closePane();
 
@@ -229,7 +227,6 @@ function PaneActions(props: PaneActionsProps) {
         title="Close pane (X)"
         aria-label="Close pane"
         {...toolbarButton}
-        disabled={!canClose()}
         onClick={closePane}
       >
         <XIcon />
