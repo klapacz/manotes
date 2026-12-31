@@ -255,7 +255,7 @@ describe("ExecuteScript.run", () => {
         prop_type: "bool",
         prop_default: Model.PropValue.cases.bool.make({ val: false }),
       },
-    ] as const;
+    ] satisfies Model.PropDef[];
 
     api.listProps.mockReturnValue(Effect.succeed(definitions));
     const output: unknown[] = [];

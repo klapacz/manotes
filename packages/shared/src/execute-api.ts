@@ -1,7 +1,18 @@
 import * as Model from "@manotes/model";
 import type * as Api from "@manotes/api";
 import { RecordSchema } from "./record.schema";
-import { Array, DateTime, Effect, Match, Option, Predicate, Record, Result, Schema } from "effect";
+import {
+  Array,
+  DateTime,
+  Effect,
+  flow,
+  Match,
+  Option,
+  Predicate,
+  Record,
+  Result,
+  Schema,
+} from "effect";
 import { ProsemirrorMaterializer } from "./prosemirror-materializer.utils";
 import { FileName } from "./record/file-name";
 import { jsonFromNode } from "prosekit/core";
@@ -24,18 +35,7 @@ import { RuleRecord } from "./rule-record.service";
 import { Attrs } from "./attrs.service";
 import { ExecuteProps } from "./execute-props";
 
-export type HostApi = {
-  readonly list: (options?: Api.ListOpts) => Effect.Effect<readonly Api.Record[], unknown>;
-  readonly listProps: () => Effect.Effect<readonly Model.PropDef[], unknown>;
-  readonly editRecord: (
-    id: Model.RecordId,
-    ops: readonly Api.UpdateOp[],
-  ) => Effect.Effect<void, unknown>;
-  readonly createRecord: (
-    init: Api.CreateInit,
-    ops: readonly Api.CreateOp[],
-  ) => Effect.Effect<Model.RecordId, unknown>;
-};
+export type HostApi = Effect.Success<ReturnType<typeof makeMainApi | typeof makeApi>>;
 
 export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* (
   access: Model.TargetFilter = [],
@@ -56,7 +56,7 @@ export const makeMainApi = Effect.fn("ExecuteApi.makeMainApi")(function* (
     ...reads,
     editRecord: rejectWrite,
     createRecord: rejectWrite,
-  } satisfies HostApi;
+  };
 });
 
 export type Upload = {
@@ -159,13 +159,13 @@ export const makeApi = Effect.fn("ExecuteApi.makeApi")(function* (
     );
   });
 
+  const provideAttrs = Effect.provideService(Attrs.Service, attrs);
+
   return {
     ...reads,
-    editRecord: (id, ops) => editRecord(id, ops).pipe(Effect.provideService(Attrs.Service, attrs)),
-    createRecord: (init, ops) => {
-      return createRecord(init, ops).pipe(Effect.provideService(Attrs.Service, attrs));
-    },
-  } satisfies HostApi;
+    editRecord: flow(editRecord, provideAttrs),
+    createRecord: flow(createRecord, provideAttrs),
+  };
 });
 
 const makeReads = Effect.fnUntraced(function* <E>(

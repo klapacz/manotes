@@ -14,10 +14,12 @@ export class ScriptExecutionError extends Data.TaggedError("ExecuteScript.Script
 
 type DownloadFile<E> = (id: Model.RecordId, path: string) => Effect.Effect<void, E>;
 
-export const run = Effect.fn("ExecuteScript.run")(function* <
-  ApiImpl extends HostApi,
-  DownloadError,
->(source: string, scriptPath: string, api: ApiImpl, downloadFile: DownloadFile<DownloadError>) {
+export const run = Effect.fn("ExecuteScript.run")(function* <DownloadError>(
+  source: string,
+  scriptPath: string,
+  api: HostApi,
+  downloadFile: DownloadFile<DownloadError>,
+) {
   // Psychoscript interrupts unfinished calls. Wait for their transaction finalizers
   // before the caller publishes writes or closes the database.
   const pending = yield* FiberSet.make();
