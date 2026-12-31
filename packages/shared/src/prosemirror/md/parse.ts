@@ -14,8 +14,6 @@ export function parse(markdown: string, schema: Schema = RECORD_SCHEMA): Node {
     "table",
   ]);
 
-  defineEmptyParagraphRule(tokenizer);
-
   // Runs inside parser.parse(), after markdown-it has produced inline tokens
   // but before MarkdownParser turns any tokens into ProseMirror nodes.
   tokenizer.core.ruler.after("inline", "app-schema", ({ tokens }) => {
@@ -76,44 +74,6 @@ export function parse(markdown: string, schema: Schema = RECORD_SCHEMA): Node {
 
   // Number the finished tree by sibling position, ignoring source starts/restarts.
   return numberOrderedLists(doc);
-}
-
-// This reserved comment transports an empty block without enabling arbitrary HTML.
-function defineEmptyParagraphRule(tokenizer: MarkdownIt): void {
-  tokenizer.block.ruler.before(
-    "paragraph",
-    "empty_paragraph",
-    (state, startLine, _endLine, silent) => {
-      const indent = state.sCount[startLine];
-      const begin = state.bMarks[startLine];
-      const shift = state.tShift[startLine];
-      const end = state.eMarks[startLine];
-
-      if (indent === undefined || begin === undefined || shift === undefined || end === undefined) {
-        return false;
-      }
-
-      if (indent - state.blkIndent >= 4) return false;
-      const line = state.src.slice(begin + shift, end).trimEnd();
-      const marker = "<!-- manotes:empty-paragraph -->";
-      const task = state.parentType === "list" ? (/^(\[[ xX]\] )/.exec(line)?.[0] ?? "") : "";
-
-      if (line.slice(task.length) !== marker) return false;
-
-      if (silent) return true;
-      const open = state.push("paragraph_open", "p", 1);
-      open.map = [startLine, startLine + 1];
-      const inline = state.push("inline", "", 0);
-      inline.content = task;
-      inline.children = [];
-      inline.map = open.map;
-      state.push("paragraph_close", "p", -1);
-      state.line = startLine + 1;
-
-      return true;
-    },
-    { alt: ["paragraph", "reference", "blockquote", "list"] },
-  );
 }
 
 // Markdown has list wrappers; the app has one list node per item. Keep a

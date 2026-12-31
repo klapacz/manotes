@@ -192,14 +192,12 @@ describe("EditDocument.apply", () => {
     expect(edited.child(1).textContent).toContain("changed");
     expect(MdParse.parse(MdSerialize.serialize(edited)).eq(edited)).toBe(true);
   });
-  it("preserves empty paragraphs inside and outside a replaced Markdown range", () => {
+  it("collapses empty paragraphs only inside the replaced Markdown range", () => {
     const doc = RECORD_SCHEMA.node("doc", null, [
       RECORD_SCHEMA.node("paragraph", null, RECORD_SCHEMA.text("before")),
       RECORD_SCHEMA.node("paragraph"),
       RECORD_SCHEMA.node("paragraph", null, RECORD_SCHEMA.text("after")),
     ]);
-
-    expect(MdParse.parse(MdSerialize.serialize(doc)).eq(doc)).toBe(true);
 
     const untouched = EditDocument.apply(doc, [
       { kind: "body.replace", text: "before", with: "changed" },
@@ -212,27 +210,8 @@ describe("EditDocument.apply", () => {
       { kind: "body.replace", text: markdown, with: markdown.replace("before", "changed") },
     ]);
 
-    expect(edited.childCount).toBe(3);
+    expect(edited.eq(MdParse.parse("changed\n\nafter"))).toBe(true);
     expect(doc.childCount).toBe(3);
-  });
-  it("replaces a selected empty paragraph with Markdown", () => {
-    const doc = MdParse.parse(
-      "before\n\n<!-- manotes:empty-paragraph -->\n\n<!-- manotes:empty-paragraph -->\n\nafter",
-    );
-
-    const edited = EditDocument.apply(doc, [
-      {
-        kind: "body.replace",
-        text: "<!-- manotes:empty-paragraph -->",
-        with: "**filled**",
-        occurrence: 1,
-      },
-    ]);
-
-    expect(edited.child(0)).toBe(doc.child(0));
-    expect(edited.child(1)).toBe(doc.child(1));
-    expect(edited.child(2).eq(MdParse.parse("**filled**").child(0))).toBe(true);
-    expect(edited.child(3)).toBe(doc.child(3));
   });
   it("keeps nested code and following backlinks when replacing a parent item", () => {
     const doc = MdParse.parse(

@@ -66,10 +66,10 @@ function createSerializer(options: Options): MarkdownSerializer {
       // Delegate ordinary blocks, inline formatting, and escaping to the library.
       // Unmapped nodes and marks keep its default strict behavior and throw.
       paragraph(state, node) {
-        if (node.content.size === 0) {
-          state.write("<!-- manotes:empty-paragraph -->");
-          state.closeBlock(node);
-        } else if (
+        // Closing an empty block would separate a list marker from its first line of text.
+        if (node.content.size === 0) return;
+
+        if (
           node.childCount === 1 &&
           node.firstChild?.isText &&
           node.firstChild.marks.length === 0 &&
@@ -80,11 +80,11 @@ function createSerializer(options: Options): MarkdownSerializer {
             Array.from(node.textContent, (char) => `&#${char.codePointAt(0)};`).join(""),
             false,
           );
-          state.closeBlock(node);
         } else {
           state.renderInline(node);
-          state.closeBlock(node);
         }
+
+        state.closeBlock(node);
       },
       heading: requireSerializer(nodes, "heading"),
       blockquote: requireSerializer(nodes, "blockquote"),
@@ -114,7 +114,7 @@ function createSerializer(options: Options): MarkdownSerializer {
         node.forEach((row, _, index) => {
           const cells: string[] = [];
           row.forEach((cell) => {
-            const markdown = cell.firstChild?.content.size === 0 ? "" : serializer.serialize(cell);
+            const markdown = serializer.serialize(cell);
             cells.push(markdown.replaceAll("|", "\\|"));
           });
           rows.push(`| ${cells.join(" | ")} |`);

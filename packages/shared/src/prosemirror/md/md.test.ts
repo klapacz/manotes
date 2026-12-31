@@ -286,7 +286,7 @@ describe("app Markdown conversion", () => {
     });
   });
 
-  it("preserves leading, trailing, consecutive, and nested empty paragraphs", () => {
+  it("exports empty paragraphs as blank lines and keeps nested content", () => {
     const empty = RECORD_SCHEMA.node("paragraph");
     const text = RECORD_SCHEMA.node("paragraph", null, RECORD_SCHEMA.text("text"));
 
@@ -304,21 +304,20 @@ describe("app Markdown conversion", () => {
     ]);
 
     const { markdown, blocks } = MdSerialize.withBlockSpans(doc);
-    expect(markdown).toContain("<!-- manotes:empty-paragraph -->");
-    expect(MdParse.parse(markdown).toJSON()).toEqual(doc.toJSON());
-    blocks.forEach((block, index) => {
-      expect(
-        MdParse.parse(markdown.slice(block.mdFrom, block.mdTo)).firstChild!.eq(doc.child(index)),
-      ).toBe(true);
-    });
-    expect(
-      MdParse.parse(MdSerialize.serialize(RECORD_SCHEMA.node("doc", null, [empty, empty])))
-        .childCount,
-    ).toBe(2);
+    const parts = blocks.map(({ mdFrom, mdTo }) => markdown.slice(mdFrom, mdTo));
+    expect(parts.slice(0, 5)).toEqual(["\n", "\n\n", "\ntext\n", "\n\n", "\n\n"]);
+    expect(parts.at(-1)).toBe("\n\n");
+    const parsed = MdParse.parse(markdown);
+    expect(parsed.childCount).toBe(5);
+    expect(parsed.textContent).toBe("text".repeat(5));
+    expect(parsed.child(1).type.name).toBe("blockquote");
+    expect(parsed.child(2).attrs.kind).toBe("toggle");
+    expect(parsed.child(3).attrs).toMatchObject({ kind: "task", checked: true });
+    expect(parsed.child(4).attrs.kind).toBe("ordered");
   });
 
-  it("keeps the reserved marker literal in text, code, and table cells", () => {
-    const marker = "<!-- manotes:empty-paragraph -->";
+  it("keeps HTML comments literal in text, code, and table cells", () => {
+    const marker = "<!-- comment -->";
     const paragraph = RECORD_SCHEMA.node("paragraph", null, RECORD_SCHEMA.text(marker));
     const code = RECORD_SCHEMA.node("codeBlock", null, RECORD_SCHEMA.text(marker));
     const cell = (type: string) => RECORD_SCHEMA.node(type, null, paragraph);
@@ -330,7 +329,7 @@ describe("app Markdown conversion", () => {
 
     const doc = RECORD_SCHEMA.node("doc", null, [paragraph, code, table]);
     const markdown = MdSerialize.serialize(doc);
-    expect(markdown).toContain("\\<!-- manotes:empty-paragraph -->");
+    expect(markdown).toContain("\\<!-- comment -->");
     expect(MdParse.parse(markdown).eq(doc)).toBe(true);
   });
 

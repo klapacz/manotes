@@ -468,7 +468,7 @@ function expectBlankPayload(payload: Uint8Array<ArrayBufferLike>): void {
     expect(content).toEqual({ type: "doc", content: [{ type: "paragraph" }] });
     const doc = RECORD_SCHEMA.nodeFromJSON(content);
     doc.check();
-    expect(MdSerialize.serialize(doc)).toBe("<!-- manotes:empty-paragraph -->\n");
+    expect(MdSerialize.serialize(doc)).toBe("\n");
   } finally {
     yDoc.destroy();
   }
