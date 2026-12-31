@@ -72,7 +72,7 @@ export function Header(props: {
   };
 
   return (
-    <div class="px-4 pb-3 pane:px-0">
+    <div class="px-6 py-3 @max-[29rem]/pane:px-3">
       <Alert
         variant={definition() && modified() ? "warning" : "default"}
         class="flex flex-wrap items-center gap-2 px-3 py-2"

@@ -17,7 +17,7 @@ export function useRecord(recordId: Accessor<Model.RecordId>) {
 
 export function Root(props: ParentProps<{ modified: boolean }>) {
   return (
-    <div class="px-4 pb-3 pane:px-0">
+    <div class="px-6 py-3 @max-[29rem]/pane:px-3">
       <Alert
         variant={props.modified ? "warning" : "default"}
         class="flex flex-wrap items-center gap-2 px-3 py-2"
