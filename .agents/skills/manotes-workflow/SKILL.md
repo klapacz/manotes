@@ -16,6 +16,7 @@ description: Kornel's personal Manotes development and guided review workflow. U
 
 ## Design
 
+- We make breaking changes. Don't add backward compatibility unless Kornel explicitly asks for it.
 - Never introduce a restriction, validation or fallback unless it follows from an explicit requirement or an existing invariant.
 - Always derive data from its source. If deriving it is prohibitively expensive, discuss the tradeoff before persisting it.
 - Never split a reactive read into a notification and a separate fetch.

@@ -70,15 +70,20 @@ function normalizeToInput(value: PaneSchema.PaneInput | PaneSchema.Pane) {
     Match.tag("recordings", () => PaneSchema.make.recordings({})),
     Match.tag("record", ({ id }) => PaneSchema.make.record({ id })),
     Match.tag("revisions", ({ id }) => PaneSchema.make.revisions({ id })),
-    Match.tag("stream", (pane) => ({
-      ...PaneSchema.make.stream({}),
-      filter: pane.filter ?? [],
-      stream: pane.stream ?? PaneSchema.independent,
-      source: pane.source ?? null,
-      sort: pane.sort ?? StreamSettings.defaultDisplay.sort,
-    })),
+    Match.tag("preset", (pane) => PaneSchema.make.preset({ id: pane.id, ...streamSettings(pane) })),
+    Match.tag("system", (pane) => PaneSchema.make.system({ id: pane.id, ...streamSettings(pane) })),
+    Match.tag("stream", (pane) => {
+      return PaneSchema.make.stream({ source: pane.source, ...streamSettings(pane) });
+    }),
     Match.exhaustive,
   );
+}
+
+function streamSettings(pane: typeof PaneSchema.StreamSettings.Encoded) {
+  return {
+    filter: pane.filter ?? [],
+    sort: pane.sort ?? StreamSettings.defaultDisplay.sort,
+  };
 }
 
 const throughCurrent = (cursor: Cursor): InputStack => {

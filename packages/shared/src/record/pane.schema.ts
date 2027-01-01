@@ -36,15 +36,7 @@ export const SystemId = Schema.Literals([
   "clients",
 ]);
 
-export const Stream = Schema.TaggedUnion({
-  preset: { id: Model.RecordId },
-  system: { id: SystemId },
-  stream: {},
-});
-
-export type Stream = typeof Stream.Type;
-
-export const independent = Stream.cases.stream.make({});
+const streamFields = { paneId: PaneId, ...StreamSettings.fields };
 
 export const Pane = Schema.TaggedUnion({
   branches: { paneId: PaneId },
@@ -58,22 +50,18 @@ export const Pane = Schema.TaggedUnion({
     paneId: PaneId,
     id: Model.RecordId,
   },
-  stream: {
-    paneId: PaneId,
-    ...StreamSettings.fields,
-    stream: Stream.pipe(
-      Schema.withDecodingDefaultKey(Effect.succeed(independent)),
-      Schema.withConstructorDefault(Effect.succeed(independent)),
-    ),
-    source: Schema.optional(Source),
-  },
+  preset: { ...streamFields, id: Model.RecordId },
+  system: { ...streamFields, id: SystemId },
+  stream: { ...streamFields, source: Schema.optional(Source) },
 });
 
 export type Pane = typeof Pane.Type;
 
 export type PaneInput = typeof Pane.Encoded;
 
-export type PaneStream = typeof Pane.cases.stream.Type;
+export const isStream = Pane.isAnyOf(["stream", "preset", "system"]);
+
+export type PaneStream = Extract<Pane, { _tag: "stream" | "preset" | "system" }>;
 
 export type PaneRecord = typeof Pane.cases.record.Type;
 

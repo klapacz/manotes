@@ -175,7 +175,7 @@ function PaneActions(props: PaneActionsProps) {
 
   return (
     <div class="ml-auto flex items-center gap-1 @max-[42rem]/pane:gap-0.5 @max-[29rem]/pane:gap-0">
-      <Show when={PaneSchema.Pane.guards.stream(ctx.pane())}>
+      <Show when={PaneSchema.isStream(ctx.pane())}>
         <PaneActionDivider />
       </Show>
       <Show when={props.onCreate}>
@@ -191,7 +191,7 @@ function PaneActions(props: PaneActionsProps) {
           </Button>
         )}
       </Show>
-      <Show when={props.onCreate && PaneSchema.Pane.guards.stream(ctx.pane())}>
+      <Show when={props.onCreate && PaneSchema.isStream(ctx.pane())}>
         <FileRecord.UploadButton />
       </Show>
       <Show when={props.record}>
@@ -347,7 +347,7 @@ export function RecordActions(props: { record: RecordRepo.Meta }) {
     },
   ]);
 
-  const inStream = () => PaneSchema.Pane.guards.stream(ctx.pane());
+  const inStream = () => PaneSchema.isStream(ctx.pane());
 
   return (
     <div

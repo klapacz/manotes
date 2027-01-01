@@ -66,27 +66,19 @@ describe("PaneCursor.inputMatches", () => {
   });
 
   it("distinguishes preset IDs from each other and independent streams", () => {
-    const input = PaneSchema.make.stream({ stream: PaneSchema.Stream.cases.preset.make({ id }) });
+    const input = PaneSchema.make.preset({ id });
     const pane = decodePane(input);
     expect(PaneCursor.inputMatches(input)(pane)).toBe(true);
     expect(PaneCursor.inputMatches(PaneSchema.make.stream({}))(pane)).toBe(false);
     expect(
-      PaneCursor.inputMatches(
-        PaneSchema.make.stream({
-          stream: PaneSchema.Stream.cases.preset.make({ id: Model.RecordId.make("other") }),
-        }),
-      )(pane),
+      PaneCursor.inputMatches(PaneSchema.make.preset({ id: Model.RecordId.make("other") }))(pane),
     ).toBe(false);
   });
 
   it("distinguishes a preset from a system stream with the same ID", () => {
-    const system = PaneSchema.make.stream({
-      stream: PaneSchema.Stream.cases.system.make({ id: "files" }),
-    });
+    const system = PaneSchema.make.system({ id: "files" });
 
-    const preset = PaneSchema.make.stream({
-      stream: PaneSchema.Stream.cases.preset.make({ id: Model.RecordId.make("files") }),
-    });
+    const preset = PaneSchema.make.preset({ id: Model.RecordId.make("files") });
 
     expect(PaneCursor.inputMatches(preset)(decodePane(system))).toBe(false);
   });

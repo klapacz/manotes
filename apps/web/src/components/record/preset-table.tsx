@@ -21,10 +21,6 @@ export function useView(preset: Accessor<StreamSwitch.Stream | undefined>) {
 
   // Memoize the script separately so changes to other presets do not restart the query and sandbox.
   const script = createMemo(() => {
-    const current = pane();
-
-    if (current.source) return;
-
     const choice = preset();
 
     return choice?._tag === "preset" ? choice.script : undefined;

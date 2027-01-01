@@ -29,13 +29,9 @@ export const Route = createFileRoute("/$graph/")({
 
     const preset = Option.getOrUndefined(PresetRecordRepo.findDefault(presets));
 
-    const stream = PaneSchema.make.stream({
-      ...StreamSettings.defaultDisplay,
-      stream: preset
-        ? PaneSchema.Stream.cases.preset.make({ id: preset.id })
-        : PaneSchema.Stream.cases.system.make({ id: "documents" }),
-      filter: [],
-    });
+    const stream = preset
+      ? PaneSchema.make.preset({ id: preset.id, ...StreamSettings.defaultDisplay, filter: [] })
+      : PaneSchema.make.system({ id: "documents", ...StreamSettings.defaultDisplay, filter: [] });
 
     throw redirect({
       to: "/$graph",

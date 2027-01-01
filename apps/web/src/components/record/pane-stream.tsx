@@ -36,7 +36,7 @@ export function PaneStream(props: ComponentProps<"section">) {
   const pane = PaneCtx.useStream();
   const presets = usePresets();
 
-  const preset = createMemo(() => StreamSwitch.choiceFor(pane().stream, presets()), {
+  const preset = createMemo(() => StreamSwitch.choiceFor(pane(), presets()), {
     equals: Equal.equals,
   });
 
@@ -44,7 +44,7 @@ export function PaneStream(props: ComponentProps<"section">) {
 
   return (
     <Show
-      when={PaneSchema.Stream.guards.stream(pane().stream) || preset()}
+      when={PaneSchema.Pane.guards.stream(pane()) || preset()}
       fallback={
         <PaneShell ref={props.ref}>
           <PaneEmptyState>Preset unavailable.</PaneEmptyState>

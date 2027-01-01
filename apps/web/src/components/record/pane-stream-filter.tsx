@@ -40,10 +40,16 @@ export function PaneStreamFilter(props: {
   const fid = Focus.useId();
   const [menu, setMenu] = createSignal<FilterMenu>({ open: false });
 
-  const targetOnly = () => {
-    const source = pane().source;
+  const source = () => {
+    const current = pane();
 
-    return source !== undefined && !PaneSchema.Source.guards.preset(source);
+    if (PaneSchema.Pane.guards.stream(current)) return current.source;
+  };
+
+  const targetOnly = () => {
+    const current = source();
+
+    return current !== undefined && !PaneSchema.Source.guards.preset(current);
   };
 
   const detach = () => {
@@ -53,7 +59,6 @@ export function PaneStreamFilter(props: {
         PaneCursor.updateCurrent(() => {
           return PaneSchema.make.stream({
             paneId: pane().paneId,
-            stream: PaneSchema.independent,
             sort: pane().sort,
             view: pane().view,
             filter: StreamSwitch.filter(pane().filter, props.preset),
@@ -148,7 +153,7 @@ export function PaneStreamFilter(props: {
             </HorizontalScroll>
           </PaneHeader>
           {filters}
-          <Show when={pane().source}>
+          <Show when={source()}>
             {(source) => (
               <MatchTag
                 when={source()}

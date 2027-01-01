@@ -70,7 +70,7 @@ export function useStream(): Accessor<PaneSchema.PaneStream> {
   return createMemo(() => {
     const current = pane();
 
-    if (!PaneSchema.Pane.guards.stream(current)) throw new Error("Current pane is not a stream");
+    if (!PaneSchema.isStream(current)) throw new Error("Current pane is not a stream");
 
     return current;
   });

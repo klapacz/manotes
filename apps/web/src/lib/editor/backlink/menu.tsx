@@ -1,5 +1,5 @@
 import * as Model from "@manotes/model";
-import { Effect, Exit, flow, Stream, Array, Struct } from "effect";
+import { Effect, Exit, flow, Stream, Array, Struct, Match } from "effect";
 import { useEditor } from "@manotes/prosekit-solid";
 import {
   AutocompleteEmpty,
@@ -248,21 +248,19 @@ export function StreamRefMenu() {
   const panes = createMemo(() => {
     if (!isOpen()) return [];
 
-    return ctx.stack().flatMap<PaneSchema.PaneRecord | PaneSchema.PaneStream>(
-      PaneSchema.Pane.matchOrElse(
-        {
-          record: (pane) => [pane],
-          stream: (pane) => {
-            if (PaneSchema.Stream.guards.stream(pane.stream)) return [pane];
+    return ctx.stack().flatMap<PaneSchema.PaneRecord | PaneSchema.PaneStream>((pane) => {
+      return Match.value(pane).pipe(
+        Match.tag("record", "stream", (current) => [current]),
+        Match.tag("preset", "system", (current) => {
+          const preset = StreamSwitch.choiceFor(current, presets());
 
-            const preset = StreamSwitch.choiceFor(pane.stream, presets());
+          if (!preset) return [];
 
-            return preset ? [{ ...pane, filter: StreamSwitch.filter(pane.filter, preset) }] : [];
-          },
-        },
-        () => [],
-      ),
-    );
+          return [{ ...current, filter: StreamSwitch.filter(current.filter, preset) }];
+        }),
+        Match.orElse(() => []),
+      );
+    });
   });
 
   const onSelect = (pane: PaneSchema.PaneRecord | PaneSchema.PaneStream) => {

@@ -66,6 +66,8 @@ export function Pane(props: { ref: (element: HTMLElement) => void }) {
             <PaneBranchReview ref={props.ref} clientId={review().clientId} />
           ),
           recordings: () => <PaneRecordings.Root ref={props.ref} />,
+          preset: () => <PaneStream ref={props.ref} />,
+          system: () => <PaneStream ref={props.ref} />,
           stream: () => <PaneStream ref={props.ref} />,
           record: () => <PaneRecord ref={props.ref} />,
           revisions: () => <PaneRevisions.Root ref={props.ref} />,

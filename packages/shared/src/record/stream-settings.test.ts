@@ -16,7 +16,6 @@ describe("canonical stream settings", () => {
     const decode = Schema.decodeUnknownSync(PaneSchema.Pane);
     expect(decode(PaneSchema.make.stream({}))).toMatchObject({
       ...StreamSettings.defaultDisplay,
-      stream: PaneSchema.independent,
       filter: [],
     });
     expect(decode(PaneSchema.make.stream({ filter: [] }))).toMatchObject({ filter: [] });
@@ -31,19 +30,32 @@ describe("canonical stream settings", () => {
 
     const input = {
       panes: [
-        PaneSchema.make.stream({ stream: PaneSchema.Stream.cases.system.make({ id: "files" }) }),
-        PaneSchema.make.stream({
-          stream: PaneSchema.Stream.cases.preset.make({ id: Model.RecordId.make("files") }),
-        }),
-        PaneSchema.make.stream({ stream: PaneSchema.independent }),
+        PaneSchema.make.system({ id: "files" }),
+        PaneSchema.make.preset({ id: Model.RecordId.make("files") }),
+        PaneSchema.make.stream({}),
       ],
     };
 
     const search = Schema.decodeUnknownSync(RecordSearch.Schema)(input);
     expect(Schema.decodeSync(codec)(Schema.encodeSync(codec)(search))).toEqual(search);
-    expect(
-      search.panes?.map((pane) => PaneSchema.Pane.guards.stream(pane) && pane.stream._tag),
-    ).toEqual(["system", "preset", "stream"]);
+    expect(search.panes?.map((pane) => pane._tag)).toEqual(["system", "preset", "stream"]);
+  });
+
+  it("keeps source only on independent streams", () => {
+    const source = PaneSchema.Source.cases.preset.make({ id: parent });
+    const pane = PaneSchema.make.stream({ source, filter: [Filters.aliases.unarchived.make()] });
+
+    const search = Schema.decodeUnknownSync(RecordSearch.Schema)({
+      panes: [
+        { ...PaneSchema.make.preset({ id: parent }), source },
+        { ...PaneSchema.make.system({ id: "files" }), source },
+        pane,
+      ],
+    });
+
+    expect(search.panes?.[0]).not.toHaveProperty("source");
+    expect(search.panes?.[1]).not.toHaveProperty("source");
+    expect(search.panes?.[2]).toMatchObject({ source });
   });
 
   it("round-trips nested expressions and source in URLs", () => {

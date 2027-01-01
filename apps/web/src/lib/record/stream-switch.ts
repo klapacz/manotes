@@ -98,18 +98,20 @@ export function presetChoices(presets: readonly PresetRecordRepo.Def[]) {
 export type Stream = Exclude<Choice, { _tag: "branches" }>;
 
 export function choiceFor(
-  stream: PaneSchema.Stream,
+  pane: PaneSchema.PaneStream,
   presets: readonly PresetRecordRepo.Def[],
 ): Stream | undefined {
-  return PaneSchema.Stream.match(stream, {
-    stream: () => undefined,
-    system: (system) => managementStreams.find((item) => item.id === system.id),
-    preset: (preset) => {
-      const record = presets.find((item) => item.id === preset.id);
+  return Match.value(pane).pipe(
+    Match.tagsExhaustive({
+      stream: () => undefined,
+      system: (system) => managementStreams.find((item) => item.id === system.id),
+      preset: (preset) => {
+        const record = presets.find((item) => item.id === preset.id);
 
-      return record && presetChoice(record);
-    },
-  });
+        return record && presetChoice(record);
+      },
+    }),
+  );
 }
 
 export function filter(paneFilter: Model.Filter, preset: Stream | undefined): Model.Filter {
@@ -133,7 +135,7 @@ export function resolveLastStream(input: {
 }) {
   if (!input.stack) return;
 
-  const streams = input.stack.filter(PaneSchema.Pane.guards.stream);
+  const streams = input.stack.filter(PaneSchema.isStream);
 
   return (
     streams.find((pane) => pane.paneId === input.focusedPaneId) ??
@@ -159,28 +161,26 @@ export function sidebarPane(input: {
 export function matchesChoice(pane: PaneSchema.Pane, choice: Choice) {
   if (Choice.$is("branches")(choice)) return PaneSchema.Pane.guards.branches(pane);
 
-  if (!PaneSchema.Pane.guards.stream(pane)) return false;
-
-  return pane.stream._tag === choice._tag && pane.stream.id === choice.id;
+  return pane._tag === choice._tag && pane.id === choice.id;
 }
 
 function makePane(choice: Choice, pane?: PaneSchema.Pane) {
-  const current = pane && PaneSchema.Pane.guards.stream(pane) ? pane : undefined;
+  const current = pane && PaneSchema.isStream(pane) ? pane : undefined;
 
   const target = Match.value(choice).pipe(
     Match.tagsExhaustive({
       branches: () => PaneSchema.make.branches({}),
       system: (stream) => {
-        return PaneSchema.make.stream({
-          stream: PaneSchema.Stream.cases.system.make({ id: stream.id }),
+        return PaneSchema.make.system({
+          id: stream.id,
           filter: [],
           sort: stream.sort,
           view: current?.view ?? stream.view,
         });
       },
       preset: (preset) => {
-        return PaneSchema.make.stream({
-          stream: PaneSchema.Stream.cases.preset.make({ id: preset.id }),
+        return PaneSchema.make.preset({
+          id: preset.id,
           filter: [],
           sort: current?.sort ?? StreamSettings.defaultDisplay.sort,
           view: current?.view ?? StreamSettings.defaultDisplay.view,
