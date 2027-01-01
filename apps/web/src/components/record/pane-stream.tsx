@@ -23,7 +23,7 @@ import { EditorPool } from "./editor-pool";
 import { RecordCreate } from "./record-create";
 import { PaneStreamFilter } from "./pane-stream-filter";
 import { Focus } from "./focus";
-import { PresetTable } from "./preset-table";
+import { Codeview } from "./codeview";
 import { PaneStreamRow } from "./pane-stream-row";
 import { PaneStreamRecording } from "./pane-stream-recording";
 import { PaneEmptyState, PaneShell } from "./shared";
@@ -40,7 +40,7 @@ export function PaneStream(props: ComponentProps<"section">) {
     equals: Equal.equals,
   });
 
-  const view = PresetTable.useView(preset);
+  const view = Codeview.useView(preset);
 
   return (
     <Show
@@ -52,7 +52,7 @@ export function PaneStream(props: ComponentProps<"section">) {
       }
     >
       <Show when={view()} fallback={<EditorStream section={props} preset={preset()} />}>
-        {(view) => <PresetTable.Root ref={props.ref} view={view()} preset={preset()} />}
+        {(view) => <Codeview.Root ref={props.ref} view={view()} preset={preset()} />}
       </Show>
     </Show>
   );

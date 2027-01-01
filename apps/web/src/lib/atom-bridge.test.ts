@@ -5,6 +5,7 @@ import {
   createRoot,
   createSignal,
   flush,
+  getOwner,
   isPending,
   resolve,
   until,
@@ -13,6 +14,23 @@ import { expect, it } from "vite-plus/test";
 import { createEffectStream, EffectFailure } from "./atom-bridge";
 
 const runtime = { runFork: Effect.runFork };
+
+it("starts the subscription outside the Solid owner that selects the stream", async () => {
+  const { value, dispose } = createRoot((dispose) => {
+    const value = createEffectStream(
+      () => runtime,
+      () => Stream.sync(() => getOwner() === null),
+    );
+
+    return { value, dispose };
+  });
+
+  try {
+    expect(await resolve(value)).toBe(true);
+  } finally {
+    dispose();
+  }
+});
 
 it("resolves the first stream emission and streams subsequent updates", async () => {
   const pubsub = Effect.runSync(PubSub.unbounded<string>());

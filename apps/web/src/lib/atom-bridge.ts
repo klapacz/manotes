@@ -6,6 +6,7 @@ import {
   createRenderEffect,
   from,
   onCleanup,
+  runWithOwner,
   untrack,
   type Accessor,
 } from "solid-js";
@@ -39,21 +40,24 @@ export function createEffectStream<A, E, R>(
     const source = stream();
 
     return from<A>((next, error, complete) => {
-      const fiber = rt.runFork(
-        Stream.runForEach(source, (value) => Effect.sync(() => next(value))).pipe(
-          Effect.onExit((exit) => {
-            return Effect.sync(() => {
-              if (Exit.isSuccess(exit)) {
-                complete();
+      const subscription = Stream.runForEach(source, (value) => {
+        return Effect.sync(() => next(value));
+      }).pipe(
+        Effect.onExit((exit) => {
+          return Effect.sync(() => {
+            if (Exit.isSuccess(exit)) {
+              complete();
 
-                return;
-              }
+              return;
+            }
 
-              if (!Cause.hasInterruptsOnly(exit.cause)) error(new EffectFailure(exit.cause));
-            });
-          }),
-        ),
+            if (!Cause.hasInterruptsOnly(exit.cause)) error(new EffectFailure(exit.cause));
+          });
+        }),
       );
+
+      // runFork can execute synchronously while Solid is still tracking the stream inputs.
+      const fiber = runWithOwner(null, () => rt.runFork(subscription));
 
       return () => {
         Effect.runFork(Fiber.interrupt(fiber));

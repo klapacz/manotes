@@ -49,11 +49,18 @@ export class Service extends Context.Service<Service>()("RecordStreamCache.Servi
       return yield* RcMap.get(entries, structuredClone(query));
     });
 
-    const viewRecords = (filter: Model.Filter) => {
-      return sharedMetadata.pipe(
-        Stream.switchMap((metadata) => recordRepo.listViewRecords(filter, metadata).stream),
-      );
-    };
+    const views = yield* RcMap.make({
+      idleTimeToLive: ENTRY_IDLE_TTL,
+      lookup: (filter: Model.Filter) => {
+        return sharedMetadata.pipe(
+          Stream.switchMap((metadata) => recordRepo.listViewRecords(filter, metadata).stream),
+          Stream.changes,
+          Stream.share({ capacity: 1, replay: 1, idleTimeToLive: ENTRY_IDLE_TTL }),
+        );
+      },
+    });
+
+    const viewRecords = (filter: Model.Filter) => Stream.unwrap(RcMap.get(views, filter));
 
     return {
       changes,

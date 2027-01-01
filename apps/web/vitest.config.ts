@@ -1,5 +1,7 @@
 import { defineConfig } from "vite-plus";
 
+const solidTests = ["src/lib/atom-bridge.test.ts", "src/lib/record/codeview.test.ts"];
+
 export default defineConfig({
   test: {
     projects: [
@@ -8,7 +10,7 @@ export default defineConfig({
           name: "node",
           environment: "node",
           include: ["src/**/*.{test,spec}.ts", "src/**/*.{test,spec}.tsx", "test/**/*.test.ts"],
-          exclude: ["node_modules/**", "src/lib/atom-bridge.test.ts"],
+          exclude: ["node_modules/**", ...solidTests],
         },
       },
       {
@@ -28,7 +30,7 @@ export default defineConfig({
               inline: ["solid-js"],
             },
           },
-          include: ["src/lib/atom-bridge.test.ts"],
+          include: solidTests,
         },
       },
     ],

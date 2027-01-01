@@ -295,6 +295,8 @@ export class Service extends Context.Service<Service>()("RecordRepo.Service", {
       }).pipe(
         Query.from(Tables.records),
         Query.where(RecordFilter.filterPredicate(filter, metadata)),
+        Query.orderBy(RecordDateExpr.effectiveDate, "desc"),
+        Query.orderBy(Tables.records.createdAt, "desc"),
         Query.orderBy(Tables.records.id, "asc"),
         EffectDB.query,
       );

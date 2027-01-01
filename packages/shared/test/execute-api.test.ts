@@ -853,6 +853,9 @@ describe("ExecuteApi.createRecord", () => {
             { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2026-01-01" } },
             { kind: "prop.set", propId: "priority", ruleId: "task", value: { _tag: "number", val: 4 } }
           ]);
+          await api.createRecord({ _tag: "note", id: "earlier" }, [
+            { kind: "prop.set", propId: "builtin:date", value: { _tag: "date", val: "2025-12-31" } }
+          ]);
         `);
         const presets = yield* PresetRecordRepo.Service.make;
         const [preset] = yield* presets.listDefs().exec;
@@ -861,24 +864,23 @@ describe("ExecuteApi.createRecord", () => {
         expect(preset.preset_view).toBe("function transform(rows) { return rows }");
         const records = yield* RecordRepo.Service;
         const rows = yield* records.listViewRecords(preset.preset_filter, {}).exec;
-        expect(rows).toEqual([
-          {
-            id: "task",
-            title: "Plan",
-            props: expect.arrayContaining([
-              {
-                path: ["task"],
-                propId: "priority",
-                value: Model.PropValue.cases.number.make({ val: 4 }),
-              },
-              {
-                path: [],
-                propId: "builtin:date",
-                value: Model.PropValue.cases.date.make({ val: "2026-01-01" }),
-              },
-            ]),
-          },
-        ]);
+        expect(rows.map((row) => row.id)).toEqual(["task", "earlier"]);
+        expect(rows[0]).toEqual({
+          id: "task",
+          title: "Plan",
+          props: expect.arrayContaining([
+            {
+              path: ["task"],
+              propId: "priority",
+              value: Model.PropValue.cases.number.make({ val: 4 }),
+            },
+            {
+              path: [],
+              propId: "builtin:date",
+              value: Model.PropValue.cases.date.make({ val: "2026-01-01" }),
+            },
+          ]),
+        });
       }),
     );
   });

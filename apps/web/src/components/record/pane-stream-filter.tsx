@@ -32,7 +32,6 @@ export function PaneStreamFilter(props: {
   dirty?: boolean;
   onRefresh?: () => void;
   onCreate: () => void;
-  hideDisplay?: boolean;
   record?: RecordControls;
 }) {
   const ctx = PaneCtx.use();
@@ -233,9 +232,7 @@ export function PaneStreamFilter(props: {
                   </div>
                 </Show>
                 {trigger}
-                <Show when={!props.hideDisplay}>
-                  <StreamDisplay.Menu settings={pane()} onChange={changeDisplay} />
-                </Show>
+                <StreamDisplay.Menu settings={pane()} onChange={changeDisplay} />
               </div>
             </HorizontalScroll>
           </PaneHeader>
