@@ -76,9 +76,9 @@ describe("PaneCursor.inputMatches", () => {
   });
 
   it("distinguishes a preset from a system stream with the same ID", () => {
-    const system = PaneSchema.make.system({ id: "files" });
+    const system = PaneSchema.make.system({ id: PaneSchema.systemId.files });
 
-    const preset = PaneSchema.make.preset({ id: Model.RecordId.make("files") });
+    const preset = PaneSchema.make.preset({ id: Model.RecordId.make(PaneSchema.systemId.files) });
 
     expect(PaneCursor.inputMatches(preset)(decodePane(system))).toBe(false);
   });

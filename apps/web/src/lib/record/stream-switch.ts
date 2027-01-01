@@ -19,7 +19,7 @@ export type Choice = Data.TaggedEnum<{
     readonly label: string;
   };
   system: {
-    readonly id: typeof PaneSchema.SystemId.Type;
+    readonly id: PaneSchema.SystemId;
     readonly value: string;
     readonly label: string;
     readonly filter: Model.Filter;
@@ -32,44 +32,24 @@ export const Choice = Data.taggedEnum<Choice>();
 
 export const branches = Choice.branches({ value: "system:branches", label: "Branches" });
 
+function systemChoice(id: PaneSchema.SystemId, label: string, settings: StreamSettings.Settings) {
+  return Choice.system({ id, value: `system:${id}`, label, ...settings });
+}
+
 export const managementStreams = [
-  Choice.system({
-    id: "documents",
-    value: "system:documents",
-    label: "Documents",
+  systemChoice(PaneSchema.systemId.documents, "Documents", {
     ...StreamSettings.defaultDisplay,
     filter: StreamSettings.defaultFilter,
   }),
-  Choice.system({
-    id: "files",
-    value: "system:files",
-    label: "Files",
-    ...StreamSettings.systemStreams.files,
-  }),
-  Choice.system({
-    id: "properties",
-    value: "system:properties",
-    label: "Properties",
-    ...StreamSettings.systemStreams.properties,
-  }),
-  Choice.system({
-    id: "rules",
-    value: "system:rules",
-    label: "Rules",
-    ...StreamSettings.systemStreams.rules,
-  }),
-  Choice.system({
-    id: "presets",
-    value: "system:presets",
-    label: "Presets",
-    ...StreamSettings.systemStreams.presets,
-  }),
-  Choice.system({
-    id: "clients",
-    value: "system:clients",
-    label: "Agents",
-    ...StreamSettings.systemStreams.clients,
-  }),
+  systemChoice(PaneSchema.systemId.files, "Files", StreamSettings.systemStreams.files),
+  systemChoice(
+    PaneSchema.systemId.properties,
+    "Properties",
+    StreamSettings.systemStreams.properties,
+  ),
+  systemChoice(PaneSchema.systemId.rules, "Rules", StreamSettings.systemStreams.rules),
+  systemChoice(PaneSchema.systemId.presets, "Presets", StreamSettings.systemStreams.presets),
+  systemChoice(PaneSchema.systemId.clients, "Agents", StreamSettings.systemStreams.clients),
 ] as const;
 
 export function presetChoice(preset: PresetRecordRepo.Def) {

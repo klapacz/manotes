@@ -97,8 +97,8 @@ describe("stream identity", () => {
   });
 
   it("keeps system and preset IDs separate even when their strings match", () => {
-    const preset = { ...notesPreset, id: Model.RecordId.make("files") };
-    const system = decodeStreamPane(PaneSchema.make.system({ id: "files" }));
+    const preset = { ...notesPreset, id: Model.RecordId.make(PaneSchema.systemId.files) };
+    const system = decodeStreamPane(PaneSchema.make.system({ id: PaneSchema.systemId.files }));
     const saved = decodeStreamPane(PaneSchema.make.preset({ id: preset.id }));
     expect(StreamSwitch.choiceFor(system, [preset])?.label).toBe("Files");
     expect(StreamSwitch.choiceFor(saved, [preset])?.label).toBe("Notes");

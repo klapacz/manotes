@@ -27,14 +27,18 @@ export const Source = Schema.TaggedUnion({
   preset: { id: Model.RecordId },
 });
 
-export const SystemId = Schema.Literals([
-  "documents",
-  "files",
-  "properties",
-  "rules",
-  "presets",
-  "clients",
-]);
+export const systemId = {
+  documents: "documents",
+  files: "files",
+  properties: "properties",
+  rules: "rules",
+  presets: "presets",
+  clients: "clients",
+} as const;
+
+export const SystemId = Schema.Enum(systemId);
+
+export type SystemId = typeof SystemId.Type;
 
 const streamFields = { paneId: PaneId, ...StreamSettings.fields };
 

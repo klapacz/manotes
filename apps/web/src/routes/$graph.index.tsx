@@ -31,7 +31,11 @@ export const Route = createFileRoute("/$graph/")({
 
     const stream = preset
       ? PaneSchema.make.preset({ id: preset.id, ...StreamSettings.defaultDisplay, filter: [] })
-      : PaneSchema.make.system({ id: "documents", ...StreamSettings.defaultDisplay, filter: [] });
+      : PaneSchema.make.system({
+          id: PaneSchema.systemId.documents,
+          ...StreamSettings.defaultDisplay,
+          filter: [],
+        });
 
     throw redirect({
       to: "/$graph",

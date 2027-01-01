@@ -30,8 +30,8 @@ describe("canonical stream settings", () => {
 
     const input = {
       panes: [
-        PaneSchema.make.system({ id: "files" }),
-        PaneSchema.make.preset({ id: Model.RecordId.make("files") }),
+        PaneSchema.make.system({ id: PaneSchema.systemId.files }),
+        PaneSchema.make.preset({ id: Model.RecordId.make(PaneSchema.systemId.files) }),
         PaneSchema.make.stream({}),
       ],
     };
@@ -48,7 +48,7 @@ describe("canonical stream settings", () => {
     const search = Schema.decodeUnknownSync(RecordSearch.Schema)({
       panes: [
         { ...PaneSchema.make.preset({ id: parent }), source },
-        { ...PaneSchema.make.system({ id: "files" }), source },
+        { ...PaneSchema.make.system({ id: PaneSchema.systemId.files }), source },
         pane,
       ],
     });
