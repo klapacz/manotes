@@ -13,9 +13,9 @@ export function bodySearch(filter: Model.Filter) {
   );
 
   return {
-    text: current?.text ?? "",
-    change: (text: string): Model.Filter => {
-      if (!text) return current ? Array.remove(filter, current.index) : filter;
+    text: current?.text,
+    change: (text: string | undefined): Model.Filter => {
+      if (text === undefined) return current ? Array.remove(filter, current.index) : filter;
 
       const next = Filters.body.make(text);
 

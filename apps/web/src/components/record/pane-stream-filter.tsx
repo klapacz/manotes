@@ -13,6 +13,7 @@ import { PaneCursor } from "../../lib/record/pane.cursor";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { MatchTag } from "../../lib";
+import { Button, toolbarButton } from "../ui/button";
 import { HorizontalScroll } from "../ui/horizontal-scroll";
 import { SearchIcon, XIcon } from "../icons";
 import { FilterActions } from "./filter-actions";
@@ -75,14 +76,21 @@ export function PaneStreamFilter(props: {
   let searchInput: HTMLInputElement | undefined;
   const search = createMemo(() => FilterActions.bodySearch(pane().filter));
 
+  const searchOpen = () => search().text !== undefined;
+
   const changeFilter = (filter: Model.Filter, replace = false) => {
-    void navigate({
+    return navigate({
       ...PaneCtx.linkOptions(
         ctx,
         PaneCursor.updateCurrent(() => ({ ...pane(), filter })),
       ),
       replace,
     });
+  };
+
+  const openSearch = async () => {
+    if (!searchOpen()) await changeFilter(search().change(""), true);
+    searchInput?.select();
   };
 
   const changeDisplay = (display: StreamSettings.Display) => {
@@ -108,7 +116,7 @@ export function PaneStreamFilter(props: {
       key: [["/"]],
       handler: () => {
         if (source()) setMenu({ open: true, body: true });
-        else searchInput?.select();
+        else void openSearch();
 
         return true;
       },
@@ -117,8 +125,8 @@ export function PaneStreamFilter(props: {
 
   const SearchField = () => {
     const clear = () => {
-      changeFilter(search().change(""), true);
-      searchInput?.focus();
+      if (search().text) void changeFilter(search().change(undefined), true);
+      focus.request(fid.pane());
     };
 
     return (
@@ -131,7 +139,14 @@ export function PaneStreamFilter(props: {
           value={search().text}
           class="min-w-0 flex-1 text-fg outline-none placeholder:text-fg-subtle"
           onInput={(event) => {
-            changeFilter(search().change(event.currentTarget.value), true);
+            if (!event.currentTarget.value) return clear();
+
+            void changeFilter(search().change(event.currentTarget.value), true);
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.value && search().text === "") {
+              void changeFilter(search().change(undefined), true);
+            }
           }}
           onKeyDown={(event) => {
             if (event.isComposing) return;
@@ -140,8 +155,8 @@ export function PaneStreamFilter(props: {
 
             event.preventDefault();
 
-            if (event.key === "Escape" && search().text) clear();
-            focus.request(fid.pane());
+            if (event.key === "Escape") clear();
+            else focus.request(fid.pane());
           }}
         />
         <Show
@@ -201,7 +216,18 @@ export function PaneStreamFilter(props: {
               </Loading>
               <ReviewChangesButton />
               <div class="ml-auto flex items-center gap-1 pl-1">
-                <Show when={!mobile() && !source()}>
+                <Show when={!source() && !searchOpen()}>
+                  <Button
+                    type="button"
+                    {...toolbarButton}
+                    title="Search stream (/)"
+                    aria-label="Search stream"
+                    onClick={openSearch}
+                  >
+                    <SearchIcon />
+                  </Button>
+                </Show>
+                <Show when={!mobile() && !source() && searchOpen()}>
                   <div class="mr-1 w-48 @max-[42rem]/pane:w-32">
                     <SearchField />
                   </div>
@@ -213,12 +239,12 @@ export function PaneStreamFilter(props: {
               </div>
             </HorizontalScroll>
           </PaneHeader>
-          <Show when={mobile() && !source()}>
+          <Show when={mobile() && !source() && searchOpen()}>
             <div class="border-b border-hairline px-3 py-2">
               <SearchField />
             </div>
           </Show>
-          <Show when={source() || !search().text || pane().filter.length > 1}>{filters}</Show>
+          <Show when={source() || !searchOpen() || pane().filter.length > 1}>{filters}</Show>
           <Show when={source()}>
             {(source) => (
               <MatchTag

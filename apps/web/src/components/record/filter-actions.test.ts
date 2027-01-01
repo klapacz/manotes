@@ -17,18 +17,21 @@ describe("live body search", () => {
     const group = Model.makeFilterExpr.or({ val: [draft, body] });
     const initial = [unarchived, Filters.negate(draft), group];
     const search = FilterActions.bodySearch(initial);
-    expect(search.text).toBe("");
-    const next = FilterActions.bodySearch(search.change("pro"));
+    expect(search.text).toBeUndefined();
+    const open = FilterActions.bodySearch(search.change(""));
+    expect(open.text).toBe("");
+    expect(open.change(undefined)).toEqual(initial);
+    const next = FilterActions.bodySearch(open.change("pro"));
     expect(next.text).toBe("pro");
     const updated = next.change("project");
     expect(updated).toEqual([...initial, body]);
-    expect(FilterActions.bodySearch(updated).change("")).toEqual(initial);
+    expect(FilterActions.bodySearch(updated).change(undefined)).toEqual(initial);
   });
 
   it("leaves additional body conditions in place", () => {
     const search = FilterActions.bodySearch([body, unarchived, draft]);
     expect(search.text).toBe("project");
-    expect(search.change("")).toEqual([unarchived, draft]);
+    expect(search.change(undefined)).toEqual([unarchived, draft]);
   });
 });
 
