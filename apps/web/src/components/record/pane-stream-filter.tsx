@@ -6,13 +6,16 @@ import type { FilterMenu } from "./filter-picker";
 import { StreamDisplay } from "./stream-display";
 import { StreamSwitcher } from "./stream-switcher";
 import { getRouteApi } from "@tanstack/solid-router";
-import { Loading, Show, createSignal, isPending } from "solid-js";
+import { Loading, Show, createMemo, createSignal, isPending } from "solid-js";
+import { useIsMobile } from "../../lib/use-mobile";
 import { usePresets } from "../../lib/filters";
 import { PaneCursor } from "../../lib/record/pane.cursor";
 import { PaneCtx } from "../../lib/record/pane.ctx";
 import { StreamSwitch } from "../../lib/record/stream-switch";
 import { MatchTag } from "../../lib";
 import { HorizontalScroll } from "../ui/horizontal-scroll";
+import { SearchIcon, XIcon } from "../icons";
+import { FilterActions } from "./filter-actions";
 import { Focus } from "./focus";
 import { ReviewChangesButton } from "./pane-branches";
 import { PaneHeader, PaneRefresh, type RecordControls } from "./shared";
@@ -68,13 +71,17 @@ export function PaneStreamFilter(props: {
     );
   };
 
-  const changeFilter = (filter: Model.Filter) => {
+  const mobile = useIsMobile();
+  let searchInput: HTMLInputElement | undefined;
+  const search = createMemo(() => FilterActions.bodySearch(pane().filter));
+
+  const changeFilter = (filter: Model.Filter, replace = false) => {
     void navigate({
       ...PaneCtx.linkOptions(
         ctx,
         PaneCursor.updateCurrent(() => ({ ...pane(), filter })),
       ),
-      replace: false,
+      replace,
     });
   };
 
@@ -100,12 +107,61 @@ export function PaneStreamFilter(props: {
     {
       key: [["/"]],
       handler: () => {
-        setMenu({ open: true, body: true });
+        if (source()) setMenu({ open: true, body: true });
+        else searchInput?.select();
 
         return true;
       },
     },
   ]);
+
+  const SearchField = () => {
+    const clear = () => {
+      changeFilter(search().change(""), true);
+      searchInput?.focus();
+    };
+
+    return (
+      <div class="flex h-8 items-center gap-2 rounded-lg border border-border px-2 text-sm font-normal text-fg-subtle focus-within:border-primary-border focus-within:ring-2 focus-within:ring-primary-border/20">
+        <SearchIcon class="size-4 shrink-0" />
+        <input
+          ref={(element) => (searchInput = element)}
+          aria-label="Search stream"
+          placeholder="Search"
+          value={search().text}
+          class="min-w-0 flex-1 text-fg outline-none placeholder:text-fg-subtle"
+          onInput={(event) => {
+            changeFilter(search().change(event.currentTarget.value), true);
+          }}
+          onKeyDown={(event) => {
+            if (event.isComposing) return;
+
+            if (event.key !== "Escape" && event.key !== "Enter") return;
+
+            event.preventDefault();
+
+            if (event.key === "Escape" && search().text) clear();
+            focus.request(fid.pane());
+          }}
+        />
+        <Show
+          when={search().text}
+          fallback={
+            <kbd class="hidden rounded border border-hairline px-1 text-xs md:block">/</kbd>
+          }
+        >
+          <button
+            type="button"
+            aria-label="Clear search"
+            class="rounded p-0.5 hover:bg-control-hover hover:text-fg"
+            onClick={clear}
+          >
+            <XIcon class="size-3.5" />
+          </button>
+        </Show>
+      </div>
+    );
+  };
 
   return (
     <NestedStreamFilterEditor
@@ -145,6 +201,11 @@ export function PaneStreamFilter(props: {
               </Loading>
               <ReviewChangesButton />
               <div class="ml-auto flex items-center gap-1 pl-1">
+                <Show when={!mobile() && !source()}>
+                  <div class="mr-1 w-48 @max-[42rem]/pane:w-32">
+                    <SearchField />
+                  </div>
+                </Show>
                 {trigger}
                 <Show when={!props.hideDisplay}>
                   <StreamDisplay.Menu settings={pane()} onChange={changeDisplay} />
@@ -152,7 +213,12 @@ export function PaneStreamFilter(props: {
               </div>
             </HorizontalScroll>
           </PaneHeader>
-          {filters}
+          <Show when={mobile() && !source()}>
+            <div class="border-b border-hairline px-3 py-2">
+              <SearchField />
+            </div>
+          </Show>
+          <Show when={source() || !search().text || pane().filter.length > 1}>{filters}</Show>
           <Show when={source()}>
             {(source) => (
               <MatchTag

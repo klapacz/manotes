@@ -2,6 +2,28 @@ import type * as Model from "@manotes/model";
 import { Filters } from "@manotes/shared/record/filters";
 import { Array, Option } from "effect";
 
+export function bodySearch(filter: Model.Filter) {
+  const current = Option.getOrUndefined(
+    Array.findFirst(filter, (expression, index) => {
+      return Option.map(Filters.body.selection(expression), (value) => ({
+        index,
+        text: String(value),
+      }));
+    }),
+  );
+
+  return {
+    text: current?.text ?? "",
+    change: (text: string): Model.Filter => {
+      if (!text) return current ? Array.remove(filter, current.index) : filter;
+
+      const next = Filters.body.make(text);
+
+      return current ? filter.with(current.index, next) : [...filter, next];
+    },
+  };
+}
+
 export type Target = {
   expression: Model.FilterExpr;
   clear: () => void;
